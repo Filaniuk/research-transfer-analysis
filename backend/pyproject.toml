@@ -18,4 +18,15 @@ build-backend = "hatchling.build"
 dev = [
     "httpx2>=2.13.1",
     "pytest>=9.1.1",
+    "ruff>=0.17.0",
 ]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
+extend-select = ["Q", "N", "I001", "PT", "DTZ"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,47 @@
+version: "3"
+
+includes:
+  backend:
+    taskfile: ./backend/Taskfile.yml
+    dir: ./backend
+
+tasks:
+  default:
+    cmds:
+      - task --list
+
+  install:
+    desc: Install dependencies
+    cmds:
+      - task: backend:install
+
+  format:
+    desc: Format code
+    cmds:
+      - task: backend:format
+
+  lint:
+    desc: Lint code
+    cmds:
+      - task: backend:lint
+
+  lint-fix:
+    desc: Lint code and apply autofixes
+    cmds:
+      - task: backend:lint-fix
+
+  test:
+    desc: Run tests
+    cmds:
+      - task: backend:test
+
+  qa:
+    desc: QA gate (format + lint)
+    cmds:
+      - task: format
+      - task: lint
+
+  dev:
+    desc: Run the API with reload
+    cmds:
+      - task: backend:dev

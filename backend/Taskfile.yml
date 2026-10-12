@@ -1,0 +1,38 @@
+version: "3"
+
+tasks:
+  install:
+    desc: Install dependencies (with dev tools) via uv
+    cmds:
+      - uv sync
+
+  format:
+    desc: Run Ruff formatter
+    cmds:
+      - uv run ruff format .
+
+  lint:
+    desc: Run Ruff linter
+    cmds:
+      - uv run ruff check .
+
+  lint-fix:
+    desc: Run Ruff linter with autofix
+    cmds:
+      - uv run ruff check --fix .
+
+  test:
+    desc: Run pytest
+    cmds:
+      - uv run pytest
+
+  qa:
+    desc: Run format and lint
+    cmds:
+      - task: format
+      - task: lint
+
+  dev:
+    desc: Run the API with reload
+    cmds:
+      - uv run uvicorn report_generator.main:app --reload
