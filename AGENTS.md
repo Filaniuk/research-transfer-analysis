@@ -47,7 +47,8 @@ Run `task qa` and `task test` before every commit.
 ## LLM gateway
 
 - NHR@FAU, OpenAI-compatible: `https://hub.nhr.fau.de/api/llmgw/v1`. Config in `backend/.env`
-  (copy from `backend/.env.example`): `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_BASE_MODEL`, `VISION_MODEL`.
+  (copy from `backend/.env.example`): `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_BASE_MODEL`, `VISION_MODEL`,
+  `VISION_WORKERS` (parallel vision calls, default 8).
 - Main reasoning model: DeepSeek-V4-Flash. Its backend is flaky (sporadic HTTP 500), so always go through `complete()`.
 - Only self-hosted models; `GET /models` lists what the key can use. No OpenAI or Claude models.
 - Accepts text, images and audio only. No file, PDF or zip upload: extract text locally first.
