@@ -10,7 +10,10 @@ research reports. Backend only for now; a React frontend comes later.
   - `config.py` : settings from environment variables
   - `context/` : report request and uploaded files, stored as `data/contexts/<id>.zip`
   - `report/schemas.py` : Report IR (Source, Evidence, Claim, Section, Report)
-  - `memory/`, `retrieval/`, `evidence/`, `llm/`, `rendering/` : empty until implemented
+  - `llm/service.py` : `complete()`, the only way to call a model; schema-bound output, retries
+  - `retrieval/service.py` : context zip -> per-page text + visual descriptions (vision model per visual page)
+  - `retrieval/pdf.py`, `retrieval/office.py` : per-format extractors returning `(pages, images)`
+  - `memory/`, `evidence/`, `rendering/` : empty until implemented
 - `backend/tests/` : mirrors the package layout
 
 Each domain owns its `router.py`, `schemas.py` and `service.py`. Routers stay thin; logic lives in the service.
@@ -29,6 +32,8 @@ Run `task qa` and `task test` before every commit.
 ## Rules
 
 - Use **uv** only, never pip or poetry. Avoid new dependencies unless necessary.
+- Must run on any OS from a fresh clone: never hard-code system paths, and never depend on external programs or
+  services (e.g. LibreOffice) beyond Python packages and the LLM gateway.
 - Keep it minimal: no abstractions, files or config for needs that do not exist yet.
 - Avoid comments; when one is really needed, keep it to one short line.
 - Python 3.12+, 120 character lines, double quotes.
@@ -42,11 +47,14 @@ Run `task qa` and `task test` before every commit.
 ## LLM gateway
 
 - NHR@FAU, OpenAI-compatible: `https://hub.nhr.fau.de/api/llmgw/v1`. Config in `backend/.env`
-  (copy from `backend/.env.example`): `LLMAPI_KEY`, `LLM_BASE_URL`, `LLM_MODEL`.
+  (copy from `backend/.env.example`): `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_BASE_MODEL`, `VISION_MODEL`.
+- Main reasoning model: DeepSeek-V4-Flash. Its backend is flaky (sporadic HTTP 500), so always go through `complete()`.
 - Only self-hosted models; `GET /models` lists what the key can use. No OpenAI or Claude models.
 - Accepts text, images and audio only. No file, PDF or zip upload: extract text locally first.
 - `deepseek-ai/DeepSeek-V4-Flash-0731` (1M context) is text-only. Models that see images:
   Mistral-Medium-3.5, Kimi-K2.6, Qwen3.6-35B, gemma-4 (31B, E4B), Mistral-Small-3.2, Magistral-Small.
+- Vision model: Kimi-K2.6 (29/30 in our 13-page vision probe, about 42 s/page). Qwen3.6-35B scored the same at
+  half the time. gemma-4-E4B breaks structured output; gpt-oss-120b accepts images but cannot see them.
 - Experimental service: rate-limited, no availability guarantee, research use only.
 
 ## Product principles
