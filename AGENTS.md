@@ -8,10 +8,15 @@ research reports. Backend only for now; a React frontend comes later.
 - `backend/src/report_generator/` : FastAPI app, one package per domain
   - `main.py` : app and router registration
   - `config.py` : settings from environment variables
-  - `context/` : report request and uploaded files, stored as `data/contexts/<id>.zip`
+  - `db.py` : SQLite at `backend/data/sqlite.db` (stdlib `sqlite3`); `transaction()` for every query,
+    schema as `CREATE TABLE IF NOT EXISTS` in one place
+  - `context/` : `POST /contexts` stores files in `data/contexts/<id>/`, then a background task extracts text and
+    describes visuals; each step is saved to its own column (`user_text_json`, `user_visuals_json`,
+    `user_context_json`) and the files are deleted afterwards; `GET /contexts/{id}` returns status and result
   - `report/schemas.py` : Report IR (Source, Evidence, Claim, Section, Report)
   - `llm/service.py` : `complete()`, the only way to call a model; schema-bound output, retries
-  - `retrieval/service.py` : context zip -> per-page text + visual descriptions (vision model per visual page)
+  - `retrieval/service.py` : files -> per page: the full raw text + visuals (text and structure of every chart,
+    diagram, table, photo), tied together by page number
   - `retrieval/pdf.py`, `retrieval/office.py` : per-format extractors returning `(pages, images)`
   - `memory/`, `evidence/`, `rendering/` : empty until implemented
 - `backend/tests/` : mirrors the package layout
