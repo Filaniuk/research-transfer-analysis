@@ -20,6 +20,12 @@ def png(size=400):
     return pixmap.tobytes("png")
 
 
+def extract(path):
+    (document,), jobs = service.read_files([path])
+    service.describe_pages(jobs)
+    return document
+
+
 def fake_vision(monkeypatch):
     calls = []
     monkeypatch.setattr(
@@ -49,10 +55,9 @@ def test_pptx_text_table_chart_and_large_pictures_only(tmp_path, monkeypatch):
     path = tmp_path / "deck.pptx"
     deck.save(path)
 
-    page = service.extract_files([path])[0].pages[0]
+    page = extract(path).pages[0]
 
-    assert "Break-even" in page.text
-    assert "D | Silicon" in page.text
+    assert page.text == "Break-even\nCode | Modell\nD | Silicon"
     assert page.visuals[0].lines == ["Chart type: line", "- Serienlösung: 0 = 0.0, 75 = 1.43, 150 = 2.85"]
     assert page.visuals[1:] == [PHOTO]
     assert len(calls) == 2
@@ -67,9 +72,9 @@ def test_docx_text_tables_and_images(tmp_path, monkeypatch):
     path = tmp_path / "paper.docx"
     document.save(path)
 
-    page = service.extract_files([path])[0].pages[0]
+    page = extract(path).pages[0]
 
-    assert page.text.splitlines()[:2] == ["The prototype reduced latency by 37 percent.", "Crack width | "]
+    assert page.text == "The prototype reduced latency by 37 percent.\nCrack width | "
     assert page.visuals == [PHOTO]
 
 
@@ -81,7 +86,7 @@ def test_xlsx_one_page_per_sheet(tmp_path):
     path = tmp_path / "data.xlsx"
     workbook.save(path)
 
-    pages = service.extract_files([path])[0].pages
+    pages = extract(path).pages
 
     assert pages[0].text == "Sheet: Sheet\nTarget\tError\n105\t1.99"
     assert pages[1].text == "Sheet: Empty\n"

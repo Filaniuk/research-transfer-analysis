@@ -1,5 +1,3 @@
-import zipfile
-
 import pymupdf
 
 from report_generator.retrieval import service
@@ -19,25 +17,29 @@ def pdf_with_text_page_and_image_page():
     return doc.tobytes()
 
 
-def test_extract_context_describes_only_visual_pages(tmp_path, monkeypatch):
+def test_text_first_then_only_visual_pages_are_described_and_verified(tmp_path, monkeypatch):
     prompts = []
     monkeypatch.setattr(
         service.llm,
         "complete",
         lambda messages, schema, model: prompts.append(messages) or PageVisuals(visuals=[CHART, CHART]),
     )
-    archive = tmp_path / "context.zip"
-    with zipfile.ZipFile(archive, "w") as zf:
-        zf.writestr("0_paper.pdf", pdf_with_text_page_and_image_page())
-        zf.writestr("1_notes.md", "# Notes")
-        zf.writestr("2_data.bin", b"\x00")
-        zf.writestr("__MACOSX/._0_paper.pdf", b"\x00")
-        zf.writestr("folder/.DS_Store", b"\x00")
+    (tmp_path / "0_paper.pdf").write_bytes(pdf_with_text_page_and_image_page())
+    (tmp_path / "1_notes.md").write_text("# Notes")
+    (tmp_path / "2_data.bin").write_bytes(b"\x00")
 
-    paper, notes, unknown = service.extract_context(archive)
+    (paper, notes, unknown), jobs = service.read_files(sorted(tmp_path.iterdir()))
+
+    assert "Plain text page" in paper.pages[0].text
+    assert "Figure page" in paper.pages[1].text
+    assert notes.pages[0].text == "# Notes"
+    assert unknown.error == "unsupported file type: .bin"
+    assert [page.number for page, _ in jobs] == [2]
+    assert prompts == []
+
+    service.describe_pages(jobs)
 
     assert [page.visuals for page in paper.pages] == [[], [CHART]]
-    assert "Plain text page" in paper.pages[0].text
     text, image = prompts[0][0]["content"]
     assert "Figure page" in text["text"]
     assert image["image_url"]["url"].startswith("data:image/png;base64,")
@@ -46,8 +48,6 @@ def test_extract_context_describes_only_visual_pages(tmp_path, monkeypatch):
     assert "75.000" in verify_text["text"]
     assert verify_image == image
     assert len(prompts) == 2
-    assert notes.pages[0].text == "# Notes"
-    assert unknown.error == "unsupported file type: .bin"
 
 
 def test_vision_failure_keeps_page_text(tmp_path, monkeypatch):
@@ -58,7 +58,8 @@ def test_vision_failure_keeps_page_text(tmp_path, monkeypatch):
     path = tmp_path / "paper.pdf"
     path.write_bytes(pdf_with_text_page_and_image_page())
 
-    page = service.extract_files([path])[0].pages[1]
+    (paper,), jobs = service.read_files([path])
+    service.describe_pages(jobs)
 
-    assert "Figure page" in page.text
-    assert page.vision_error == "gateway down"
+    assert "Figure page" in paper.pages[1].text
+    assert paper.pages[1].vision_error == "gateway down"

@@ -1,7 +1,5 @@
 import base64
 import logging
-import tempfile
-import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -14,11 +12,15 @@ from report_generator.retrieval.schemas import Document, Images, Page, PageVisua
 
 log = logging.getLogger(__name__)
 
-TEXT_SUFFIXES = {".txt", ".md", ".csv", ".json", ".html", ".htm", ".xml"}
-PYMUPDF_SUFFIXES = {".pdf", ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tif", ".tiff", ".webp", ".svg", ".xps", ".epub"}
 EXTRACTORS = {
-    **dict.fromkeys(TEXT_SUFFIXES, lambda path: ([Page(number=1, text=path.read_text(errors="replace"))], [])),
-    **dict.fromkeys(PYMUPDF_SUFFIXES, pdf.pdf_pages),
+    **dict.fromkeys(
+        (".txt", ".md", ".csv", ".json", ".html", ".htm", ".xml"),
+        lambda path: ([Page(number=1, text=path.read_text(errors="replace"))], []),
+    ),
+    **dict.fromkeys(
+        (".pdf", ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tif", ".tiff", ".webp", ".svg", ".xps", ".epub"),
+        pdf.pdf_pages,
+    ),
     ".pptx": office.pptx_pages,
     ".docx": office.docx_pages,
     ".xlsx": office.xlsx_pages,
@@ -67,32 +69,26 @@ Keep everything that is already correct unchanged.
 Draft:"""
 
 
-def extract_context(archive_path: Path) -> list[Document]:
-    with zipfile.ZipFile(archive_path) as archive, tempfile.TemporaryDirectory() as folder:
-        paths = []
-        for name in archive.namelist():
-            # ! Implement a better logic for skipping system runtime files.
-            if name.endswith("/") or any(part.startswith((".", "__MACOSX")) for part in Path(name).parts):
-                continue
-            path = Path(folder) / Path(name).name
-            path.write_bytes(archive.read(name))
-            paths.append(path)
-        return extract_files(paths)
+type Jobs = list[tuple[Page, bytes]]
 
 
-def extract_files(paths: list[Path]) -> list[Document]:
+def read_files(paths: list[Path]) -> tuple[list[Document], Jobs]:
+    """Raw text of every page, plus the page images that still need describing."""
     documents, jobs = [], []
     for path in paths:
         document, images = read_file(path)
         documents.append(document)
         jobs += [(document.pages[index], image) for index, image in images]
+    return documents, jobs
+
+
+def describe_pages(jobs: Jobs) -> None:
     with ThreadPoolExecutor(config.VISION_WORKERS) as pool:
         for (page, _), (visuals, error) in zip(jobs, pool.map(lambda job: describe(job[1], job[0].text), jobs)):
             for visual in visuals:
                 if visual not in page.visuals:
                     page.visuals.append(visual)
             page.vision_error = error or page.vision_error
-    return documents
 
 
 def read_file(path: Path) -> tuple[Document, Images]:
