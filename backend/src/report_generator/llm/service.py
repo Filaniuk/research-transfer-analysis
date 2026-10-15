@@ -13,6 +13,8 @@ MAX_ATTEMPTS = 3
 
 @functools.cache
 def client() -> OpenAI:
+    if not config.LLM_API_KEY:
+        raise RuntimeError("LLM_API_KEY is not set: add it to backend/.env or the environment")
     return OpenAI(
         api_key=config.LLM_API_KEY,
         base_url=config.LLM_BASE_URL,

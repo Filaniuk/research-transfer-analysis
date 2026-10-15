@@ -34,6 +34,5 @@ tasks:
 
   dev:
     desc: Run the API with reload
-    dotenv: [".env"]
     cmds:
       - uv run uvicorn report_generator.main:app --reload

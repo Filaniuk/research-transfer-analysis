@@ -1,7 +1,20 @@
 import os
 from pathlib import Path
 
-DATA_DIR = Path(os.environ.get("DATA_DIR", "data"))
+
+def load_env_file(path: Path) -> None:
+    if not path.is_file():
+        return
+    for line in path.read_text().splitlines():
+        key, separator, value = line.partition("=")
+        key = key.strip().removeprefix("export ").strip()
+        if separator and key and not key.startswith("#"):
+            os.environ.setdefault(key, value.strip().strip("\"'"))
+
+
+load_env_file(Path(__file__).resolve().parents[2] / ".env")
+
+LOCAL_DATA_DIR = Path(os.environ.get("DATA_DIR", "data"))
 
 LLM_API_KEY = os.environ.get("LLM_API_KEY", "")
 LLM_BASE_URL = os.environ.get("LLM_BASE_URL", "https://hub.nhr.fau.de/api/llmgw/v1")

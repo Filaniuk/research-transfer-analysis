@@ -1,0 +1,39 @@
+import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
+
+from report_generator import config
+
+SCHEMA_VERSION = 3
+SCHEMA = """
+CREATE TABLE contexts (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    files TEXT NOT NULL,
+    status TEXT NOT NULL,
+    error TEXT,
+    user_text_json TEXT,
+    user_visuals_json TEXT,
+    user_context_json TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+"""
+
+
+@contextmanager
+def transaction() -> Iterator[sqlite3.Connection]:
+    """Commits on success, rolls back on error, always closes."""
+    config.LOCAL_DATA_DIR.mkdir(parents=True, exist_ok=True)
+    connection = sqlite3.connect(config.LOCAL_DATA_DIR / "sqlite3.db")
+    connection.row_factory = sqlite3.Row
+    try:
+        migrate(connection)
+        with connection:
+            yield connection
+    finally:
+        connection.close()
+
+
+def migrate(connection: sqlite3.Connection) -> None:
+    if connection.execute("PRAGMA user_version").fetchone()[0] != SCHEMA_VERSION:
+        connection.executescript(f"DROP TABLE IF EXISTS contexts; {SCHEMA} PRAGMA user_version = {SCHEMA_VERSION};")

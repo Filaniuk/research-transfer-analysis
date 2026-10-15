@@ -11,7 +11,7 @@ from report_generator.context.schemas import Context
 
 def archive_context(title: str, files: list[UploadFile]) -> Context:
     context_id = uuid.uuid4().hex
-    folder = config.DATA_DIR / "contexts"
+    folder = config.LOCAL_DATA_DIR / "contexts"
     folder.mkdir(parents=True, exist_ok=True)
 
     names = []

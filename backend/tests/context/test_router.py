@@ -7,7 +7,7 @@ from report_generator.main import app
 
 
 def test_create_context_archives_files_into_one_zip(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(config, "LOCAL_DATA_DIR", tmp_path)
     response = TestClient(app).post(
         "/contexts",
         data={"title": "RISC-V"},
