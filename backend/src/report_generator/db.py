@@ -4,7 +4,7 @@ from contextlib import contextmanager
 
 from report_generator import config
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 SCHEMA = """
 CREATE TABLE contexts (
     id TEXT PRIMARY KEY,
@@ -15,6 +15,7 @@ CREATE TABLE contexts (
     user_text_json TEXT,
     user_visuals_json TEXT,
     user_context_json TEXT,
+    claims_json TEXT,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 """

@@ -4,6 +4,7 @@ import pymupdf
 from fastapi.testclient import TestClient
 
 from report_generator import config, db
+from report_generator.evidence.schemas import ExtractedClaim, ExtractedClaims, Passage, Verdict, Verdicts
 from report_generator.main import app
 from report_generator.retrieval import service as retrieval
 from report_generator.retrieval.schemas import PageVisuals, Visual
@@ -11,9 +12,9 @@ from report_generator.retrieval.schemas import PageVisuals, Visual
 PHOTO = Visual(kind="photo", title="", lines=["crack in concrete"])
 
 
-def test_upload_stores_files_then_text_visuals_and_full_context(tmp_path, monkeypatch):
+def test_upload_stores_files_then_text_visuals_context_and_claims(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "LOCAL_DATA_DIR", tmp_path)
-    monkeypatch.setattr(retrieval.llm, "complete", lambda messages, schema, model: PageVisuals(visuals=[PHOTO]))
+    monkeypatch.setattr(retrieval.llm, "complete", fake_complete)
     client = TestClient(app)
 
     response = client.post(
@@ -39,12 +40,23 @@ def test_upload_stores_files_then_text_visuals_and_full_context(tmp_path, monkey
     assert json.loads(row["user_visuals_json"]) == [
         {"document": "1_photo.png", "number": 1, "visuals": [PHOTO.model_dump()], "vision_error": None}
     ]
-    assert json.loads(row["user_context_json"]) == body
+    assert json.loads(row["user_context_json"])["documents"] == body["documents"]
+    [claim] = json.loads(row["claims_json"])
+    assert (claim["id"], claim["status"], claim["evidence"][0]["locator"]) == ("c1", "supported", "1_photo.png, p. 1")
 
 
 def test_unknown_context_is_404(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "LOCAL_DATA_DIR", tmp_path)
     assert TestClient(app).get("/contexts/missing").status_code == 404
+
+
+def fake_complete(messages, schema, model=None):
+    if schema is PageVisuals:
+        return PageVisuals(visuals=[PHOTO])
+    if schema is ExtractedClaims:
+        return ExtractedClaims(claims=[ExtractedClaim(text="The concrete is cracked", web_query=None)])
+    passage = Passage(document="1_photo.png", page=1, quote="crack in concrete", stance="supports")
+    return Verdicts(verdicts=[Verdict(claim_id="c1", status="supported", passages=[passage])])
 
 
 def png():
