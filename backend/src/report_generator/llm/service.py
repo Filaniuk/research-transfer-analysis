@@ -1,7 +1,9 @@
 import functools
 import logging
+import threading
 
-from openai import OpenAI, Timeout
+import httpx2
+from openai import DefaultHttpxClient, OpenAI, Timeout
 from pydantic import BaseModel, ValidationError
 
 from report_generator import config
@@ -10,9 +12,17 @@ log = logging.getLogger(__name__)
 
 MAX_ATTEMPTS = 3
 
+client_lock = threading.Lock()
+
+
+def client() -> OpenAI:
+    """The one shared client: its connection pool caps parallel gateway requests at LLM_WORKERS across threads."""
+    with client_lock:
+        return create_client()
+
 
 @functools.cache
-def client() -> OpenAI:
+def create_client() -> OpenAI:
     if not config.LLM_API_KEY:
         raise RuntimeError("LLM_API_KEY is not set: add it to backend/.env or the environment")
     return OpenAI(
@@ -20,6 +30,7 @@ def client() -> OpenAI:
         base_url=config.LLM_BASE_URL,
         max_retries=6,
         timeout=Timeout(1800, connect=10),
+        http_client=DefaultHttpxClient(limits=httpx2.Limits(max_connections=config.LLM_WORKERS)),
     )
 
 

@@ -1,9 +1,14 @@
 import json
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import httpx2
 from openai import OpenAI
 from pydantic import BaseModel
 
+from report_generator import config
 from report_generator.llm import service
 
 
@@ -11,15 +16,18 @@ class Answer(BaseModel):
     value: int
 
 
-def reply(content):
-    body = {
+def body(content):
+    return {
         "id": "x",
         "object": "chat.completion",
         "created": 0,
         "model": "m",
         "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": content}}],
     }
-    return httpx2.Response(200, json=body)
+
+
+def reply(content):
+    return httpx2.Response(200, json=body(content))
 
 
 def test_complete_retries_server_errors_and_invalid_output(monkeypatch):
@@ -42,3 +50,41 @@ def test_complete_retries_server_errors_and_invalid_output(monkeypatch):
     assert service.complete([{"role": "user", "content": "hi"}], Answer, model="m") == Answer(value=7)
     assert len(requests) == 3
     assert requests[0]["response_format"]["type"] == "json_schema"
+
+
+def test_client_caps_parallel_requests_at_llm_workers(monkeypatch):
+    lock, active, peak = threading.Lock(), [0], [0]
+
+    class Gateway(BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            with lock:
+                active[0] += 1
+                peak[0] = max(peak[0], active[0])
+            time.sleep(0.2)
+            with lock:
+                active[0] -= 1
+            payload = json.dumps(body('{"value": 1}')).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Gateway)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setattr(config, "LLM_WORKERS", 2)
+    monkeypatch.setattr(config, "LLM_API_KEY", "test")
+    monkeypatch.setattr(config, "LLM_BASE_URL", f"http://127.0.0.1:{server.server_port}/v1")
+    service.create_client.cache_clear()
+    try:
+        with ThreadPoolExecutor(6) as pool:
+            list(pool.map(lambda _: service.complete([{"role": "user", "content": "hi"}], Answer, model="m"), range(6)))
+    finally:
+        server.shutdown()
+        service.create_client.cache_clear()
+
+    assert peak[0] == 2
