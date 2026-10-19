@@ -83,7 +83,7 @@ def read_files(paths: list[Path]) -> tuple[list[Document], Jobs]:
 
 
 def describe_pages(jobs: Jobs) -> None:
-    with ThreadPoolExecutor(config.VISION_WORKERS) as pool:
+    with ThreadPoolExecutor(config.LLM_WORKERS) as pool:
         for (page, _), (visuals, error) in zip(jobs, pool.map(lambda job: describe(job[1], job[0].text), jobs)):
             for visual in visuals:
                 if visual not in page.visuals:

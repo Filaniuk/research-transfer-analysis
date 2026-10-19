@@ -15,10 +15,11 @@ def load_env_file(path: Path) -> None:
 load_env_file(Path(__file__).resolve().parents[2] / ".env")
 
 LOCAL_DATA_DIR = Path(os.environ.get("DATA_DIR", "data"))
+LOG_LEVEL = os.environ.get("LOG_LEVEL", "INFO")
 
 LLM_API_KEY = os.environ.get("LLM_API_KEY", "")
 LLM_BASE_URL = os.environ.get("LLM_BASE_URL", "https://hub.nhr.fau.de/api/llmgw/v1")
-LLM_BASE_MODEL = os.environ.get("LLM_BASE_MODEL", "deepseek-ai/DeepSeek-V4-Flash-0731")
+LLM_BASE_MODEL = os.environ.get("LLM_BASE_MODEL", "moonshotai/Kimi-K2.6")
 VISION_MODEL = os.environ.get("VISION_MODEL", "moonshotai/Kimi-K2.6")
 LLM_WORKERS = int(os.environ.get("LLM_WORKERS", "8"))
 TAVILY_API_KEY = os.environ.get("TAVILY_API_KEY", "")
