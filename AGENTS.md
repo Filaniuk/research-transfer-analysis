@@ -18,6 +18,10 @@ research reports. Backend only for now; a React frontend comes later.
     against the documents (status + verbatim passages as evidence)
   - `report/schemas.py` : Report IR (Source, Evidence, Claim, Section, Report)
   - `llm/service.py` : `complete()`, the only way to call a model; schema-bound output, retries
+  - `llm/web.py` : `research(task, schema)`, the web tool for any step: the model plans, runs up to 2 parallel
+    `web_search` calls per turn (Tavily, `TAVILY_API_KEY`, 3 results each, at most 3 searches) and submits its
+    answer through a `final_answer` tool shaped like `schema` as soon as it has enough; also returns every result it
+    saw by URL, so callers can reject URLs the model did not see
   - `retrieval/service.py` : files -> per page: the full raw text + visuals (text and structure of every chart,
     diagram, table, photo), tied together by page number
   - `retrieval/pdf.py`, `retrieval/office.py` : per-format extractors returning `(pages, images)`
@@ -41,7 +45,7 @@ Run `task qa` and `task test` before every commit.
 
 - Use **uv** only, never pip or poetry. Avoid new dependencies unless necessary.
 - Must run on any OS from a fresh clone: never hard-code system paths, and never depend on external programs or
-  services (e.g. LibreOffice) beyond Python packages and the LLM gateway.
+  services (e.g. LibreOffice) beyond Python packages, the LLM gateway and Tavily web search (`llm/web.py` only).
 - Keep it minimal: no abstractions, files or config for needs that do not exist yet.
 - Avoid comments; when one is really needed, keep it to one short line.
 - Python 3.12+, 120 character lines, double quotes.
