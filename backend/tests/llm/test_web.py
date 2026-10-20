@@ -41,7 +41,7 @@ def test_search_cap_falls_back_to_a_separate_answer(monkeypatch):
 
     def complete(messages, schema):
         [prompt] = messages
-        assert prompt["content"].startswith(web.ANSWER_PROMPT)
+        assert prompt["content"].startswith("Complete the task below.")
         assert "[https://riscv.org/about] About RISC-V\nfree to use" in prompt["content"]
         return schema(royalty_free=True, urls=[])
 

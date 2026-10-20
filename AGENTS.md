@@ -43,6 +43,7 @@ research reports. Backend only for now; a React frontend comes later.
 - `backend/tests/` : mirrors the package layout
 
 Each domain owns its `router.py`, `schemas.py` and `service.py`. Routers stay thin; logic lives in the service.
+Prompts live in a `prompts.py` next to the service that uses them, as `str.format` templates; never inline in code.
 
 ## Commands
 

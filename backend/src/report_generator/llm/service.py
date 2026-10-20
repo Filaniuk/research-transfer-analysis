@@ -7,6 +7,7 @@ from openai import DefaultHttpxClient, OpenAI, Timeout
 from pydantic import BaseModel, ValidationError
 
 from report_generator import config
+from report_generator.llm import prompts
 
 log = logging.getLogger(__name__)
 
@@ -47,7 +48,7 @@ def complete[T: BaseModel](messages: list[dict], schema: type[T], model: str | N
         # at temperature 0 a plain retry repeats the same output; the error lets the model correct it
         messages += [
             {"role": "assistant", "content": content},
-            {"role": "user", "content": f"This output is invalid:\n{result}\nReply with only the corrected JSON."},
+            {"role": "user", "content": prompts.CORRECTION_PROMPT.format(error=result)},
         ]
     raise result
 
