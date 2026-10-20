@@ -16,7 +16,13 @@ research reports. Backend only for now; a React frontend comes later.
     `GET /contexts/{id}` returns status and result
   - `evidence/service.py` : DeepSeek extracts claims from the full context, then a separate call verifies each one
     against the documents (status + verbatim passages as evidence)
-  - `report/schemas.py` : Report IR (Source, Evidence, Claim, Section, Report)
+  - `report/schemas.py` : the report as data (`Report` with one field per phase); the model fills fields, never
+    layout; `**bold**` is the only inline markup
+  - `sections/phase_NN_<name>/` : one folder per report phase with everything it needs (schemas, generation, its
+    `.typ` block); `phase_01_overview` is page 1 (kicker, title, subtitle, KPIs, summary)
+  - `rendering/` : `render(report) -> PDF` via Typst; `report.typ` is the page frame that imports the phase blocks,
+    `style.typ` the shared look, `fonts/` the bundled Carlito + Liberation Serif (system fonts are ignored, so output
+    is identical on every OS)
   - `llm/service.py` : `complete()`, the only way to call a model; schema-bound output, retries
   - `llm/web.py` : `research(task, schema)`, the web tool for any step: the model plans, runs up to 2 parallel
     `web_search` calls per turn (Tavily, `TAVILY_API_KEY`, 3 results each, at most 3 searches) and submits its
@@ -25,7 +31,7 @@ research reports. Backend only for now; a React frontend comes later.
   - `retrieval/service.py` : files -> per page: the full raw text + visuals (text and structure of every chart,
     diagram, table, photo), tied together by page number
   - `retrieval/pdf.py`, `retrieval/office.py` : per-format extractors returning `(pages, images)`
-  - `memory/`, `rendering/` : empty until implemented
+  - `memory/` : empty until implemented
 - `backend/tests/` : mirrors the package layout
 
 Each domain owns its `router.py`, `schemas.py` and `service.py`. Routers stay thin; logic lives in the service.
