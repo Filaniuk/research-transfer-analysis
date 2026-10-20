@@ -10,8 +10,26 @@
 #let serif = "Liberation Serif"
 
 #let labels = (
-  de: (summary: "Worum es geht", page: "Seite", of: "von"),
-  en: (summary: "What this is about", page: "Page", of: "of"),
+  de: (
+    kicker: "Forschungsbericht",
+    leads: "Projektleitung",
+    institutions: "Beteiligte Institutionen",
+    focus: "Schwerpunkt",
+    contact: "Kontakt",
+    coordinator: "Koordination",
+    page: "Seite",
+    of: "von",
+  ),
+  en: (
+    kicker: "Research report",
+    leads: "Project leads",
+    institutions: "Participating institutions",
+    focus: "Focus",
+    contact: "Contact",
+    coordinator: "Coordinator",
+    page: "Page",
+    of: "of",
+  ),
 )
 
 // the only inline markup model text may use: **bold**

@@ -19,11 +19,19 @@ research reports. Backend only for now; a React frontend comes later.
   - `report/schemas.py` : the report as data (`Report` with one field per phase); the model fills fields, never
     layout; `**bold**` is the only inline markup
   - `sections/phase_NN_<name>/` : one folder per report phase with everything it needs (schemas, generation, its
-    `.typ` block); `phase_01_overview` is page 1 (kicker, title, subtitle, KPIs, summary)
+    `.typ` block); `phase_01_overview` is page 1: the model reads the user context, searches the web for what is
+    missing and picks 3 to 5 numeric KPIs, the period, the project leads (people only) and the participating
+    institutions (at most 5 words each), then email and LinkedIn are searched per person and institution. Formats are
+    checked in code, not as schema patterns (the gateway may drop them), so a bad field is dropped instead of failing
+    the run; a KPI is kept only if its number appears in the documents or search results (a second KPI search runs
+    when fewer than 3 remain), an email or LinkedIn link only if it appears there too
+  - `report/service.py` : `build(context_id)` runs the phases and saves the state to `report_state_json`;
+    `python -m report_generator.report [context_id]` builds it and writes `data/report.pdf`
   - `rendering/` : `render(report) -> PDF` via Typst; `report.typ` is the page frame that imports the phase blocks,
     `style.typ` the shared look, `fonts/` the bundled Carlito + Liberation Serif (system fonts are ignored, so output
     is identical on every OS)
-  - `llm/service.py` : `complete()`, the only way to call a model; schema-bound output, retries
+  - `llm/service.py` : `complete()`, the only way to call a model; schema-bound output, retries; invalid output goes
+    back to the model with the validation error (a plain retry at temperature 0 repeats the same output)
   - `llm/web.py` : `research(task, schema)`, the web tool for any step: the model plans, runs up to 2 parallel
     `web_search` calls per turn (Tavily, `TAVILY_API_KEY`, 3 results each, at most 3 searches) and submits its
     answer through a `final_answer` tool shaped like `schema` as soon as it has enough; also returns every result it

@@ -35,19 +35,37 @@ def create_client() -> OpenAI:
 
 
 def complete[T: BaseModel](messages: list[dict], schema: type[T], model: str | None = None) -> T:
-    """Schema-bound chat completion; output that fails validation is requested again."""
+    """Schema-bound chat completion; invalid output goes back to the model with the error to correct it."""
+    model = model or config.LLM_BASE_MODEL
+    messages = list(messages)
     for attempt in range(1, MAX_ATTEMPTS + 1):
-        try:
-            response = client().chat.completions.parse(
-                model=model or config.LLM_BASE_MODEL, messages=messages, response_format=schema, temperature=0
-            )
-            message = response.choices[0].message
-            if message.parsed is not None:
-                return message.parsed
-            error: Exception = ValueError(f"no structured output: {message.refusal or message.content!r:.300}")
-        except ValidationError as exc:
-            error = exc
-        log.warning(
-            "invalid output from %s (attempt %d/%d): %s", model or config.LLM_BASE_MODEL, attempt, MAX_ATTEMPTS, error
-        )
-    raise error
+        content = generate(messages, schema, model)
+        result = validate(content, schema)
+        if isinstance(result, schema):
+            return result
+        log.warning("invalid output from %s (attempt %d/%d): %s", model, attempt, MAX_ATTEMPTS, result)
+        # at temperature 0 a plain retry repeats the same output; the error lets the model correct it
+        messages += [
+            {"role": "assistant", "content": content},
+            {"role": "user", "content": f"This output is invalid:\n{result}\nReply with only the corrected JSON."},
+        ]
+    raise result
+
+
+def generate(messages: list[dict], schema: type[BaseModel], model: str) -> str:
+    """One gateway call with the schema as JSON response format; returns the raw text."""
+    response_format = {
+        "type": "json_schema",
+        "json_schema": {"name": schema.__name__, "schema": schema.model_json_schema()},
+    }
+    response = client().chat.completions.create(
+        model=model, messages=messages, response_format=response_format, temperature=0
+    )
+    return response.choices[0].message.content or ""
+
+
+def validate[T: BaseModel](content: str, schema: type[T]) -> T | ValidationError:
+    try:
+        return schema.model_validate_json(content)
+    except ValidationError as error:
+        return error

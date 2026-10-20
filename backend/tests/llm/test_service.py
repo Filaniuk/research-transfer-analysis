@@ -30,7 +30,7 @@ def reply(content):
     return httpx2.Response(200, json=body(content))
 
 
-def test_complete_retries_server_errors_and_invalid_output(monkeypatch):
+def test_complete_retries_server_errors_and_returns_invalid_output_to_the_model(monkeypatch):
     responses = [
         httpx2.Response(500, json={"error": {"message": "Cannot connect to host"}}),
         reply("not json"),
@@ -50,6 +50,9 @@ def test_complete_retries_server_errors_and_invalid_output(monkeypatch):
     assert service.complete([{"role": "user", "content": "hi"}], Answer, model="m") == Answer(value=7)
     assert len(requests) == 3
     assert requests[0]["response_format"]["type"] == "json_schema"
+    assistant, correction = requests[2]["messages"][-2:]
+    assert assistant == {"role": "assistant", "content": "not json"}
+    assert "This output is invalid" in correction["content"]
 
 
 def test_client_caps_parallel_requests_at_llm_workers(monkeypatch):

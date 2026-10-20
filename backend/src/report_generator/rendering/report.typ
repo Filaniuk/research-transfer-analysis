@@ -12,8 +12,8 @@
 #set page(
   paper: "a4",
   margin: (x: 1.6cm, top: 1.5cm, bottom: 1.8cm),
-  footer: context if here().page() > 1 {
-    set text(font: sans, size: small, fill: muted)
+  footer: context {
+    set text(font: sans, size: small, weight: "regular", fill: muted.transparentize(40%))
     line(length: 100%, stroke: 0.4pt + rule)
     grid(
       columns: (1fr, auto),
