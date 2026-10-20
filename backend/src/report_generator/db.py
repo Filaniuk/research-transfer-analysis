@@ -4,7 +4,7 @@ from contextlib import contextmanager
 
 from report_generator import config
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 SCHEMA = """
 CREATE TABLE contexts (
     id TEXT PRIMARY KEY,
@@ -16,9 +16,12 @@ CREATE TABLE contexts (
     user_visuals_json TEXT,
     user_context_json TEXT,
     claims_json TEXT,
+    report_state_json TEXT,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 """
+# version -> statement that upgrades it by one, keeping the rows
+MIGRATIONS = {4: "ALTER TABLE contexts ADD COLUMN report_state_json TEXT"}
 
 
 @contextmanager
@@ -36,5 +39,10 @@ def transaction() -> Iterator[sqlite3.Connection]:
 
 
 def migrate(connection: sqlite3.Connection) -> None:
-    if connection.execute("PRAGMA user_version").fetchone()[0] != SCHEMA_VERSION:
-        connection.executescript(f"DROP TABLE IF EXISTS contexts; {SCHEMA} PRAGMA user_version = {SCHEMA_VERSION};")
+    version = connection.execute("PRAGMA user_version").fetchone()[0]
+    while version in MIGRATIONS:
+        connection.execute(MIGRATIONS[version])
+        version += 1
+    if version != SCHEMA_VERSION:
+        connection.executescript(f"DROP TABLE IF EXISTS contexts; {SCHEMA}")
+    connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
