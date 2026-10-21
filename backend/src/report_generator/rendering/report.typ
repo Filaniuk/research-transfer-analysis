@@ -2,6 +2,7 @@
 // Paths starting with "/" resolve from the report_generator package, where each phase keeps its own block.
 #import "/rendering/style.typ": *
 #import "/sections/phase_01_overview/overview.typ": overview
+#import "/sections/phase_02_introduction/introduction.typ": introduction
 
 #let data = json(bytes(sys.inputs.report))
 #let text-labels = labels.at(data.language)
@@ -22,25 +23,9 @@
   },
 )
 
-#let section-header(number, title, subtitle) = block(
-  width: 100%,
-  above: 1.6em,
-  below: 0.9em,
-  inset: (bottom: 0.45em),
-  stroke: (bottom: 0.8pt + accent),
-)[
-  #set text(font: sans, size: 11pt, weight: "bold")
-  #text(fill: muted)[#if number < 10 [0]#number]
-  #h(0.4em)
-  #text(fill: accent, tracking: 0.06em)[#upper(title)]
-  #h(0.4em)
-  #text(font: serif, weight: "regular", style: "italic", fill: muted)[#subtitle]
-]
-
 #overview(data.overview, text-labels)
 
-#if data.sections.len() > 0 { pagebreak() }
-#for (index, section) in data.sections.enumerate() {
-  section-header(index + 1, section.title, section.subtitle)
-  for paragraph in section.paragraphs [#rich(paragraph) #parbreak()]
+#if data.introduction != none {
+  pagebreak()
+  introduction(data.introduction, data.overview.period, text-labels)
 }

@@ -94,6 +94,11 @@ def search(query: str) -> list[dict]:
         return [result for result in json.load(response)["results"] if result.get("score", 0) >= MIN_SCORE]
 
 
+def results_text(seen: dict[str, dict]) -> str:
+    """Every result as 'url content', to check model output against what it was shown."""
+    return "\n".join(f"{url} {result['content']}" for url, result in seen.items())
+
+
 def format_result(result: dict) -> str:
     published = f" (published {result['published_date']})" if result.get("published_date") else ""
     return f"[{result['url']}] {result['title']}{published}\n{result['content']}"

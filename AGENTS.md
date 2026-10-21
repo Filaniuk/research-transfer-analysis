@@ -16,21 +16,24 @@ research reports. Backend only for now; a React frontend comes later.
     `GET /contexts/{id}` returns status and result; `report_state_json` holds the report state the phases build up
   - `evidence/service.py` : DeepSeek extracts claims from the full context, then a separate call verifies each one
     against the documents (status + verbatim passages as evidence)
-  - `report/schemas.py` : the report as data (`Report` with one field per phase); the model fills fields, never
-    layout; `**bold**` is the only inline markup
+  - `report/schemas.py` : the report as data (`Report` with one field per phase); the model fills short fields,
+    never layout or long prose
   - `sections/phase_NN_<name>/` : one folder per report phase with everything it needs (schemas, generation, its
     `.typ` block); `phase_01_overview` is page 1: the model reads the user context, searches the web for what is
     missing and picks 3 to 5 numeric KPIs, the period, the project leads (people only) and the participating
     institutions (at most 5 words each), then email and LinkedIn are searched per person and institution. Formats are
     checked in code, not as schema patterns (the gateway may drop them), so a bad field is dropped instead of failing
     the run; a KPI is kept only if its number appears in the documents or search results (a second KPI search runs
-    when fewer than 3 remain), an email or LinkedIn link only if it appears there too
+    when fewer than 3 remain), an email or LinkedIn link only if it appears there too.
+    `phase_02_introduction` is section 02 as three figures filled with short values: Projektlogik (Ausgangslage →
+    Ansatz → Ziel → Stand), Zeitplan (duration, milestones, today) and Arbeitsfelder (3 columns of topics); word limits
+    are enforced in code, and a source is kept only if its document exists or its URL was a search result
   - `report/service.py` : `build(context_id)` runs only the phases missing from the saved state and saves it to
     `report_state_json` after each; `python -m report_generator.report [context_id] [--fresh]` builds it and writes
     `data/report.pdf` (`--fresh` runs all phases again)
   - `rendering/` : `render(report) -> PDF` via Typst; `report.typ` is the page frame that imports the phase blocks,
-    `style.typ` the shared look, `fonts/` the bundled Carlito + Liberation Serif (system fonts are ignored, so output
-    is identical on every OS)
+    `style.typ` the shared look (colours, labels, `section-header`), `fonts/` the bundled Carlito + Liberation Serif
+    (system fonts are ignored, so output is identical on every OS)
   - `llm/service.py` : `complete()`, the only way to call a model; schema-bound output, retries; invalid output goes
     back to the model with the validation error (a plain retry at temperature 0 repeats the same output)
   - `llm/web.py` : `research(task, schema)`, the web tool for any step: the model plans, runs up to 2 parallel

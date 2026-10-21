@@ -6,6 +6,7 @@ from report_generator import db
 from report_generator.context import service as contexts
 from report_generator.report.schemas import Report
 from report_generator.sections.phase_01_overview import service as phase_01_overview
+from report_generator.sections.phase_02_introduction import service as phase_02_introduction
 
 log = logging.getLogger(__name__)
 
@@ -19,6 +20,9 @@ def build(context_id: str, fresh: bool = False) -> Report:
     if report is None:
         overview = phase_01_overview.build(context.documents)
         report = Report(footer=overview.title, overview=overview)
+        save(context_id, report)
+    if report.introduction is None:
+        report.introduction = phase_02_introduction.build(context.documents, report.overview)
         save(context_id, report)
     return report
 

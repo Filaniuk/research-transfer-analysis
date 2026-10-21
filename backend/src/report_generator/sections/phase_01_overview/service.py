@@ -34,7 +34,7 @@ def build(documents: list[Document]) -> Overview:
     """Page 1 from the user context and the web; KPIs, period, emails and links must appear in the material."""
     material = separate_pages(documents)
     overview, seen = web.research(prompts.OVERVIEW_TASK.format(documents=material), Overview)
-    material += results_text(seen)
+    material += web.results_text(seen)
     # checked here, not in the schema: a bad field is dropped instead of failing the whole answer
     log.info("overview: model proposed %d KPIs", len(overview.kpis))
     kpis = checked(overview.kpis, material)
@@ -42,7 +42,7 @@ def build(documents: list[Document]) -> Overview:
         more, seen = web.research(
             prompts.KPI_TASK.format(project=overview.title, material=material), Kpis, max_searches=2
         )
-        material += results_text(seen)
+        material += web.results_text(seen)
         labels = {kpi.label.casefold() for kpi in kpis}
         kpis += [kpi for kpi in checked(more.kpis, material) if kpi.label.casefold() not in labels]
     overview.kpis = kpis[:MAX_KPIS]
@@ -87,11 +87,7 @@ def institution(partner: Institution, project: str, material: str) -> Institutio
 
 def lookup(task: str, material: str, max_searches: int) -> tuple[Contact, str]:
     found, seen = web.research(task, Contact, max_searches=max_searches)
-    return found, (material + results_text(seen)).casefold()
-
-
-def results_text(seen: dict[str, dict]) -> str:
-    return "\n".join(f"{url} {result['content']}" for url, result in seen.items())
+    return found, (material + web.results_text(seen)).casefold()
 
 
 def checked(kpis: list[Kpi], material: str) -> list[Kpi]:

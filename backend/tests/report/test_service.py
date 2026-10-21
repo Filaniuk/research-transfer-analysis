@@ -3,11 +3,14 @@ from report_generator.context.schemas import Context
 from report_generator.report import service
 from report_generator.retrieval.schemas import Document, Page
 from report_generator.sections.phase_01_overview.schemas import Overview
+from report_generator.sections.phase_02_introduction.schemas import Introduction, Logic
 
 OVERVIEW = Overview(title="ISOLDE", subtitle="Sichere RISC-V-Systeme")
+LOGIC = Logic(situation="a", approach="b", goal="c", status="d")
+INTRODUCTION = Introduction(logic=LOGIC)
 
 
-def test_build_saves_the_report_state_and_resumes_from_it(tmp_path, monkeypatch):
+def test_build_runs_missing_phases_saves_after_each_and_resumes(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "LOCAL_DATA_DIR", tmp_path)
     context = Context(
         id="c1",
@@ -22,11 +25,14 @@ def test_build_saves_the_report_state_and_resumes_from_it(tmp_path, monkeypatch)
         )
     runs = []
     monkeypatch.setattr(service.phase_01_overview, "build", lambda documents: runs.append(1) or OVERVIEW)
+    monkeypatch.setattr(
+        service.phase_02_introduction, "build", lambda documents, overview: runs.append(2) or INTRODUCTION
+    )
 
     report = service.build("c1")
     assert service.saved("c1") == report
-    assert report.overview == OVERVIEW
+    assert (report.overview, report.introduction) == (OVERVIEW, INTRODUCTION)
 
     service.build("c1")
     service.build("c1", fresh=True)
-    assert runs == [1, 1]
+    assert runs == [1, 2, 1, 2]
