@@ -10,7 +10,7 @@ COMPANY = "https://www.linkedin.com/company/infineon"
 
 
 def test_overview_keeps_only_clean_values_found_in_documents_or_search_results(monkeypatch):
-    def research(task, schema, max_searches=3):
+    def research(task, schema, max_searches):
         if schema is Overview:
             assert "Projekt ISOLDE mit 40 Partnern" in task
             overview = Overview(

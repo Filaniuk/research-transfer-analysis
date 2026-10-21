@@ -33,15 +33,13 @@ class Contact(BaseModel):
 def build(documents: list[Document]) -> Overview:
     """Page 1 from the user context and the web; KPIs, period, emails and links must appear in the material."""
     material = separate_pages(documents)
-    overview, seen = web.research(prompts.OVERVIEW_TASK.format(documents=material), Overview)
+    overview, seen = web.research(prompts.OVERVIEW_TASK.format(documents=material), Overview, 3)
     material += web.results_text(seen)
     # checked here, not in the schema: a bad field is dropped instead of failing the whole answer
     log.info("overview: model proposed %d KPIs", len(overview.kpis))
     kpis = checked(overview.kpis, material)
     if len(kpis) < MIN_KPIS:
-        more, seen = web.research(
-            prompts.KPI_TASK.format(project=overview.title, material=material), Kpis, max_searches=2
-        )
+        more, seen = web.research(prompts.KPI_TASK.format(project=overview.title, material=material), Kpis, 2)
         material += web.results_text(seen)
         labels = {kpi.label.casefold() for kpi in kpis}
         kpis += [kpi for kpi in checked(more.kpis, material) if kpi.label.casefold() not in labels]
@@ -86,7 +84,7 @@ def institution(partner: Institution, project: str, material: str) -> Institutio
 
 
 def lookup(task: str, material: str, max_searches: int) -> tuple[Contact, str]:
-    found, seen = web.research(task, Contact, max_searches=max_searches)
+    found, seen = web.research(task, Contact, max_searches)
     return found, (material + web.results_text(seen)).casefold()
 
 

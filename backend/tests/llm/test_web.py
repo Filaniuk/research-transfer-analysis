@@ -29,7 +29,7 @@ def test_model_searches_in_parallel_and_finishes_early_with_final_answer(monkeyp
     monkeypatch.setattr(web, "search", lambda query: queries.append(query) or [RISCV])
     monkeypatch.setattr(web.llm, "complete", lambda messages, schema: pytest.fail("no separate answer call"))
 
-    answer, seen = web.research("Is RISC-V royalty-free?", Answer)
+    answer, seen = web.research("Is RISC-V royalty-free?", Answer, 3)
 
     assert sorted(queries) == ["RISC-V license", "RISC-V maintainer"]
     assert answer == Answer(royalty_free=True, urls=[RISCV["url"]])
@@ -45,13 +45,18 @@ def test_search_cap_falls_back_to_a_separate_answer(monkeypatch):
         assert "[https://riscv.org/about] About RISC-V\nfree to use" in prompt["content"]
         return schema(royalty_free=True, urls=[])
 
-    monkeypatch.setattr(web, "turn", lambda messages, tools: reply(("web_search", {"query": f"q{len(queries)}"})))
+    def turn(messages, tools):
+        assert "3 searches in total" in messages[0]["content"]
+        assert "at most 2 turns" in messages[0]["content"]
+        return reply(*[("web_search", {"query": f"q{len(queries) + i}"}) for i in range(3)])
+
+    monkeypatch.setattr(web, "turn", turn)
     monkeypatch.setattr(web, "search", lambda query: queries.append(query) or [RISCV])
     monkeypatch.setattr(web.llm, "complete", complete)
 
-    answer, _ = web.research("Is RISC-V royalty-free?", Answer, max_searches=2)
+    answer, _ = web.research("Is RISC-V royalty-free?", Answer, 3)
 
-    assert queries == ["q0", "q1"]
+    assert queries == ["q0", "q1", "q2"]
     assert answer.royalty_free
 
 

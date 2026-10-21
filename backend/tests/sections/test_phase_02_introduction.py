@@ -14,7 +14,7 @@ CORDIS = "https://cordis.europa.eu/project/id/101202459"
 
 
 def test_introduction_keeps_short_values_and_only_sources_that_exist(monkeypatch):
-    def research(task, schema):
+    def research(task, schema, max_searches):
         assert "DARE stärkt Europas Autonomie" in task
         assert "duration 03/2024 – 02/2030" in task
         assert "Partner 38" in task

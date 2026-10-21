@@ -21,7 +21,7 @@ def build(documents: list[Document], overview: Overview) -> Introduction:
         kpis=", ".join(f"{kpi.label} {kpi.value}" for kpi in overview.kpis) or "none",
         documents=material,
     )
-    introduction, seen = web.research(task, Introduction)
+    introduction, seen = web.research(task, Introduction, 10)
     material += web.results_text(seen)
     names = [document.name for document in documents]
     sources = dict.fromkeys(cleaned(source) for source in introduction.sources)

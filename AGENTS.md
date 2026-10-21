@@ -36,8 +36,9 @@ research reports. Backend only for now; a React frontend comes later.
     (system fonts are ignored, so output is identical on every OS)
   - `llm/service.py` : `complete()`, the only way to call a model; schema-bound output, retries; invalid output goes
     back to the model with the validation error (a plain retry at temperature 0 repeats the same output)
-  - `llm/web.py` : `research(task, schema)`, the web tool for any step: the model plans, runs up to 2 parallel
-    `web_search` calls per turn (Tavily, `TAVILY_API_KEY`, 3 results each, at most 3 searches) and submits its
+  - `llm/web.py` : `research(task, schema, max_searches)`, the web tool for any step: each caller sets its search
+    budget, the prompt states it and every result says how many are left; the model plans, runs up to 2 parallel
+    `web_search` calls per turn (Tavily, `TAVILY_API_KEY`, 3 results each) and submits its
     answer through a `final_answer` tool shaped like `schema` as soon as it has enough; also returns every result it
     saw by URL, so callers can reject URLs the model did not see
   - `retrieval/service.py` : files -> per page: the full raw text + visuals (text and structure of every chart,

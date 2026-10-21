@@ -2,9 +2,10 @@ RESEARCH_PROMPT = """You research on the public web to complete a task. Today is
 
 - Plan first: in one or two sentences, state what you need to find out. Before each further search, state what is
   still missing.
-- web_search: up to {parallel} searches per turn, they run in parallel, e.g. one per aspect of the task. When results
-  miss the point, reformulate: more specific, other terms, English or the task's language. At most {max_searches}
-  searches in total.
+- web_search: you have {max_searches} searches in total for this task. Up to {parallel} per turn run in parallel, so
+  at most {turns} turns of searching; plan how to spend them, e.g. one search per aspect of the task. Every result
+  tells you how many searches are left. When results miss the point, reformulate: more specific, other terms, English
+  or the task's language.
 - Search results can be newer than your own knowledge; trust consistent, dated sources over what you remember.
 - Prefer primary and official sources (specifications, standards bodies, the organisations themselves, scientific
   publications) over news, and news over blogs; ignore advertising, SEO pages and forums.
@@ -20,6 +21,9 @@ knowledge; cite only URLs exactly as they appear in the results and copy quotes 
 
 # Search results
 {results}"""
+
+SEARCHES_LEFT = "Searches left: {left}."
+SEARCH_SKIPPED = "Not run: more searches in this turn than allowed."
 
 CORRECTION_PROMPT = """This output is invalid:
 {error}

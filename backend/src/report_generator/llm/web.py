@@ -15,7 +15,6 @@ from report_generator.llm import service as llm
 
 log = logging.getLogger(__name__)
 
-MAX_SEARCHES = 3
 MAX_RESULTS = 3
 PARALLEL_SEARCHES = 2
 MIN_SCORE = 0.3
@@ -30,10 +29,13 @@ SEARCH_TOOL = {
 }
 
 
-def research[T: BaseModel](task: str, schema: type[T], max_searches: int = MAX_SEARCHES) -> tuple[T, dict[str, dict]]:
-    """Model plans, searches and answers in schema; also returns every result seen, by URL."""
+def research[T: BaseModel](task: str, schema: type[T], max_searches: int) -> tuple[T, dict[str, dict]]:
+    """Model plans, runs at most max_searches searches and answers in schema; also returns every result seen, by URL."""
     prompt = prompts.RESEARCH_PROMPT.format(
-        today=datetime.now(UTC).date(), parallel=PARALLEL_SEARCHES, max_searches=max_searches
+        today=datetime.now(UTC).date(),
+        parallel=PARALLEL_SEARCHES,
+        max_searches=max_searches,
+        turns=-(-max_searches // PARALLEL_SEARCHES),
     )
     messages = [{"role": "system", "content": prompt}, {"role": "user", "content": task}]
     final_answer = {"name": "final_answer", "description": "Submit the final answer; ends the research"}
@@ -55,15 +57,19 @@ def research[T: BaseModel](task: str, schema: type[T], max_searches: int = MAX_S
                 break
         messages.append(message.model_dump(include={"role", "content", "tool_calls"}))
 
-        queries = [json.loads(call.function.arguments).get("query", "") for call in message.tool_calls]
+        calls = message.tool_calls[: min(PARALLEL_SEARCHES, max_searches - searches)]
+        queries = [json.loads(call.function.arguments).get("query", "") for call in calls]
         searches += len(queries)
         log.info("web: searching %s", queries)
         with ThreadPoolExecutor(PARALLEL_SEARCHES) as pool:
             found = list(pool.map(lambda query: search(query) if query else [], queries))
-        for call, results in zip(message.tool_calls, found):
+        left = prompts.SEARCHES_LEFT.format(left=max_searches - searches)
+        for call, results in zip(calls, found):
             seen |= {result["url"]: result for result in results}
             content = "\n\n".join(map(format_result, results)) or "No relevant results."
-            messages.append({"role": "tool", "tool_call_id": call.id, "content": content})
+            messages.append({"role": "tool", "tool_call_id": call.id, "content": f"{content}\n\n{left}"})
+        for call in message.tool_calls[len(calls) :]:
+            messages.append({"role": "tool", "tool_call_id": call.id, "content": f"{prompts.SEARCH_SKIPPED} {left}"})
 
     results = "\n\n".join(map(format_result, seen.values())) or "None."
     prompt = prompts.ANSWER_PROMPT.format(task=task, results=results)
