@@ -33,13 +33,13 @@ class Contact(BaseModel):
 def build(documents: list[Document]) -> Overview:
     """Page 1 from the user context and the web; KPIs, period, emails and links must appear in the material."""
     material = separate_pages(documents)
-    overview, seen = web.research(prompts.OVERVIEW_TASK.format(documents=material), Overview, 3)
+    overview, seen = web.research(prompts.OVERVIEW_TASK.format(documents=material), Overview, 5)
     material += web.results_text(seen)
     # checked here, not in the schema: a bad field is dropped instead of failing the whole answer
     log.info("overview: model proposed %d KPIs", len(overview.kpis))
     kpis = checked(overview.kpis, material)
     if len(kpis) < MIN_KPIS:
-        more, seen = web.research(prompts.KPI_TASK.format(project=overview.title, material=material), Kpis, 2)
+        more, seen = web.research(prompts.KPI_TASK.format(project=overview.title, material=material), Kpis, 3)
         material += web.results_text(seen)
         labels = {kpi.label.casefold() for kpi in kpis}
         kpis += [kpi for kpi in checked(more.kpis, material) if kpi.label.casefold() not in labels]
@@ -62,7 +62,7 @@ def build(documents: list[Document]) -> Overview:
 
 
 def person(lead: Person, project: str, material: str) -> Person:
-    found, text = lookup(prompts.PERSON_TASK.format(name=lead.name, project=project), material, max_searches=3)
+    found, text = lookup(prompts.PERSON_TASK.format(name=lead.name, project=project), material, max_searches=5)
     return lead.model_copy(
         update={
             "institution": lead.institution or found.institution,
@@ -74,7 +74,7 @@ def person(lead: Person, project: str, material: str) -> Person:
 
 
 def institution(partner: Institution, project: str, material: str) -> Institution:
-    found, text = lookup(prompts.INSTITUTION_TASK.format(name=partner.name, project=project), material, max_searches=1)
+    found, text = lookup(prompts.INSTITUTION_TASK.format(name=partner.name, project=project), material, max_searches=3)
     return partner.model_copy(
         update={
             "email": verified_email(text, partner.email, found.email),
