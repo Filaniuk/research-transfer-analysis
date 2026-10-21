@@ -4,8 +4,10 @@ from report_generator.report import service
 from report_generator.retrieval.schemas import Document, Page
 from report_generator.sections.phase_01_overview.schemas import Overview
 
+OVERVIEW = Overview(title="ISOLDE", subtitle="Sichere RISC-V-Systeme")
 
-def test_build_runs_phase_01_and_saves_the_report_state(tmp_path, monkeypatch):
+
+def test_build_saves_the_report_state_and_resumes_from_it(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "LOCAL_DATA_DIR", tmp_path)
     context = Context(
         id="c1",
@@ -18,12 +20,13 @@ def test_build_runs_phase_01_and_saves_the_report_state(tmp_path, monkeypatch):
             "INSERT INTO contexts (id, title, files, status, user_context_json) VALUES (?, ?, ?, ?, ?)",
             ("c1", "ISOLDE", '["antrag.pdf"]', "done", context.model_dump_json()),
         )
-    overview = Overview(title="ISOLDE", subtitle="Sichere RISC-V-Systeme")
-    monkeypatch.setattr(service.phase_01_overview, "build", lambda documents: overview)
+    runs = []
+    monkeypatch.setattr(service.phase_01_overview, "build", lambda documents: runs.append(1) or OVERVIEW)
 
     report = service.build("c1")
+    assert service.saved("c1") == report
+    assert report.overview == OVERVIEW
 
-    with db.transaction() as connection:
-        state = connection.execute("SELECT report_state_json FROM contexts WHERE id = 'c1'").fetchone()[0]
-    assert report.overview == overview
-    assert type(report).model_validate_json(state) == report
+    service.build("c1")
+    service.build("c1", fresh=True)
+    assert runs == [1, 1]

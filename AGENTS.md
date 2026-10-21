@@ -25,8 +25,9 @@ research reports. Backend only for now; a React frontend comes later.
     checked in code, not as schema patterns (the gateway may drop them), so a bad field is dropped instead of failing
     the run; a KPI is kept only if its number appears in the documents or search results (a second KPI search runs
     when fewer than 3 remain), an email or LinkedIn link only if it appears there too
-  - `report/service.py` : `build(context_id)` runs the phases and saves the state to `report_state_json`;
-    `python -m report_generator.report [context_id]` builds it and writes `data/report.pdf`
+  - `report/service.py` : `build(context_id)` runs only the phases missing from the saved state and saves it to
+    `report_state_json` after each; `python -m report_generator.report [context_id] [--fresh]` builds it and writes
+    `data/report.pdf` (`--fresh` runs all phases again)
   - `rendering/` : `render(report) -> PDF` via Typst; `report.typ` is the page frame that imports the phase blocks,
     `style.typ` the shared look, `fonts/` the bundled Carlito + Liberation Serif (system fonts are ignored, so output
     is identical on every OS)
