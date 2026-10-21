@@ -43,26 +43,32 @@ def research[T: BaseModel](task: str, schema: type[T], max_searches: int) -> tup
     seen: dict[str, dict] = {}
     searches = 0
     start = time.monotonic()
+    name = schema.__name__
+    log.info("web %s: researching with up to %d searches", name, max_searches)
     while searches < max_searches:
+        log.info("web %s: waiting for the model to plan (%d searches done)", name, searches)
+        thinking = time.monotonic()
         message = turn(messages, tools)
+        log.info("web %s: model replied in %.1f s", name, time.monotonic() - thinking)
         if not message.tool_calls:
             break
         if final := next((c for c in message.tool_calls if c.function.name == "final_answer"), None):
             try:
                 answer = schema.model_validate_json(final.function.arguments)
-                log.info("web: answered after %d searches in %.1f s", searches, time.monotonic() - start)
+                log.info("web %s: answered after %d searches in %.1f s", name, searches, time.monotonic() - start)
                 return answer, seen
             except ValidationError as error:
-                log.warning("web: invalid final_answer, answering separately: %s", error)
+                log.warning("web %s: invalid final_answer, answering separately: %s", name, error)
                 break
         messages.append(message.model_dump(include={"role", "content", "tool_calls"}))
 
         calls = message.tool_calls[: min(PARALLEL_SEARCHES, max_searches - searches)]
         queries = [json.loads(call.function.arguments).get("query", "") for call in calls]
         searches += len(queries)
-        log.info("web: searching %s", queries)
+        log.info("web %s: searching %s", name, queries)
         with ThreadPoolExecutor(PARALLEL_SEARCHES) as pool:
             found = list(pool.map(lambda query: search(query) if query else [], queries))
+        log.info("web %s: found %s results", name, [len(results) for results in found])
         left = prompts.SEARCHES_LEFT.format(left=max_searches - searches)
         for call, results in zip(calls, found):
             seen |= {result["url"]: result for result in results}
@@ -74,7 +80,7 @@ def research[T: BaseModel](task: str, schema: type[T], max_searches: int) -> tup
     results = "\n\n".join(map(format_result, seen.values())) or "None."
     prompt = prompts.ANSWER_PROMPT.format(task=task, results=results)
     answer = llm.complete([{"role": "user", "content": prompt}], schema)
-    log.info("web: answered separately after %d searches in %.1f s", searches, time.monotonic() - start)
+    log.info("web %s: answered separately after %d searches in %.1f s", name, searches, time.monotonic() - start)
     return answer, seen
 
 

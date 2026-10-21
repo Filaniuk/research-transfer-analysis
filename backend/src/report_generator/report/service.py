@@ -18,12 +18,15 @@ def build(context_id: str, fresh: bool = False) -> Report:
         raise ValueError(f"context {context_id} has no processed documents")
     report = None if fresh else saved(context_id)
     if report is None:
+        log.info("report: phase 1 overview")
         overview = phase_01_overview.build(context.documents)
         report = Report(footer=overview.title, overview=overview)
         save(context_id, report)
     if report.introduction is None:
+        log.info("report: phase 2 introduction")
         report.introduction = phase_02_introduction.build(context.documents, report.overview)
         save(context_id, report)
+    log.info("report: all phases saved")
     return report
 
 

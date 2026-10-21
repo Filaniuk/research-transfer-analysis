@@ -1,6 +1,7 @@
 import functools
 import logging
 import threading
+import time
 
 import httpx2
 from openai import DefaultHttpxClient, OpenAI, Timeout
@@ -12,6 +13,7 @@ from report_generator.llm import prompts
 log = logging.getLogger(__name__)
 
 MAX_ATTEMPTS = 3
+REQUEST_TIMEOUT = 240
 
 client_lock = threading.Lock()
 
@@ -29,8 +31,8 @@ def create_client() -> OpenAI:
     return OpenAI(
         api_key=config.LLM_API_KEY,
         base_url=config.LLM_BASE_URL,
-        max_retries=6,
-        timeout=Timeout(1800, connect=10),
+        max_retries=2,
+        timeout=Timeout(REQUEST_TIMEOUT, connect=10),
         http_client=DefaultHttpxClient(limits=httpx2.Limits(max_connections=config.LLM_WORKERS)),
     )
 
@@ -59,9 +61,12 @@ def generate(messages: list[dict], schema: type[BaseModel], model: str) -> str:
         "type": "json_schema",
         "json_schema": {"name": schema.__name__, "schema": schema.model_json_schema()},
     }
+    log.info("llm: waiting for %s to answer as %s", model, schema.__name__)
+    start = time.monotonic()
     response = client().chat.completions.create(
         model=model, messages=messages, response_format=response_format, temperature=0
     )
+    log.info("llm: %s answered as %s in %.1f s", model, schema.__name__, time.monotonic() - start)
     return response.choices[0].message.content or ""
 
 
