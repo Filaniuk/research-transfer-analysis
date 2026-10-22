@@ -3,18 +3,12 @@
 #let icon(name) = box(baseline: 18%, image("/rendering/icons/" + name + ".svg", height: 1.05em))
 
 // Visible, clickable address; long ones are shortened so they never wrap
-#let contact(icon-name, url, shown, max) = {
-  let shown = if shown.clusters().len() > max {
-    shown.clusters().slice(0, max - 1).join().trim(regex("[-/._]+"), at: end) + "…"
-  } else { shown }
-  link(url, box(text(fill: accent)[#icon(icon-name)#h(0.35em)#shown]))
-}
+#let contact(icon-name, url, shown, max) = link(url, box(text(fill: accent)[#icon(icon-name)#h(0.35em)#fit(shown, max)]))
 
 #let contacts(email, linkedin, max: 30) = (
   if email != none { contact("email", "mailto:" + email, email, max) },
-  if linkedin != none {
-    contact("linkedin", linkedin, linkedin.replace(regex("^https?://(www\.|[a-z]{2}\.)?"), "").trim("/", at: end), max)
-  },
+  // de.linkedin.com and the like read as linkedin.com
+  if linkedin != none { contact("linkedin", linkedin, bare(linkedin).replace(regex("^[a-z]{2}\.linkedin"), "linkedin"), max) },
 ).filter(part => part != none)
 
 #let heading-row(title) = {

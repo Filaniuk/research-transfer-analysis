@@ -22,14 +22,19 @@
     introduction: "Projekteinführung",
     introduction-subtitle: "Worum es im Projekt geht",
     logic: "Projektlogik",
-    situation: "Ausgangslage",
+    problem: "Problem",
     approach: "Ansatz",
     goal: "Ziel",
-    status: "Stand",
-    timeline: "Zeitplan",
-    today: "heute",
-    areas: "Arbeitsfelder",
-    sources: "Quellen",
+    status: "Aktueller Stand",
+    start: "Start",
+    end: "Ende",
+    steps: "So geht das Projekt vor",
+    technologies: "Technologien",
+    outputs: "Was dabei herauskommt",
+    planned: "geplant",
+    more: "weitere",
+    website: "Projektseite",
+    beneficiaries: "Wer profitiert",
     page: "Seite",
     of: "von",
   ),
@@ -43,14 +48,19 @@
     introduction: "Project introduction",
     introduction-subtitle: "What the project is about",
     logic: "Project logic",
-    situation: "Starting point",
+    problem: "Problem",
     approach: "Approach",
     goal: "Goal",
-    status: "Status",
-    timeline: "Timeline",
-    today: "today",
-    areas: "Work areas",
-    sources: "Sources",
+    status: "Current state",
+    start: "Start",
+    end: "End",
+    steps: "How the project works",
+    technologies: "Technologies",
+    outputs: "What comes out of it",
+    planned: "planned",
+    more: "more",
+    website: "Project page",
+    beneficiaries: "Who benefits",
     page: "Page",
     of: "of",
   ),
@@ -59,18 +69,45 @@
 // tracking above 0.12em splits words into letters for PDF search, copy and screen readers
 #let label(text, fill: muted) = std.text(font: sans, size: small, weight: "bold", tracking: 0.1em, fill: fill, upper(text))
 
-// "02 TITLE subtitle" with a rule below, the same for every numbered section
-#let section-header(number, title, subtitle) = block(
-  width: 100%,
-  above: 1.6em,
-  below: 1.1em,
-  inset: (bottom: 0.45em),
-  stroke: (bottom: 0.8pt + accent),
-)[
-  #set text(font: sans, size: 11pt, weight: "bold")
-  #text(fill: muted)[#if number < 10 [0]#number]
-  #h(0.4em)
-  #text(fill: accent, tracking: 0.06em)[#upper(title)]
-  #h(0.4em)
-  #text(font: serif, weight: "regular", style: "italic", fill: muted)[#subtitle]
-]
+// Cut with … so it never wraps
+#let fit(shown, max) = if shown.clusters().len() > max {
+  shown.clusters().slice(0, max - 1).join().trim(regex("[-/._]+"), at: end) + "…"
+} else { shown }
+
+// A web address as people read it: no scheme, no www, no trailing slash
+#let bare(url) = url.replace(regex("^https?://(www\.)?"), "").trim("/", at: end)
+
+#let explained = state("explained", ())
+
+// Puts a footnote with the plain explanation on the first use of each technical term
+#let explain(glossary, body) = glossary.fold(body, (body, entry) => {
+  show entry.term: it => it + context {
+    if entry.term not in explained.get() {
+      explained.update(terms => terms + (entry.term,))
+      footnote(entry.explanation)
+    }
+  }
+  body
+})
+
+#let subsection = counter("subsection")
+
+// "02 TITLE subtitle" with a rule below; restarts subsection and footnote numbers
+#let section-header(number, title, subtitle) = {
+  subsection.update(0)
+  counter(footnote).update(0)
+  block(width: 100%, above: 1.6em, below: 1.1em, inset: (bottom: 0.45em), stroke: (bottom: 0.8pt + accent))[
+    #set text(font: sans, size: 11pt, weight: "bold")
+    #text(fill: muted)[#if number < 10 [0]#number]
+    #h(0.4em)
+    #text(fill: accent, tracking: 0.06em)[#upper(title)]
+    #h(0.4em)
+    #text(font: serif, weight: "regular", style: "italic", fill: muted)[#subtitle]
+  ]
+}
+
+// "2.1 TITLE", numbered by the template, never by the model
+#let subsection-title(section, title) = block(above: 1.8em, below: 0.9em, {
+  subsection.step()
+  context label([#section.#subsection.get().first() #title], fill: accent)
+})

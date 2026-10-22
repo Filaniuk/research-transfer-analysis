@@ -31,7 +31,7 @@ def test_overview_keeps_only_clean_values_found_in_documents_or_search_results(m
             )
             return overview, {CORDIS: {"content": "EU contribution 38,7 Mio., 05/2023 to 04/2026"}}
         if schema is service.Kpis:
-            assert max_searches == 2
+            assert max_searches == 3
             more = [
                 Kpi(label="Länder", value="13"),
                 Kpi(label="Erfindungen", value="99"),
@@ -45,7 +45,7 @@ def test_overview_keeps_only_clean_values_found_in_documents_or_search_results(m
             )
             return found, seen
         if "Infineon" in task:
-            assert max_searches == 1
+            assert max_searches == 3
             return schema(email="info@infineon.com", linkedin=COMPANY), {COMPANY: {"content": "Infineon on LinkedIn"}}
         post = "https://www.linkedin.com/posts/bob-activity-1"
         return schema(email="bob@hm.edu", linkedin=post), {post: {"content": "Bob posted"}}

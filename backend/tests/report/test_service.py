@@ -6,8 +6,8 @@ from report_generator.sections.phase_01_overview.schemas import Overview
 from report_generator.sections.phase_02_introduction.schemas import Introduction, Logic
 
 OVERVIEW = Overview(title="ISOLDE", subtitle="Sichere RISC-V-Systeme")
-LOGIC = Logic(situation="a", approach="b", goal="c", status="d")
-INTRODUCTION = Introduction(logic=LOGIC)
+LOGIC = Logic(problem="a", approach="b", goal="c")
+INTRODUCTION = Introduction(summary="s", logic=LOGIC, status="t")
 
 
 def test_build_runs_missing_phases_saves_after_each_and_resumes(tmp_path, monkeypatch):

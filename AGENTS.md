@@ -25,9 +25,20 @@ research reports. Backend only for now; a React frontend comes later.
     checked in code, not as schema patterns (the gateway may drop them), so a bad field is dropped instead of failing
     the run; a KPI is kept only if its number appears in the documents or search results (a second KPI search runs
     when fewer than 3 remain), an email or LinkedIn link only if it appears there too.
-    `phase_02_introduction` is section 02 as three figures filled with short values: Projektlogik (Ausgangslage →
-    Ansatz → Ziel → Stand), Zeitplan (duration, milestones, today) and Arbeitsfelder (3 columns of topics); word limits
-    are enforced in code, and a source is kept only if its document exists or its URL was a search result
+    `phase_02_introduction` is section 02: 1 to 2 plain sentences on the project, then figures filled with short
+    values: Projektlogik (Problem → Ansatz → Ziel), Aktueller Stand (start of each project in the documents and the
+    end, evenly spaced, line coloured up to today; then one short sentence), 2 to 6 numbered steps in the order the
+    project works, three per row (title, one sentence, real technology names as tags), Was dabei herauskommt (2 to 4
+    kinds of results in the project's own terms; the model lists every item with name and URL and code counts them,
+    so the number always matches the evidence; planned ones in grey and dropped once the project has ended; the
+    project page below) and Wer profitiert (3 groups, what each gains); word limits are enforced in code. The timeline
+    is shown only if the model is sure and every start date has a verbatim quote in the documents or search results,
+    otherwise only the status sentence. An item or link is kept only if the model saw it there; drops are logged.
+    Texts, timeline and results are three parallel research calls, each with its own prompt and search budget (10, 12,
+    15). Subsections are numbered by the template (`subsection-title` in `style.typ`), never by the model. No sources
+    yet: they come with the final section
+  - Audience: the report is for a general audience. Text is plain German without jargon; an unavoidable technical
+    term goes into the phase's `glossary` and `explain()` in `style.typ` footnotes its first use on the page
   - `report/service.py` : `build(context_id)` runs only the phases missing from the saved state and saves it to
     `report_state_json` after each; `python -m report_generator.report [context_id] [--fresh]` builds it and writes
     `data/report.pdf` (`--fresh` runs all phases again)

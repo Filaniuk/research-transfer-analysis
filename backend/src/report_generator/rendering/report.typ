@@ -10,6 +10,8 @@
 #set document(title: data.overview.title)
 #set text(font: serif, size: 9.5pt, fill: ink, lang: data.language)
 #set par(justify: true, leading: 0.6em, spacing: 0.9em)
+#set footnote.entry(separator: line(length: 25%, stroke: 0.5pt + rule), gap: 0.4em)
+#show footnote.entry: set text(font: sans, size: small, fill: muted)
 #set page(
   paper: "a4",
   margin: (x: 1.6cm, top: 1.5cm, bottom: 1.8cm),
