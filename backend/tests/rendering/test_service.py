@@ -9,18 +9,18 @@ from report_generator.sections.phase_02_introduction.schemas import (
     Item,
     Logic,
     Output,
-    Start,
     Step,
     Term,
 )
 
-LONG_LINKEDIN = "https://www.linkedin.com/company/barcelona-supercomputing-center"
+SITE = "https://iv.ee.hm.edu/walk-the-talk/"
 REPORT = Report(
     footer="DARE",
     overview=Overview(
         period="05/2023 – 04/2026",
         title="RISC-V an der Hochschule München",
         subtitle="Evidenzlage über acht Projekte",
+        website=SITE,
         kpis=[Kpi(label="Projekte", value="8")],
         leads=[
             Person(
@@ -30,18 +30,15 @@ REPORT = Report(
                 email="ada@hm.edu",
                 linkedin="https://de.linkedin.com/in/ada/",
             ),
-            Person(name="Prof. Bob"),
+            Person(name="Prof. Bob", page="https://hm.edu/kontakte_de/contact_detail_1241.de.html"),
         ],
-        institutions=[
-            Institution(name="BSC", description="Supercomputing-Zentrum in Barcelona", linkedin=LONG_LINKEDIN)
-        ],
+        institutions=[Institution(name="BSC", description="Supercomputing-Zentrum in Barcelona", email="info@bsc.es")],
     ),
     introduction=Introduction(
         summary="Das Projekt baut eigene Prozessoren.",
         logic=Logic(problem="Kosten #x und $y$", approach="Eigene Kerne", goal="Autonomie"),
         status="Noch keine Ergebnisse.",
         glossary=[Term(term="Eigene Kerne", explanation="Selbst entwickelte Prozessoren")],
-        starts=[Start(date="06/2024", project="Walk-the-Talk", quote="Start im Juni 2024")],
         steps=[Step(title="Im Simulator testen", text="Fußgänger laufen im Simulator.", technologies=["CARLA"])],
         outputs=[
             Output(
@@ -50,7 +47,6 @@ REPORT = Report(
             ),
             Output(label="Prototyp", planned=True, items=[Item(name="Demo")]),
         ],
-        website="https://iv.ee.hm.edu/walk-the-talk/",
         beneficiaries=[Beneficiary(group="Autohersteller", benefit="Sicherere Tests")],
     ),
 )
@@ -65,8 +61,10 @@ def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
 
     expected = ("FORSCHUNGSBERICHT · 05/2023 – 04/2026", "PROJEKTE", "PROJEKTLEITUNG", "Professorin", "Prof. Bob")
     assert all(text in first for text in (*expected, "BETEILIGTE INSTITUTIONEN", "Seite 1 von 2"))
-    assert all(text in first for text in ("ada@hm.edu", "linkedin.com/in/ada", "linkedin.com/company/barc…"))
-    assert links == {"mailto:ada@hm.edu", "https://de.linkedin.com/in/ada/", LONG_LINKEDIN}
+    contacts = ("ada@hm.edu", "linkedin.com/in/ada", "Profil auf hm.edu ↗", "info@bsc.es", "PROJEKTSEITE")
+    assert all(text in first for text in contacts)
+    bob = "https://hm.edu/kontakte_de/contact_detail_1241.de.html"
+    assert links == {"mailto:ada@hm.edu", "https://de.linkedin.com/in/ada/", bob, "mailto:info@bsc.es", SITE}
     figures = (
         "PROJEKTEINFÜHRUNG",
         "PROJEKTLOGIK",
@@ -76,13 +74,9 @@ def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
         "GEPLANT",
         "2.5 WER PROFITIERT",
         "Sicherere Tests",
-        "06/2024",
         "Walk-the-Talk",
-        "ENDE",
         "Walk-the-Talk ↗",
         "HABIT",
-        "PROJEKTSEITE",
-        "iv.ee.hm.edu/walk-the-talk",
         "Im Simulator testen",
         "CARLA",
     )
@@ -96,5 +90,5 @@ def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
             "Selbst entwickelte Prozessoren",
         )
     )
-    assert page_links == {"https://github.com/hm/walk-the-talk", "https://iv.ee.hm.edu/walk-the-talk/"}
+    assert page_links == {"https://github.com/hm/walk-the-talk"}
     assert fonts == {"Carlito-Regular", "Carlito-Bold", "LiberationSerif", "LiberationSerif-Italic"}

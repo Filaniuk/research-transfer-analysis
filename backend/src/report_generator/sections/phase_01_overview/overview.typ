@@ -18,9 +18,10 @@
   line(length: 100%, stroke: 0.6pt + accent)
 }
 
-// People: one tinted card each, name bold, then institution, position, email, LinkedIn
-#let people(title, leads) = if leads.len() > 0 {
-  heading-row(title)
+// People: one tinted card each, name bold, then institution, position, email (else their staff page), LinkedIn
+#let people(text-labels, leads) = if leads.len() > 0 {
+  let page(url) = link(url, text(fill: accent)[#text-labels.staff-page #bare(url).split("/").first() ↗])
+  heading-row(text-labels.leads)
   grid(
     columns: (1fr, 1fr, 1fr),
     column-gutter: 0.8em,
@@ -31,6 +32,7 @@
         text(weight: "bold", size: 11pt, lead.name),
         if lead.institution != none { text(lead.institution) },
         if lead.position != none { text(fill: muted, lead.position) },
+        if lead.email == none and lead.page != none { page(lead.page) },
         ..contacts(lead.email, lead.linkedin),
       ).filter(part => part != none))
     ]),
@@ -51,13 +53,13 @@
       .map(it => (
         [#text(weight: "bold", it.name)#if it.coordinator [ #h(0.3em)#label(text-labels.coordinator, fill: accent)]],
         text(fill: muted, it.description),
-        stack(spacing: 0.4em, ..contacts(it.email, it.linkedin, max: 26)),
+        stack(spacing: 0.4em, ..contacts(it.email, none, max: 26)),
       ))
       .flatten(),
   )
 }
 
-// Page 1: kicker with period, title, subtitle, KPI strip, project leads and participating institutions.
+// Page 1: kicker with period, title, KPI strip, project page, project leads and participating institutions.
 #let overview(it, text-labels) = [
   #label(if it.period != none [#text-labels.kicker · #it.period] else { text-labels.kicker }, fill: accent)
   #v(0.5em)
@@ -66,8 +68,6 @@
     #set par(justify: false, leading: 0.3em)
     #it.title
   ]
-  #text(font: sans, size: 12pt, fill: muted, it.subtitle)
-  #v(0.2em)
   #line(length: 100%, stroke: 2pt + accent)
 
   #set par(justify: false)
@@ -81,6 +81,10 @@
     )
   }
 
-  #people(text-labels.leads, it.leads)
+  #if it.website != none {
+    heading-row(text-labels.website)
+    link(it.website, text(font: sans, size: 10pt, fill: accent, fit(bare(it.website), 90)))
+  }
+  #people(text-labels, it.leads)
   #institutions(text-labels, it.institutions.sorted(key: it => not it.coordinator))
 ]

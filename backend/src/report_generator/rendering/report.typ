@@ -29,5 +29,5 @@
 
 #if data.introduction != none {
   pagebreak()
-  introduction(data.introduction, data.overview.period, text-labels)
+  introduction(data.introduction, text-labels)
 }
