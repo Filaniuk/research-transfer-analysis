@@ -4,6 +4,7 @@ import pymupdf
 from fastapi.testclient import TestClient
 
 from report_generator import config, db
+from report_generator.context import service
 from report_generator.evidence.schemas import ExtractedClaim, ExtractedClaims, Passage, Verdict, Verdicts
 from report_generator.main import app
 from report_generator.retrieval import service as retrieval
@@ -43,6 +44,20 @@ def test_upload_stores_files_then_text_visuals_context_and_claims(tmp_path, monk
     assert json.loads(row["user_context_json"])["documents"] == body["documents"]
     [claim] = json.loads(row["claims_json"])
     assert (claim["id"], claim["status"], claim["evidence"][0]["locator"]) == ("c1", "supported", "1_photo.png, p. 1")
+
+
+def test_upload_keeps_the_optional_project_page_and_rejects_a_bad_one(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "LOCAL_DATA_DIR", tmp_path)
+    monkeypatch.setattr(service, "process_context", lambda context_id: None)
+    client = TestClient(app)
+    upload = [("files", ("notes.md", b"# Notes"))]
+
+    response = client.post("/contexts", data={"title": "ISOLDE", "url": "https://isolde-project.eu/"}, files=upload)
+    bad = client.post("/contexts", data={"title": "ISOLDE", "url": "isolde"}, files=upload)
+
+    assert response.json()["url"] == "https://isolde-project.eu/"
+    assert client.get(f"/contexts/{response.json()['id']}").json()["url"] == "https://isolde-project.eu/"
+    assert bad.status_code == 422
 
 
 def test_unknown_context_is_404(tmp_path, monkeypatch):

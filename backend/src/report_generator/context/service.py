@@ -19,8 +19,8 @@ def folder(context_id: str) -> Path:
     return config.LOCAL_DATA_DIR / "contexts" / context_id
 
 
-def save_context(title: str, files: list[UploadFile]) -> Context:
-    context = Context(id=uuid.uuid4().hex, title=title, files=[])
+def save_context(title: str, url: str | None, files: list[UploadFile]) -> Context:
+    context = Context(id=uuid.uuid4().hex, title=title, url=url, files=[])
     folder(context.id).mkdir(parents=True)
     for i, upload in enumerate(files):
         # untrusted filename: drop any path, index avoids collisions
@@ -30,8 +30,8 @@ def save_context(title: str, files: list[UploadFile]) -> Context:
         context.files.append(name)
     with db.transaction() as connection:
         connection.execute(
-            "INSERT INTO contexts (id, title, files, status) VALUES (?, ?, ?, ?)",
-            (context.id, context.title, json.dumps(context.files), context.status),
+            "INSERT INTO contexts (id, title, url, files, status) VALUES (?, ?, ?, ?, ?)",
+            (context.id, context.title, context.url, json.dumps(context.files), context.status),
         )
     return context
 
@@ -76,7 +76,7 @@ def get_context(context_id: str) -> Context | None:
         context = Context.model_validate_json(row["user_context_json"])
     else:
         context = Context(id=row["id"], title=row["title"], files=json.loads(row["files"]))
-    context.status, context.error = row["status"], row["error"]
+    context.url, context.status, context.error = row["url"], row["status"], row["error"]
     return context
 
 

@@ -4,11 +4,12 @@ from contextlib import contextmanager
 
 from report_generator import config
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 SCHEMA = """
 CREATE TABLE contexts (
     id TEXT PRIMARY KEY,
     title TEXT NOT NULL,
+    url TEXT,
     files TEXT NOT NULL,
     status TEXT NOT NULL,
     error TEXT,
@@ -21,7 +22,10 @@ CREATE TABLE contexts (
 );
 """
 # version -> statement that upgrades it by one, keeping the rows
-MIGRATIONS = {4: "ALTER TABLE contexts ADD COLUMN report_state_json TEXT"}
+MIGRATIONS = {
+    4: "ALTER TABLE contexts ADD COLUMN report_state_json TEXT",
+    5: "ALTER TABLE contexts ADD COLUMN url TEXT",
+}
 
 
 @contextmanager
