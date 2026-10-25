@@ -1,0 +1,42 @@
+# Backend Agent README
+
+## Structure
+
+`src/report_generator/`, one package per domain; `tests/` mirrors it.
+
+- `context/` : uploads (files, URLs) → documents
+- `sections/` : the report; `engine.py` runs the sections in order, each `phase_NN_<name>/` has `schemas`,
+  `prompts`, `service` (`build(context, report)`), `utils` and its `.typ` block
+- `llm/` : `complete()` and `web.research()`, the only ways to call a model or Tavily
+- `rendering/` : Typst PDF, bundled fonts only
+- `db.py` : SQLite; a new column needs a `MIGRATIONS` step and a `SCHEMA_VERSION` bump
+
+## Commands
+
+- `task install` : `uv sync`
+- `task dev` : API with reload, docs at http://127.0.0.1:8000/docs
+- `task qa` : ruff format + check
+- `task test` : pytest
+- `uv run python -m report_generator.report` (in `backend/`) : build `data/report.pdf` for the latest context
+
+## Conventions
+
+- Python 3.12+, 120 character lines, double quotes.
+- Routers thin, logic in services; prompts in `prompts.py` as `str.format` templates, never inline.
+- Model output is untrusted: formats, numbers, quotes and links are checked in code (not as schema patterns, the
+  gateway may drop them); a failing field is dropped and logged, never the whole run.
+- Text over its word limit goes through `fit()` / `llm.condense()`, never cut with '…'.
+- Layout lives in the `.typ` blocks; the model fills short fields only, never numbering or layout.
+- Add or adjust a test for new logic; tests stay offline (no real model or Tavily calls) and deterministic.
+
+## LLM gateway
+
+- NHR@FAU, OpenAI-compatible (LiteLLM in front of vLLM): `https://hub.nhr.fau.de/api/llmgw/v1`; self-hosted models
+  only, `GET /models` lists them. Text and images only: extract files locally first.
+- Default model `moonshotai/Kimi-K2.6` (also the vision model). The gateway sometimes stalls: replies are streamed
+  with a silence timeout, research answers are kept in `data/research/` so a rerun repeats only failed calls.
+
+## Environment
+
+Copy `.env.example` to `.env`: `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_BASE_MODEL`, `VISION_MODEL`, `LLM_WORKERS`
+(parallel gateway requests, default 4), `TAVILY_API_KEY`, `LOG_LEVEL`.
