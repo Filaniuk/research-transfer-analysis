@@ -1,6 +1,9 @@
 import pytest
 
+from report_generator.context.schemas import Context
+from report_generator.report.schemas import Report
 from report_generator.retrieval.schemas import Document, Page
+from report_generator.sections import utils
 from report_generator.sections.phase_00_profile.schemas import Fact, Profile
 from report_generator.sections.phase_01_overview.schemas import Kpi, Overview
 from report_generator.sections.phase_02_introduction import service
@@ -36,9 +39,7 @@ PROFILE = Profile(website="https://dare-riscv.eu", facts=[FACT])
 @pytest.fixture(autouse=True)
 def condense(monkeypatch):
     """Offline stand-in for the model's rewrite: the first words that fit."""
-    monkeypatch.setattr(
-        service.llm, "condense", lambda texts: [" ".join(text.split()[:words]) for text, words in texts]
-    )
+    monkeypatch.setattr(utils.llm, "condense", lambda texts: [" ".join(text.split()[:words]) for text, words in texts])
 
 
 def test_introduction_is_cut_to_the_short_values_the_page_needs(monkeypatch):
@@ -104,7 +105,8 @@ def test_introduction_is_cut_to_the_short_values_the_page_needs(monkeypatch):
 
     monkeypatch.setattr(service.web, "research", research)
 
-    introduction = service.build(DOCUMENTS, OVERVIEW, PROFILE)
+    context = Context(id="c1", title="DARE", files=[], documents=DOCUMENTS)
+    introduction = service.build(context, Report(overview=OVERVIEW, profile=PROFILE))
 
     assert budgets == {Introduction: 10, Results: 15}
     assert "outputs" not in Introduction.model_json_schema()["properties"]

@@ -1,6 +1,9 @@
 import pytest
 
+from report_generator.context.schemas import Context
+from report_generator.report.schemas import Report
 from report_generator.retrieval.schemas import Document, Page
+from report_generator.sections import utils
 from report_generator.sections.phase_00_profile import service
 from report_generator.sections.phase_00_profile.schemas import (
     Check,
@@ -20,6 +23,10 @@ TEXT = (
 DOCUMENTS = [Document(name="paper.pdf", pages=[Page(number=1, text=TEXT)])]
 PAGE = "AInspect2Twin wird von der Nemetschek Innovationsstiftung gefördert. Laufzeit bis August 2028."
 SITE = "https://www.hm.edu/ainspect2twin/"
+
+
+def context(title, project_url):
+    return Context(id="c1", title=title, project_url=project_url, files=[], documents=DOCUMENTS)
 
 
 def reading(*facts):
@@ -60,7 +67,7 @@ def test_profile_keeps_quoted_facts_and_researches_the_gaps_from_the_project_pag
     monkeypatch.setattr(service.web, "research", research)
     monkeypatch.setattr(service.web, "extract", lambda url: (url == SITE or pytest.fail(url)) and PAGE)
 
-    profile = service.build(DOCUMENTS, "AInspect2Twin Projekt", given)
+    profile = service.build(context("AInspect2Twin Projekt", given), Report())
 
     assert len(tasks) == (1 if given else 2)
     gaps = tasks[-1]
@@ -73,7 +80,7 @@ def test_profile_keeps_quoted_facts_and_researches_the_gaps_from_the_project_pag
     assert profile.website == SITE
     assert "budget" in profile.gaps
     assert "website" not in profile.gaps
-    sheet = service.sheet(profile)
+    sheet = utils.sheet(profile)
     assert "- paper.pdf: paper, Rissdetektion" in sheet
     assert '- funding: Nemetschek [https://www.hm.edu/ainspect2twin/] "von der Nemetschek Innovationsstiftung"' in sheet
 
@@ -85,7 +92,7 @@ def test_profile_without_a_found_page_reads_nothing(monkeypatch):
     monkeypatch.setattr(service.web, "research", lambda task, schema, max_searches: (pages[schema], {}))
     monkeypatch.setattr(service.web, "extract", lambda url: pytest.fail("nothing to read"))
 
-    profile = service.build(DOCUMENTS, "AInspect2Twin", None)
+    profile = service.build(context("AInspect2Twin", None), Report())
 
     assert profile == Profile(documents=reading().documents, facts=[NAME], gaps=profile.gaps)
     assert "website" in profile.gaps

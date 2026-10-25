@@ -20,7 +20,7 @@
     line(length: 100%, stroke: 0.4pt + rule)
     grid(
       columns: (1fr, auto),
-      data.footer, [#text-labels.page #counter(page).display() #text-labels.of #counter(page).final().first()],
+      data.overview.title, [#text-labels.page #counter(page).display() #text-labels.of #counter(page).final().first()],
     )
   },
 )

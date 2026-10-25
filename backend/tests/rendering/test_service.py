@@ -15,7 +15,6 @@ from report_generator.sections.phase_02_introduction.schemas import (
 
 SITE = "https://iv.ee.hm.edu/walk-the-talk/"
 REPORT = Report(
-    footer="DARE",
     overview=Overview(
         period="05/2023 – 04/2026",
         title="RISC-V an der Hochschule München",

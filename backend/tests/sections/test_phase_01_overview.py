@@ -1,6 +1,9 @@
 import pytest
 
+from report_generator.context.schemas import Context
+from report_generator.report.schemas import Report
 from report_generator.retrieval.schemas import Document, Page
+from report_generator.sections import utils
 from report_generator.sections.phase_00_profile.schemas import Fact, Profile
 from report_generator.sections.phase_01_overview import service
 from report_generator.sections.phase_01_overview.schemas import Institution, Kpi, Overview, Person
@@ -18,9 +21,7 @@ BOB = "https://hm.edu/kontakte_de/contact_detail_1241.de.html"
 @pytest.fixture(autouse=True)
 def condense(monkeypatch):
     """Offline stand-in for the model's rewrite: the first words that fit."""
-    monkeypatch.setattr(
-        service.llm, "condense", lambda texts: [" ".join(text.split()[:words]) for text, words in texts]
-    )
+    monkeypatch.setattr(utils.llm, "condense", lambda texts: [" ".join(text.split()[:words]) for text, words in texts])
 
 
 def test_overview_keeps_only_clean_values_found_in_documents_or_search_results(monkeypatch):
@@ -69,7 +70,8 @@ def test_overview_keeps_only_clean_values_found_in_documents_or_search_results(m
 
     monkeypatch.setattr(service.web, "research", research)
 
-    overview = service.build(DOCUMENTS, PROFILE)
+    context = Context(id="c1", title="ISOLDE", files=[], documents=DOCUMENTS)
+    overview = service.build(context, Report(profile=PROFILE))
 
     assert [kpi.label for kpi in overview.kpis] == ["Partner", "Budget", "Länder"]
     assert overview.period == "05/2023 – 04/2026"

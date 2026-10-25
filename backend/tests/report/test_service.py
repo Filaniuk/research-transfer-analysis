@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 from report_generator import config, db
 from report_generator.context.schemas import Context
 from report_generator.report import service
@@ -27,20 +29,20 @@ def test_build_runs_missing_phases_saves_after_each_and_resumes(tmp_path, monkey
         )
     runs = []
 
-    def profile(documents, title, url):
-        assert (title, url) == ("ISOLDE", "https://isolde-project.eu")
+    def profile(context, report):
+        assert (context.title, context.project_url) == ("ISOLDE", "https://isolde-project.eu")
         return runs.append(0) or PROFILE
 
-    monkeypatch.setattr(service.phase_00_profile, "build", profile)
-    monkeypatch.setattr(service.phase_01_overview, "build", lambda documents, profile: runs.append(1) or OVERVIEW)
-    monkeypatch.setattr(
-        service.phase_02_introduction, "build", lambda documents, overview, profile: runs.append(2) or INTRODUCTION
-    )
+    sections = {
+        "profile": SimpleNamespace(build=profile),
+        "overview": SimpleNamespace(build=lambda context, report: runs.append(1) or OVERVIEW),
+        "introduction": SimpleNamespace(build=lambda context, report: runs.append(2) or INTRODUCTION),
+    }
+    monkeypatch.setattr(service.engine, "SECTIONS", sections)
 
     report = service.build("c1")
     assert service.saved("c1") == report
     assert (report.profile, report.overview, report.introduction) == (PROFILE, OVERVIEW, INTRODUCTION)
-    assert report.footer == "ISOLDE"
 
     service.build("c1")
     service.build("c1", fresh=True)

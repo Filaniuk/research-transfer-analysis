@@ -11,7 +11,6 @@ class Report(BaseModel):
     """The report state; each phase fills its field, a missing field means the phase has not run yet."""
 
     language: Literal["de", "en"] = "de"
-    footer: str = ""
     profile: Profile | None = None
     overview: Overview | None = None
     introduction: Introduction | None = None

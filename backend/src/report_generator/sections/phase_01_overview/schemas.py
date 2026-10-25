@@ -29,6 +29,18 @@ class Institution(BaseModel):
     email: str | None = Field(None, description="Only as written in the documents or search results")
 
 
+class Kpis(BaseModel):
+    kpis: list[Kpi]
+
+
+class Contact(BaseModel):
+    institution: str | None = None
+    position: str | None = None
+    email: str | None = Field(None, description="Exactly as shown in the search results")
+    linkedin: str | None = Field(None, description="LinkedIn URL exactly as given in the search results")
+    page: str | None = Field(None, description="Their staff or contact page, URL exactly as in the search results")
+
+
 class Overview(BaseModel):
     period: str | None = Field(None, description="Project duration as 'MM/YYYY – MM/YYYY'")
     title: str = Field(description="The project's short name or acronym as written, e.g. 'AInspect2Twin'")
