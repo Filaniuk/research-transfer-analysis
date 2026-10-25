@@ -8,8 +8,6 @@ from fastapi import UploadFile
 
 from report_generator import config, db
 from report_generator.context.schemas import Context
-from report_generator.evidence import service as evidence
-from report_generator.evidence.schemas import Claim
 from report_generator.retrieval import service as retrieval
 
 log = logging.getLogger(__name__)
@@ -55,11 +53,7 @@ def process_context(context_id: str) -> None:
         update(context_id, user_visuals_json=json.dumps(visuals, ensure_ascii=False))
 
         context.documents = documents
-        update(context_id, user_context_json=context.model_dump_json(exclude={"status", "error"}))
-
-        claims = evidence.extract(documents)
-        update(context_id, claims_json=dump(claims))
-        update(context_id, claims_json=dump(evidence.verify(claims, documents)), status="done")
+        update(context_id, user_context_json=context.model_dump_json(exclude={"status", "error"}), status="done")
     except Exception as error:
         log.exception("processing failed for context %s", context_id)
         update(context_id, status="failed", error=str(error))
@@ -84,7 +78,3 @@ def update(context_id: str, **columns: str) -> None:
     assignments = ", ".join(f"{column} = ?" for column in columns)
     with db.transaction() as connection:
         connection.execute(f"UPDATE contexts SET {assignments} WHERE id = ?", (*columns.values(), context_id))
-
-
-def dump(claims: list[Claim]) -> str:
-    return json.dumps([claim.model_dump() for claim in claims], ensure_ascii=False)

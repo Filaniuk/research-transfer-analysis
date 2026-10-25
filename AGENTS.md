@@ -10,12 +10,12 @@ research reports. Backend only for now; a React frontend comes later.
   - `config.py` : settings from environment variables
   - `db.py` : SQLite at `backend/data/sqlite3.db` (stdlib `sqlite3`); `transaction()` for every query, schema in
     one place; a new column gets a `MIGRATIONS` step (keeps the rows) and a `SCHEMA_VERSION` bump
-  - `context/` : `POST /contexts` (title, optional project page `url`, files) stores files in `data/contexts/<id>/`, then a background task extracts text and
-    describes visuals, then extracts and verifies claims; each step is saved to its own column (`user_text_json`,
-    `user_visuals_json`, `user_context_json`, `claims_json`) and the files are deleted afterwards;
+  - `context/` : `POST /contexts` (title, optional project page `url`, files) stores files in
+    `data/contexts/<id>/`, then a background task extracts text and describes visuals; each step is saved to its own
+    column (`user_text_json`, `user_visuals_json`, `user_context_json`) and the files are deleted afterwards;
     `GET /contexts/{id}` returns status and result; `report_state_json` holds the report state the phases build up
-  - `evidence/service.py` : DeepSeek extracts claims from the full context, then a separate call verifies each one
-    against the documents (status + verbatim passages as evidence)
+  - `evidence/service.py` : claim extraction and verification (a model extracts claims from the full context, a
+    separate call verifies each one against the documents); paused: not run on upload, so `claims_json` stays empty
   - `report/schemas.py` : the report as data (`Report` with one field per phase); the model fills short fields,
     never layout or long prose
   - `sections/phase_NN_<name>/` : one folder per report phase with everything it needs (schemas, generation, its
