@@ -44,7 +44,10 @@ def build(context: Context, report: Report) -> Overview:
 
 
 def person(lead: Person, project: str, material: str) -> Person:
-    found, text = lookup(prompts.PERSON_TASK.format(name=lead.name, project=project), material, max_searches=5)
+    task = prompts.PERSON_TASK.format(
+        name=lead.name, institution=lead.institution or "institution unknown", project=project
+    )
+    found, text = lookup(task, material, max_searches=5)
     return lead.model_copy(
         update={
             "institution": lead.institution or found.institution,

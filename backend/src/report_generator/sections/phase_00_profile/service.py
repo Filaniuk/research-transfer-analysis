@@ -18,7 +18,7 @@ def build(context: Context, report: Report) -> Profile:
     material = separate_pages(context.documents)
     task = prompts.DOCUMENTS_TASK.format(title=context.title, topics=topics(), documents=material)
     reading = llm.complete([{"role": "user", "content": task}], Reading)
-    facts = quoted(reading.facts, material)
+    facts = supported(quoted(reading.facts, material), context.title)
     name = next((fact.value for fact in facts if fact.topic == "name"), context.title)
     known = "\n".join(map(line, facts)) or "none"
 
@@ -38,7 +38,7 @@ def build(context: Context, report: Report) -> Profile:
         page=page or "(none)",
     )
     findings, more = web.research(task, Findings, 10)
-    facts = supported(facts + quoted(findings.facts, page + web.results_text(seen | more)), name)
+    facts += supported(quoted(findings.facts, page + web.results_text(seen | more)), name)
     found = {fact.topic for fact in facts} | ({"website"} if website else set())
     unknown = [topic for topic in prompts.TOPICS if topic not in found]
     log.info("profile: %d facts, unknown: %s", len(facts), ", ".join(unknown) or "nothing")

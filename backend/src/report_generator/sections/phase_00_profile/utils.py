@@ -21,6 +21,8 @@ def quoted(facts: list[Fact], material: str) -> list[Fact]:
 def supported(facts: list[Fact], name: str) -> list[Fact]:
     """Facts whose quote says what the fact claims: a quote can be real and still not mean it, e.g. a thanked
     institution filed as a partner or a dataset the project only uses filed as its output."""
+    if not facts:
+        return []
     listed = "\n".join(f'{number}. {fact.topic}: {fact.value} — "{fact.quote}"' for number, fact in enumerate(facts, 1))
     task = prompts.CHECK_TASK.format(name=name, topics=topics(), facts=listed)
     rejected = {it.number: it.reason for it in llm.complete([{"role": "user", "content": task}], Check).rejected}

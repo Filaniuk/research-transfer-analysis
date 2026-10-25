@@ -32,10 +32,11 @@ computed. All labels in German.
 {material}"""
 
 PERSON_TASK = """Find the official email address, the LinkedIn profile and the official staff or contact page of
-{name}, who leads the project "{project}". Also give the one institution (university or company) they lead it
-from and their job there, e.g. 'Professor für Geoinformation', never their role in the project. Prefer the official
-staff or project page. Return null for anything the search results do not show; never construct an email address and
-never pick a profile of a different person with the same name."""
+{name} ({institution}), who leads the project "{project}". Search for the person with their institution, e.g.
+"{name} {institution}", not with the project name: staff and contact pages rarely mention projects. Also give the one
+institution (university or company) they lead it from and their job there, e.g. 'Professor für Geoinformation', never
+their role in the project. Prefer the official staff or project page. Return null for anything the search results do
+not show; never construct an email address and never pick a profile of a different person with the same name."""
 
 INSTITUTION_TASK = """Find a general contact email of the organization "{name}", a partner in the project
 "{project}", e.g. on its contact or imprint page. Return null for anything the search results do not show; never construct an email

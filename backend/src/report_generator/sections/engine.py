@@ -9,9 +9,7 @@ from report_generator.sections.phase_02_introduction import service as phase_02_
 
 log = logging.getLogger(__name__)
 
-SECTIONS = {"profile": phase_00_profile,
-            "overview": phase_01_overview,
-            "introduction": phase_02_introduction}
+SECTIONS = {"profile": phase_00_profile, "overview": phase_01_overview, "introduction": phase_02_introduction}
 
 
 def run(context: Context, report: Report, save: Callable[[Report], None]) -> Report:

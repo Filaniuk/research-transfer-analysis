@@ -43,8 +43,9 @@ already state the facts below; find the missing ones on the web.
 - Missing topics:
 {gaps}
 - Also look for newer outputs and the current status: the documents may be older than today.
-- Start with the project page below, given in full. Then search the web, e.g. the funding body, the participating
-  institutions and their publication lists.
+- Start with the project page below, given in full: it is the project's own source, so take every fact it states on
+  any topic, even one the documents already cover (e.g. the project leads). Then search the web for the missing
+  topics, e.g. the funding body, the participating institutions and their publication lists.
 - facts: one entry per fact: topic (one of {topic_names}), the value in short, source (the URL) and quote (the sentence
   stating it, copied verbatim from the project page or the search results). One fact per person, partner, goal and
   result; never combine several sentences into one quote.
@@ -58,12 +59,21 @@ already state the facts below; find the missing ones on the web.
 {page}"""
 
 CHECK_TASK = """Check the fact sheet of the research project "{name}". Each fact below comes with the sentence it was
-taken from. Reject a fact if that sentence does not state it about this project, for example:
+taken from. Reject a fact only if that sentence clearly contradicts it or is about something else; keep it when the
+sentence supports it, even if details such as a programme, a code or a role are missing.
 
-- a partner that is only thanked, acknowledged, cited or consulted, or that only gave access or data;
+Reject, for example:
+- a partner that is only thanked for discussions or advice, cited, or that only gave access or data;
 - an output that the project only uses, or that others made;
-- a team member, goal or status that the sentence attributes to another project or person;
+- a goal, status or result that the sentence attributes to another project;
 - a value the sentence does not contain.
+
+Keep, for example:
+- funding: a sentence thanking a body for financial support of the project, or saying it supported or funded it;
+- coordinator and partners: the institution the project's own documents or page name as theirs, e.g. on the title
+  page, in the affiliations or as participating institutions;
+- team: a person named as lead, member or author of the project's own documents or page;
+- outputs: the project's own papers and presentations, and what they say the project built.
 
 The topics mean:
 {topics}

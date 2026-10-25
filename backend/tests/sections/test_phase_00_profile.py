@@ -45,13 +45,16 @@ OFF_TOPIC = Fact(topic="method", value="YOLO", source="paper.pdf, p. 1", quote="
 
 @pytest.mark.parametrize("given", [SITE, None])
 def test_profile_keeps_quoted_facts_and_researches_the_gaps_from_the_project_page(monkeypatch, given):
-    tasks = []
+    tasks, checks = [], []
 
     def complete(messages, schema):
         [message] = messages
         if schema is Check:
-            [line] = [line for line in message["content"].splitlines() if "partners: Stadtwerke" in line]
-            return Check(rejected=[Rejection(number=int(line.split(".")[0]), reason="only thanked")])
+            checks.append(message["content"])
+            thanked = [line for line in message["content"].splitlines() if "partners: Stadtwerke" in line]
+            return Check(
+                rejected=[Rejection(number=int(line.split(".")[0]), reason="only thanked") for line in thanked]
+            )
         assert 'which they call "AInspect2Twin Projekt"' in message["content"]
         return reading(NAME, START, SPONSOR, THANKED, INVENTED, OFF_TOPIC)
 
@@ -73,6 +76,10 @@ def test_profile_keeps_quoted_facts_and_researches_the_gaps_from_the_project_pag
     gaps = tasks[-1]
     assert 'research project "AInspect2Twin"' in gaps
     assert "  - budget:" in gaps
+    # the thanked partner is rejected before the gaps, so the web is asked for partners
+    assert "partners: Stadtwerke" in checks[0]
+    assert "  - partners:" in gaps
+    assert len(checks) == 2
     assert "  - funding:" not in gaps
     assert "  - period:" not in gaps
     assert f"# Project page {SITE}\n{PAGE}" in gaps
