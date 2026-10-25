@@ -2,6 +2,7 @@ import functools
 import logging
 import threading
 import time
+from collections.abc import Iterable, Iterator
 
 import httpx2
 from openai import DefaultHttpxClient, OpenAI, Timeout
@@ -14,6 +15,8 @@ log = logging.getLogger(__name__)
 
 MAX_ATTEMPTS = 3
 REQUEST_TIMEOUT = 240
+# a reply that keeps streaming but takes longer than this is given up (the longest healthy one took about 220 s)
+MAX_REPLY_SECONDS = 300
 
 client_lock = threading.Lock()
 
@@ -63,15 +66,31 @@ def generate(messages: list[dict], schema: type[BaseModel], model: str, timeout:
         "type": "json_schema",
         "json_schema": {"name": schema.__name__, "schema": schema.model_json_schema()},
     }
-    log.info("llm: waiting for %s to answer as %s", model, schema.__name__)
-    start = time.monotonic()
-    # streamed: the timeout then means no new text for that long, so a long answer is never cut off
-    stream = client().chat.completions.create(
-        model=model, messages=messages, response_format=response_format, temperature=0, timeout=timeout, stream=True
-    )
-    content = "".join(chunk.choices[0].delta.content or "" for chunk in stream if chunk.choices)
-    log.info("llm: %s answered as %s in %.1f s", model, schema.__name__, time.monotonic() - start)
-    return content
+    for attempt in (1, 2):
+        log.info("llm: waiting for %s to answer as %s", model, schema.__name__)
+        start = time.monotonic()
+        # streamed: the timeout then means no new text for that long; within() caps the whole reply
+        with client().chat.completions.create(
+            model=model, messages=messages, response_format=response_format, temperature=0, timeout=timeout, stream=True
+        ) as stream:
+            try:
+                content = "".join(chunk.choices[0].delta.content or "" for chunk in within(stream) if chunk.choices)
+            except TimeoutError as error:
+                if attempt == 2:
+                    raise
+                log.warning("llm: %s %s, asking again", model, error)
+                continue
+        log.info("llm: %s answered as %s in %.1f s", model, schema.__name__, time.monotonic() - start)
+        return content
+
+
+def within[T](chunks: Iterable[T], seconds: float = MAX_REPLY_SECONDS) -> Iterator[T]:
+    """The chunks of a streamed reply, until it has taken longer than seconds in all."""
+    deadline = time.monotonic() + seconds
+    for chunk in chunks:
+        if time.monotonic() > deadline:
+            raise TimeoutError(f"no complete reply within {seconds} s")
+        yield chunk
 
 
 class Condensed(BaseModel):

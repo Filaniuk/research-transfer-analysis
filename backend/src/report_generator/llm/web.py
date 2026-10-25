@@ -82,7 +82,7 @@ def investigate[T: BaseModel](task: str, schema: type[T], max_searches: int) -> 
         thinking = time.monotonic()
         try:
             message = turn(messages, tools[1:] if last else tools, FINAL if last else "auto")
-        except (openai.APIError, httpx2.HTTPError) as error:
+        except (openai.APIError, httpx2.HTTPError, TimeoutError) as error:
             log.warning("web %s: no reply (%s), answering from the results so far", name, error)
             break
         log.info("web %s: model replied in %.1f s", name, time.monotonic() - thinking)
@@ -123,7 +123,8 @@ def investigate[T: BaseModel](task: str, schema: type[T], max_searches: int) -> 
 
 
 def turn(messages: list[dict], tools: list[dict], tool_choice: str | dict = "auto") -> ChatCompletionMessage:
-    """One model turn: it calls tools or answers in text; streamed, so only silence times out, never a long reply."""
+    """One model turn: it calls tools or answers in text; streamed, so the timeout means silence and llm.within()
+    caps the whole reply."""
     with llm.client().chat.completions.stream(
         model=config.LLM_BASE_MODEL,
         messages=messages,
@@ -132,6 +133,8 @@ def turn(messages: list[dict], tools: list[dict], tool_choice: str | dict = "aut
         temperature=0,
         timeout=TURN_TIMEOUT,
     ) as stream:
+        for _ in llm.within(stream):
+            pass
         return stream.get_final_completion().choices[0].message
 
 

@@ -34,7 +34,7 @@
 - NHR@FAU, OpenAI-compatible (LiteLLM in front of vLLM): `https://hub.nhr.fau.de/api/llmgw/v1`; self-hosted models
   only, `GET /models` lists them. Text and images only: extract files locally first.
 - Default model `moonshotai/Kimi-K2.6` (also the vision model). The gateway sometimes stalls: replies are streamed
-  with a silence timeout, research answers are kept in `data/research/` so a rerun repeats only failed calls.
+  with a silence timeout and capped at 5 minutes in total, research answers are kept in `data/research/` so a rerun repeats only failed calls.
 
 ## Environment
 

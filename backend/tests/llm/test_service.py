@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import httpx2
+import pytest
 from openai import OpenAI
 from pydantic import BaseModel
 
@@ -90,6 +91,17 @@ def test_client_caps_parallel_requests_at_llm_workers(monkeypatch):
         service.create_client.cache_clear()
 
     assert peak[0] == 2
+
+
+def test_a_reply_that_keeps_streaming_too_long_is_given_up():
+    def slow():
+        yield "a"
+        time.sleep(0.05)
+        yield "b"
+
+    assert list(service.within(slow(), 1)) == ["a", "b"]
+    with pytest.raises(TimeoutError):
+        list(service.within(slow(), 0.01))
 
 
 def test_condense_rewrites_only_the_texts_that_are_too_long(monkeypatch):
