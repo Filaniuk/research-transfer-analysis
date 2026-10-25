@@ -22,8 +22,16 @@ knowledge; cite only URLs exactly as they appear in the results and copy quotes 
 # Search results
 {results}"""
 
+ANSWER_NOW = "No searches are left. Call final_answer now with what you have found."
+
 SEARCHES_LEFT = "Searches left: {left}."
 SEARCH_SKIPPED = "Not run: more searches in this turn than allowed."
+
+CONDENSE_PROMPT = """Shorten each numbered text below to at most the given number of words. Keep its meaning, its
+language and every fact it states that fits; write complete phrases or sentences, never cut a sentence off and never
+end with '…'. Names stay names: use their usual short form. Return one text per number, in the same order.
+
+{texts}"""
 
 CORRECTION_PROMPT = """This output is invalid:
 {error}

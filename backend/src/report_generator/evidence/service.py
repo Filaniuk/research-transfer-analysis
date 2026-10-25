@@ -1,3 +1,6 @@
+import re
+import unicodedata
+
 from report_generator.evidence import prompts
 from report_generator.evidence.schemas import Claim, Evidence, ExtractedClaims, Passage, Verdicts
 from report_generator.llm import service as llm
@@ -47,3 +50,9 @@ def separate_pages(documents: list[Document]) -> str:
             parts.append(f"[page {page.number}]\n{page.text.strip()}".strip())
             parts += [f"Visual ({v.kind}): {v.title}\n" + "\n".join(v.lines) for v in page.visuals]
     return "\n\n".join(parts)
+
+
+def plain(text: str) -> str:
+    """Letters and digits only, lower case: a quote still matches its source across PDF line breaks, hyphenation,
+    ligatures, quote marks and dashes."""
+    return re.sub(r"[\W_]+", "", unicodedata.normalize("NFKC", text).casefold())

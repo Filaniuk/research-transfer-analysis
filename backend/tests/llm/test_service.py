@@ -17,17 +17,15 @@ class Answer(BaseModel):
 
 
 def body(content):
-    return {
-        "id": "x",
-        "object": "chat.completion",
-        "created": 0,
-        "model": "m",
-        "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": content}}],
-    }
+    """A streamed reply: the content in two chunks, then the end."""
+    chunk = {"id": "x", "object": "chat.completion.chunk", "created": 0, "model": "m"}
+    halves = (content[: len(content) // 2], content[len(content) // 2 :])
+    events = [{**chunk, "choices": [{"index": 0, "delta": {"content": half}}]} for half in halves]
+    return "".join(f"data: {json.dumps(event)}\n\n" for event in events).encode() + b"data: [DONE]\n\n"
 
 
 def reply(content):
-    return httpx2.Response(200, json=body(content))
+    return httpx2.Response(200, headers={"Content-Type": "text/event-stream"}, content=body(content))
 
 
 def test_complete_retries_server_errors_and_returns_invalid_output_to_the_model(monkeypatch):
@@ -50,6 +48,7 @@ def test_complete_retries_server_errors_and_returns_invalid_output_to_the_model(
     assert service.complete([{"role": "user", "content": "hi"}], Answer, model="m") == Answer(value=7)
     assert len(requests) == 3
     assert requests[0]["response_format"]["type"] == "json_schema"
+    assert requests[0]["stream"]
     assistant, correction = requests[2]["messages"][-2:]
     assert assistant == {"role": "assistant", "content": "not json"}
     assert "This output is invalid" in correction["content"]
@@ -67,9 +66,9 @@ def test_client_caps_parallel_requests_at_llm_workers(monkeypatch):
             time.sleep(0.2)
             with lock:
                 active[0] -= 1
-            payload = json.dumps(body('{"value": 1}')).encode()
+            payload = body('{"value": 1}')
             self.send_response(200)
-            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Type", "text/event-stream")
             self.send_header("Content-Length", str(len(payload)))
             self.end_headers()
             self.wfile.write(payload)
@@ -91,3 +90,16 @@ def test_client_caps_parallel_requests_at_llm_workers(monkeypatch):
         service.create_client.cache_clear()
 
     assert peak[0] == 2
+
+
+def test_condense_rewrites_only_the_texts_that_are_too_long(monkeypatch):
+    def complete(messages, schema):
+        [message] = messages
+        assert "1. (at most 3 words) Ein viel zu langer Satz hier" in message["content"]
+        assert "Kurz" not in message["content"]
+        return schema(texts=["Ein kurzer Satz"])
+
+    monkeypatch.setattr(service, "complete", complete)
+
+    assert service.condense([("Kurz", 3), ("Ein viel zu langer Satz hier", 3)]) == ["Kurz", "Ein kurzer Satz"]
+    assert service.condense([("Kurz", 3)]) == ["Kurz"]
