@@ -33,7 +33,7 @@ German research report for a general audience.
   something different: publications, datasets, software, prototypes, benchmarks, patents, standards, formulas,
   statistics, demonstrations, trained people or anything else it states. Each: label: what kind in 1 to 3 plain
   German words; planned: true if not achieved yet; items: every single result of this kind, one entry each, with its
-  short name as written in the sources (at most 4 words), url: its own page at the publisher, the DOI, the
+  short name exactly as written in the sources, never translated (at most 4 words), url: its own page at the publisher, the DOI, the
   repository, the dataset or the demo (never an aggregator or a listing site), or none if it has no page of its own,
   and year: the year it was published or released.
 - Only what this project produced itself during its duration. A dataset, tool or work of others that the project only

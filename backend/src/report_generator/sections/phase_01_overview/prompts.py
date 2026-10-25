@@ -3,8 +3,9 @@ OVERVIEW_TASK = """Write page 1 of a German research report about the project de
 - title: the project's short name or acronym as written, at most 5 words, e.g. 'AInspect2Twin'; never the long
   official name.
 - subtitle: the essence of the project in 5 to 7 words, a phrase, not a sentence; never about this report.
-- kpis: 3 to 5 performance indicators of this project, numbers only: e.g. funding, number of partners, team
-  members, participants, sites. Never counts of results such as publications, software, prototypes or datasets:
+- kpis: 3 to 5 performance indicators of this project that a general reader understands at a glance, numbers only:
+  e.g. funding, number of partners, team members, participants, countries. Never technical counts such as material
+  domains, test structures or model parameters. Never counts of results such as publications, software, prototypes or datasets:
   section 02 lists those. Never dates, durations, states or levels like TRL. Only numbers stated in the documents or
   search results, exactly as written; never estimate, round or compute. source: document name and page, or the URL.
 - period: the project duration as 'MM/YYYY – MM/YYYY', null if not stated.
@@ -23,9 +24,10 @@ OVERVIEW_TASK = """Write page 1 of a German research report about the project de
 # Documents
 {documents}"""
 
-KPI_TASK = """Find 3 to 5 performance indicators of the project "{project}", numbers only: e.g. total budget, EU
-funding, number of partners, countries, team members, participants. Never counts of results such as publications,
-software or prototypes, and never dates, durations, states or levels like TRL. Use the material below and the web; only numbers stated there, exactly as written, never estimated or
+KPI_TASK = """Find 3 to 5 performance indicators of the project "{project}" that a general reader understands at a
+glance, numbers only: e.g. total budget, EU funding, number of partners, countries, team members, participants. Never
+technical counts such as material domains, test structures or model parameters, never counts of results such as
+publications, software or prototypes, and never dates, durations, states or levels like TRL. Use the material below and the web; only numbers stated there, exactly as written, never estimated or
 computed. All labels in German.
 
 # Material

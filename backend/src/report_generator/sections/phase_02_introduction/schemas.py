@@ -25,7 +25,7 @@ class Term(BaseModel):
 
 
 class Item(BaseModel):
-    name: str = Field(description="Its short name as written in the sources, at most 4 words, e.g. 'HABIT'")
+    name: str = Field(description="Its short name exactly as in the sources, never translated, e.g. 'HABIT'")
     url: str | None = Field(None, description="Its own page, exactly as in the documents or search results")
     year: str = Field("", description="The year it was published or released, 'YYYY'")
 
