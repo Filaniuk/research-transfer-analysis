@@ -7,6 +7,7 @@ import pymupdf
 
 from report_generator import config
 from report_generator.llm import service as llm
+from report_generator.llm import web
 from report_generator.retrieval import office, pdf, prompts
 from report_generator.retrieval.schemas import Document, Images, Page, PageVisuals, Visual
 
@@ -38,6 +39,12 @@ def read_files(paths: list[Path]) -> tuple[list[Document], Jobs]:
         documents.append(document)
         jobs += [(document.pages[index], image) for index, image in images]
     return documents, jobs
+
+
+def read_url(url: str) -> Document:
+    """A web page as one more document: its full text as page 1, named by its URL."""
+    text = web.extract(url)
+    return Document(name=url, pages=[Page(number=1, text=text)]) if text else Document(name=url, error="not readable")
 
 
 def describe_pages(jobs: Jobs) -> None:

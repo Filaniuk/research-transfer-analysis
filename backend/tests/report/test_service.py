@@ -22,7 +22,7 @@ def test_build_runs_missing_phases_saves_after_each_and_resumes(tmp_path, monkey
     )
     with db.transaction() as connection:
         connection.execute(
-            "INSERT INTO contexts (id, title, url, files, status, user_context_json) VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT INTO contexts (id, title, project_url, files, status, user_context_json) VALUES (?, ?, ?, ?, ?, ?)",
             ("c1", "ISOLDE", "https://isolde-project.eu", '["antrag.pdf"]', "done", context.model_dump_json()),
         )
     runs = []

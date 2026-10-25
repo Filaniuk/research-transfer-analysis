@@ -17,8 +17,8 @@ def folder(context_id: str) -> Path:
     return config.LOCAL_DATA_DIR / "contexts" / context_id
 
 
-def save_context(title: str, url: str | None, files: list[UploadFile]) -> Context:
-    context = Context(id=uuid.uuid4().hex, title=title, url=url, files=[])
+def save_context(title: str, project_url: str | None, context_urls: list[str], files: list[UploadFile]) -> Context:
+    context = Context(id=uuid.uuid4().hex, title=title, project_url=project_url, context_urls=context_urls, files=[])
     folder(context.id).mkdir(parents=True)
     for i, upload in enumerate(files):
         # untrusted filename: drop any path, index avoids collisions
@@ -28,8 +28,15 @@ def save_context(title: str, url: str | None, files: list[UploadFile]) -> Contex
         context.files.append(name)
     with db.transaction() as connection:
         connection.execute(
-            "INSERT INTO contexts (id, title, url, files, status) VALUES (?, ?, ?, ?, ?)",
-            (context.id, context.title, context.url, json.dumps(context.files), context.status),
+            "INSERT INTO contexts (id, title, project_url, context_urls, files, status) VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                context.id,
+                context.title,
+                context.project_url,
+                json.dumps(context.context_urls),
+                json.dumps(context.files),
+                context.status,
+            ),
         )
     return context
 
@@ -38,6 +45,7 @@ def process_context(context_id: str) -> None:
     try:
         context = get_context(context_id)
         documents, jobs = retrieval.read_files([folder(context_id) / name for name in context.files])
+        documents += [retrieval.read_url(url) for url in context.context_urls]
         texts = [
             document.model_dump(exclude={"pages": {"__all__": {"visuals", "vision_error"}}}) for document in documents
         ]
@@ -70,7 +78,8 @@ def get_context(context_id: str) -> Context | None:
         context = Context.model_validate_json(row["user_context_json"])
     else:
         context = Context(id=row["id"], title=row["title"], files=json.loads(row["files"]))
-    context.url, context.status, context.error = row["url"], row["status"], row["error"]
+    context.project_url, context.context_urls = row["project_url"], json.loads(row["context_urls"] or "[]")
+    context.status, context.error = row["status"], row["error"]
     return context
 
 

@@ -10,8 +10,10 @@ research reports. Backend only for now; a React frontend comes later.
   - `config.py` : settings from environment variables
   - `db.py` : SQLite at `backend/data/sqlite3.db` (stdlib `sqlite3`); `transaction()` for every query, schema in
     one place; a new column gets a `MIGRATIONS` step (keeps the rows) and a `SCHEMA_VERSION` bump
-  - `context/` : `POST /contexts` (title, optional project page `url`, files) stores files in
-    `data/contexts/<id>/`, then a background task extracts text and describes visuals; each step is saved to its own
+  - `context/` : `POST /contexts` (title, optional `project_url` that anchors the web research, up to 10
+    `context_urls` and files; at least one file or context URL) stores files in `data/contexts/<id>/`, then a
+    background task extracts text and describes visuals, and reads every context URL in full (Tavily extract) as one
+    more document named by its URL; each step is saved to its own
     column (`user_text_json`, `user_visuals_json`, `user_context_json`) and the files are deleted afterwards;
     `GET /contexts/{id}` returns status and result; `report_state_json` holds the report state the phases build up
   - `evidence/service.py` : claim extraction and verification (a model extracts claims from the full context, a

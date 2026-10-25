@@ -23,7 +23,7 @@ def build(context_id: str, fresh: bool = False) -> Report:
     report = (None if fresh else saved(context_id)) or Report()
     if report.profile is None:
         log.info("report: phase 0 profile")
-        report.profile = phase_00_profile.build(context.documents, context.title, context.url)
+        report.profile = phase_00_profile.build(context.documents, context.title, context.project_url)
         save(context_id, report)
     if report.overview is None:
         log.info("report: phase 1 overview")
