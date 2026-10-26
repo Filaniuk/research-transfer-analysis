@@ -4,6 +4,7 @@
 #import "/sections/phase_01_overview/overview.typ": overview
 #import "/sections/phase_02_introduction/introduction.typ": introduction
 #import "/sections/phase_03_relevant_articles/relevant_articles.typ": relevant-articles
+#import "/sections/phase_04_problems/problems.typ": problems
 
 #let data = json(bytes(sys.inputs.report))
 #let text-labels = labels.at(data.language)
@@ -36,4 +37,9 @@
 #if data.relevant_articles != none and data.relevant_articles.articles.len() > 0 {
   pagebreak()
   relevant-articles(data.relevant_articles, text-labels)
+}
+
+#if data.problems != none and data.problems.problems.len() + data.problems.risks.len() > 0 {
+  pagebreak()
+  problems(data.problems, text-labels)
 }

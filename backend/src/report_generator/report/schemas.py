@@ -6,6 +6,7 @@ from report_generator.sections.phase_00_profile.schemas import Profile
 from report_generator.sections.phase_01_overview.schemas import Overview
 from report_generator.sections.phase_02_introduction.schemas import Introduction
 from report_generator.sections.phase_03_relevant_articles.schemas import RelevantArticles
+from report_generator.sections.phase_04_problems.schemas import Problems
 
 
 class Report(BaseModel):
@@ -16,3 +17,4 @@ class Report(BaseModel):
     overview: Overview | None = None
     introduction: Introduction | None = None
     relevant_articles: RelevantArticles | None = None
+    problems: Problems | None = None

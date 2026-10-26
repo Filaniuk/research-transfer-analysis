@@ -74,6 +74,15 @@ def test_a_reply_that_stalls_midway_is_asked_again(monkeypatch):
     assert requests[0] == requests[1]
 
 
+def test_a_reply_over_the_total_limit_is_not_asked_again(monkeypatch):
+    requests = gateway(monkeypatch, [reply('{"value": 7}'), reply('{"value": 7}')])
+    monkeypatch.setattr(service, "REPLY_SECONDS", -1)
+
+    with pytest.raises(TimeoutError):
+        service.complete([{"role": "user", "content": "hi"}], Answer, model="m")
+    assert len(requests) == 1
+
+
 def test_client_caps_parallel_requests_at_llm_workers(monkeypatch):
     lock, active, peak = threading.Lock(), [0], [0]
 

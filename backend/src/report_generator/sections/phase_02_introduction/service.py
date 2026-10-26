@@ -7,8 +7,8 @@ from report_generator.llm.utils import results_text
 from report_generator.report.schemas import Report
 from report_generator.sections.phase_02_introduction import prompts
 from report_generator.sections.phase_02_introduction.schemas import Introduction, Results
-from report_generator.sections.phase_02_introduction.utils import ended, evidenced, explained
-from report_generator.sections.utils import fit, sheet
+from report_generator.sections.phase_02_introduction.utils import ended, evidenced
+from report_generator.sections.utils import fit, glossary, sheet
 
 
 def build(context: Context, report: Report) -> Introduction:
@@ -31,13 +31,15 @@ def build(context: Context, report: Report) -> Introduction:
         [(introduction, seen), (results, more)] = pool.map(lambda call: web.research(*call), calls)
     introduction.outputs = results.outputs
     listed = plain(" ".join(f"{fact.value} {fact.quote}" for fact in profile.facts if fact.topic == "outputs"))
-    return tidy(introduction, material + facts + results_text(seen | more), overview.period, listed)
+    return tidy(introduction, material + facts + results_text(seen | more), overview.period, listed, overview.title)
 
 
-def tidy(introduction: Introduction, material: str, period: str | None, listed: str = "") -> Introduction:
-    """Formats and evidence checked in code; texts longer than their place are rewritten by the model, never cut.
+def tidy(
+    introduction: Introduction, material: str, period: str | None, listed: str = "", title: str = ""
+) -> Introduction:
+    """Checks formats and evidence, fits texts to their limits and explains their terms.
 
-    listed: the project outputs of the fact sheet (see plain()); an undated result counts only if it is among them.
+    listed: the fact sheet's outputs; an undated result counts only if listed. title: never explained as a term.
     """
     text = " ".join(material.split()).casefold()
     introduction.steps = introduction.steps[:6]
@@ -60,14 +62,15 @@ def tidy(introduction: Introduction, material: str, period: str | None, listed: 
             *[(output, "label", 3) for output in introduction.outputs],
             *[(item, "name", 4) for output in introduction.outputs for item in output.items],
             *[(it, part, words) for it in introduction.beneficiaries for part, words in (("group", 3), ("benefit", 8))],
-            *[(entry, "explanation", 12) for entry in introduction.glossary],
         ]
     )
-    steps = [part for step in introduction.steps for part in (step.title, step.text, *step.technologies)]
+    steps = [part for step in introduction.steps for part in (step.title, step.text)]
     labels = [output.label for output in introduction.outputs]
     groups = [part for it in introduction.beneficiaries for part in (it.group, it.benefit)]
-    texts = " ".join(
+    prose = " ".join(
         [introduction.summary, logic.problem, logic.approach, logic.goal, introduction.status, *steps, *labels, *groups]
     )
-    introduction.glossary = explained(introduction.glossary, texts)
+    technologies = " ".join(name for step in introduction.steps for name in step.technologies)
+    introduction.glossary = glossary(introduction.glossary, f"{prose} {technologies}", title, prose=prose)
+    fit([(entry, "explanation", 12) for entry in introduction.glossary])
     return introduction

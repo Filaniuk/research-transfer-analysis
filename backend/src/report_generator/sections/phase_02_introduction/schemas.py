@@ -24,6 +24,10 @@ class Term(BaseModel):
     explanation: str = Field(description="What it means in plain words, at most 12 words")
 
 
+class Glossary(BaseModel):
+    terms: list[Term] = Field([], description="One per term, in the given order")
+
+
 class Item(BaseModel):
     name: str = Field(description="Its short name exactly as in the sources, never translated, e.g. 'HABIT'")
     url: str | None = Field(None, description="Its own page, exactly as in the documents or search results")

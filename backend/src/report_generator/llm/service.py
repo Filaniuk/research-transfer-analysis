@@ -65,8 +65,7 @@ def complete[T: BaseModel](messages: list[dict], schema: type[T], model: str | N
 
 
 def reply(messages: list[dict], model: str | None = None, **options) -> ChatCompletionMessage:
-    """One streamed model reply, with options such as response_format or tools; a reply that stalls or breaks off
-    is asked again."""
+    """One streamed model reply; asked again if it falls silent or breaks off, not if it runs over REPLY_SECONDS."""
     model = model or config.LLM_BASE_MODEL
     for attempt in range(1, MAX_RETRIES + 2):
         start = time.monotonic()
@@ -76,7 +75,7 @@ def reply(messages: list[dict], model: str | None = None, **options) -> ChatComp
                     pass
                 message = stream.get_final_completion().choices[0].message
             except FAILED as error:
-                if attempt > MAX_RETRIES:
+                if attempt > MAX_RETRIES or isinstance(error, TimeoutError):
                     raise
                 log.warning("llm: %s stalled (%r), asking again (%d/%d)", model, error, attempt, MAX_RETRIES)
                 continue

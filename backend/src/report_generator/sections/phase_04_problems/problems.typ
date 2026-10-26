@@ -1,0 +1,215 @@
+#import "/rendering/style.typ": *
+
+#let status-colors = (solved: palette.at(0), partial: palette.at(2), open: rgb("#b4483c"))
+#let risk-color = palette.at(1)
+#let risk-fill = risk-color.lighten(88%)
+#let risk-stroke = (paint: risk-color, thickness: 1pt, dash: "dashed")
+
+// Lays one row of areas along the shorter side; returns their rectangles and the space left
+#let lay-row(row, x, y, width, height) = {
+  let thickness = row.sum() / calc.min(width, height)
+  let offset = 0.0
+  let rects = ()
+  for area in row {
+    let length = area / thickness
+    rects.push(if width >= height {
+      (x: x, y: y + offset, width: thickness, height: length)
+    } else {
+      (x: x + offset, y: y, width: length, height: thickness)
+    })
+    offset += length
+  }
+  let rest = if width >= height {
+    (x + thickness, y, width - thickness, height)
+  } else {
+    (x, y + thickness, width, height - thickness)
+  }
+  (rects, rest)
+}
+
+// Squarified treemap: one near-square rectangle in pt per weight, weights largest first
+#let squarify(weights, width, height) = {
+  let areas = weights.map(it => it / weights.sum() * width * height)
+  let worst(row, side) = {
+    let total = row.sum()
+    calc.max(side * side * calc.max(..row) / (total * total), total * total / (side * side * calc.min(..row)))
+  }
+  let (x, y, w, h) = (0.0, 0.0, width, height)
+  let (rects, row) = ((), ())
+  for area in areas {
+    if row.len() > 0 and worst(row + (area,), calc.min(w, h)) > worst(row, calc.min(w, h)) {
+      let (laid, rest) = lay-row(row, x, y, w, h)
+      rects += laid
+      (x, y, w, h) = rest
+      row = ()
+    }
+    row.push(area)
+  }
+  rects + lay-row(row, x, y, w, h).first()
+}
+
+// One tile; small tiles show only the mark
+#let tile(r, item) = place(dx: r.x * 1pt, dy: r.y * 1pt, box(
+  width: r.width * 1pt - 3pt,
+  height: r.height * 1pt - 3pt,
+  fill: item.fill,
+  stroke: item.stroke,
+  radius: 3pt,
+  inset: 0.55em,
+  clip: true,
+  {
+    set text(font: sans, fill: item.ink, hyphenate: true)
+    set par(justify: false, leading: 0.4em)
+    text(size: 12pt + 1.5pt * item.weight, weight: "bold", item.mark)
+    if r.width * 1pt > 2cm and r.height * 1pt > 1.5cm {
+      linebreak()
+      text(size: small + 0.5pt * (item.weight - 1), weight: "bold", item.title)
+    }
+  },
+))
+
+// Problems and risks in two zones, each as wide as its total weight
+#let problem-map(it, text-labels) = layout(size => {
+  let height = 5.5cm
+  let gap = 12pt
+  let problems = it.problems.enumerate().map(((index, p)) => (
+    weight: p.severity,
+    mark: str(index + 1),
+    title: p.title,
+    fill: status-colors.at(p.status),
+    ink: white,
+    stroke: none,
+  ))
+  let risks = it.risks.enumerate().map(((index, r)) => (
+    weight: r.severity,
+    mark: numbering("A", index + 1),
+    title: r.title,
+    fill: risk-fill,
+    ink: risk-color.darken(30%),
+    stroke: risk-stroke,
+  ))
+  let zones = ((text-labels.current-problems, problems), (text-labels.risks, risks)).filter(zone => zone.at(1).len() > 0)
+  let weight(items) = items.map(it => it.weight).sum()
+  let total = zones.map(zone => weight(zone.at(1))).sum()
+  let widths = zones.map(zone => (size.width - gap * (zones.len() - 1)) * weight(zone.at(1)) / total)
+  // largest first for squarify, marks keep the list order
+  let draw(items, width) = {
+    let order = range(items.len()).sorted(key: index => -items.at(index).weight)
+    let rects = squarify(order.map(index => items.at(index).weight), width / 1pt, height / 1pt)
+    order.zip(rects).map(((index, r)) => tile(r, items.at(index))).join()
+  }
+  grid(
+    columns: widths,
+    column-gutter: gap,
+    row-gutter: 0.6em,
+    ..zones.map(zone => label(zone.at(0))),
+    ..zones.zip(widths).map(((zone, width)) => block(width: width, height: height, draw(zone.at(1), width))),
+  )
+})
+
+#let legend(text-labels) = {
+  let swatch(fill, stroke: none) = box(width: 0.9em, height: 0.9em, radius: 2pt, fill: fill, stroke: stroke, baseline: 0.12em)
+  set text(font: sans, size: small, fill: muted)
+  for status in ("open", "partial", "solved") {
+    swatch(status-colors.at(status))
+    h(0.3em)
+    text-labels.problem-status.at(status)
+    h(1em)
+  }
+  swatch(risk-fill, stroke: risk-stroke)
+  h(0.3em)
+  text-labels.risk
+}
+
+#let badge(mark, fill, ink: white, stroke: none) = box(baseline: 0.25em, circle(
+  radius: 0.7em,
+  fill: fill,
+  stroke: stroke,
+  align(center + horizon, text(font: sans, size: small, weight: "bold", fill: ink, mark)),
+))
+
+// One row per item: what and where on the left, status and solution on the right
+#let rows(heading, items, text-labels) = {
+  let titled(badge, it) = grid(
+    columns: (auto, 1fr),
+    column-gutter: 0.5em,
+    row-gutter: 0.5em,
+    badge, text(font: sans, size: 11pt, weight: "bold", it.title),
+    [], label([#text-labels.affects: #if it.affects != "" { it.affects } else { text-labels.whole-project }]),
+    [], text(font: sans, size: 10pt, fill: muted, it.impact),
+  )
+  let line(name, body) = if body != "" [#label(name) #h(0.2em) #text(font: sans, size: 10pt, body) \ ]
+  let chip(approach) = box(fill: tint, radius: 2pt, inset: (x: 0.45em, y: 0.3em), text(
+    font: sans,
+    size: small,
+    weight: "bold",
+    fill: accent,
+    approach,
+  ))
+  let source(it) = if it.url != none { link(it.url, box(text(font: sans, size: small, fill: accent)[#it.source ↗])) }
+  let row((badge, it, state, lines)) = block(
+    width: 100%,
+    spacing: 0pt,
+    inset: (y: 0.8em),
+    stroke: (bottom: 0.4pt + rule),
+    grid(
+      columns: (1fr, 1.25fr),
+      column-gutter: 1.4em,
+      titled(badge, it),
+      [
+        #if state != none [#state \ #v(0.1em)]
+        #lines.map(((name, body)) => line(name, body)).join()
+        #v(0.1em)
+        #if it.approach != "" { chip(it.approach) } #h(0.5em) #source(it)
+      ],
+    ),
+  )
+  set par(justify: false, leading: 0.65em)
+  // rows never split; the heading stays with the first row
+  block(breakable: false, above: 1.8em, heading + row(items.first()))
+  for item in items.slice(1) {
+    block(breakable: false, spacing: 0pt, row(item))
+  }
+}
+
+#let problems(it, text-labels) = {
+  section-header(4, text-labels.problems, text-labels.problems-subtitle)
+  set par(justify: false)
+  explain(it.glossary, {
+    problem-map(it, text-labels)
+    v(0.4em)
+    legend(text-labels)
+    if it.problems.len() > 0 {
+      rows(
+        subsection-title(4, text-labels.current-problems),
+        it
+          .problems
+          .enumerate()
+          .map(((index, p)) => (
+            badge(str(index + 1), status-colors.at(p.status)),
+            p,
+            [#label(text-labels.problem-status.at(p.status), fill: status-colors.at(p.status)) #if p.reason != "" [
+                #h(0.2em) #text(font: sans, size: 10pt, fill: muted, p.reason)
+              ]],
+            ((text-labels.done, p.done), (text-labels.suggestion, p.suggestion)),
+          )),
+        text-labels,
+      )
+    }
+    if it.risks.len() > 0 {
+      rows(
+        subsection-title(4, text-labels.risks),
+        it
+          .risks
+          .enumerate()
+          .map(((index, r)) => (
+            badge(numbering("A", index + 1), risk-fill, ink: risk-color.darken(30%), stroke: risk-stroke),
+            r,
+            none,
+            ((text-labels.prevention, r.suggestion),),
+          )),
+        text-labels,
+      )
+    }
+  })
+}

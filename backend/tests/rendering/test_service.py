@@ -13,6 +13,7 @@ from report_generator.sections.phase_02_introduction.schemas import (
     Term,
 )
 from report_generator.sections.phase_03_relevant_articles.schemas import Article, RelevantArticles
+from report_generator.sections.phase_04_problems.schemas import Problem, Problems, Risk
 
 SITE = "https://iv.ee.hm.edu/walk-the-talk/"
 DACL = "https://openaccess.thecvf.com/dacl10k"
@@ -59,19 +60,51 @@ REPORT = Report(
         beneficiaries=[Beneficiary(group="Autohersteller", benefit="Sicherere Tests")],
     ),
     relevant_articles=RelevantArticles(articles=[ARTICLE]),
+    problems=Problems(
+        problems=[
+            Problem(
+                title="Formate passen nicht zusammen",
+                impact="Messdaten erreichen das Modell nicht vollständig.",
+                severity=5,
+                evidence="e",
+                status="partial",
+                reason="Zwei Gerätetypen fehlen noch.",
+                done="Ein Umwandler übersetzt die wichtigsten Formate.",
+                done_quote="d",
+                approach="Adapter für Datenformate",
+                suggestion="Ein gemeinsames Austauschformat für alle Geräte festlegen.",
+                source="BASt 2023",
+                url=DACL,
+            ),
+            Problem(title="Wenige Bilder", impact="i", severity=2, evidence="e", status="solved", reason="r", done="d"),
+        ],
+        risks=[
+            Risk(
+                title="Mehr Brücken, mehr Daten",
+                impact="Die Auswertung wird langsam.",
+                severity=3,
+                step=1,
+                affects="Im Simulator testen",
+                basis="b",
+                suggestion="Daten schrittweise verarbeiten.",
+                approach="Stapelverarbeitung",
+            )
+        ],
+    ),
 )
 
 
 def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
     with pymupdf.open(stream=render(REPORT)) as pdf:
-        first, second, third = (page.get_text() for page in pdf)
+        first, second, third, fourth = (page.get_text() for page in pdf)
+        problem_links = {link["uri"] for link in pdf[3].get_links() if "uri" in link}
         article_links = {link["uri"] for link in pdf[2].get_links() if "uri" in link}
         links = {link["uri"] for link in pdf[0].get_links()}
         page_links = {link["uri"] for link in pdf[1].get_links() if "uri" in link}
         fonts = {font[3].split("+")[-1] for page in pdf for font in page.get_fonts()}
 
     expected = ("FORSCHUNGSBERICHT · 05/2023 – 04/2026", "PROJEKTE", "PROJEKTLEITUNG", "Professorin", "Prof. Bob")
-    assert all(text in first for text in (*expected, "BETEILIGTE INSTITUTIONEN", "Seite 1 von 3"))
+    assert all(text in first for text in (*expected, "BETEILIGTE INSTITUTIONEN", "Seite 1 von 4"))
     contacts = ("ada@hm.edu", "linkedin.com/in/ada", "Profil auf hm.edu ↗", "info@bsc.es", "PROJEKTSEITE")
     assert all(text in first for text in contacts)
     bob = "https://hm.edu/kontakte_de/contact_detail_1241.de.html"
@@ -113,4 +146,22 @@ def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
     )
     assert all(text in third for text in relevant_articles)
     assert article_links == {DACL}
+    problems = (
+        "04",
+        "PROBLEME UND LÖSUNGEN",
+        "4.1 PROBLEME IM PROJEKT",
+        "TEILWEISE GELÖST",
+        "Zwei Gerätetypen fehlen noch.",
+        "ANSATZ",
+        "LÖSUNG",
+        "Formate passen nicht zusammen",
+        "Adapter für Datenformate",
+        "BASt 2023 ↗",
+        "4.2 MÖGLICHE SCHWIERIGKEITEN",
+        "BETRIFFT: IM SIMULATOR TESTEN",
+        "VORBEUGEN",
+        "Stapelverarbeitung",
+    )
+    assert all(text in fourth for text in problems)
+    assert problem_links == {DACL}
     assert fonts == {"Carlito-Regular", "Carlito-Bold", "LiberationSerif", "LiberationSerif-Italic"}
