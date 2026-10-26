@@ -17,7 +17,7 @@
 - `task dev` : API with reload, docs at http://127.0.0.1:8000/docs
 - `task qa` : ruff format + check
 - `task test` : pytest
-- `uv run python -m report_generator.report` (in `backend/`) : build `data/report.pdf` for the latest context
+- `uv run python -m report_generator.report --id=<context id> [--fresh]` (in `backend/`) : build `data/report.pdf`
 
 ## Conventions
 
