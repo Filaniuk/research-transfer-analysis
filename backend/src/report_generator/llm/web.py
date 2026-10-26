@@ -2,21 +2,18 @@ import functools
 import hashlib
 import json
 import logging
-import re
 import shutil
 import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 
-import httpx2
-import openai
-from openai.types.chat import ChatCompletionMessage
 from pydantic import BaseModel, ValidationError
 
 from report_generator import config
 from report_generator.llm import prompts
 from report_generator.llm import service as llm
+from report_generator.llm.utils import format_result
 
 log = logging.getLogger(__name__)
 
@@ -24,8 +21,7 @@ MAX_RESULTS = 5
 PARALLEL_SEARCHES = 2
 MIN_SCORE = 0.3
 MAX_PAGE_CHARS = 30_000
-SCHEME = re.compile(r"^https?://(www\.)?")
-TURN_TIMEOUT = 90
+TAVILY_TIMEOUT = 60
 
 SEARCH_TOOL = {
     "type": "function",
@@ -79,13 +75,11 @@ def investigate[T: BaseModel](task: str, schema: type[T], max_searches: int) -> 
         if last:
             messages.append({"role": "user", "content": prompts.ANSWER_NOW})
         log.info("web %s: waiting for the model (%d searches done)", name, searches)
-        thinking = time.monotonic()
         try:
-            message = turn(messages, tools[1:] if last else tools, FINAL if last else "auto")
-        except (openai.APIError, httpx2.HTTPError, TimeoutError) as error:
-            log.warning("web %s: no reply (%s), answering from the results so far", name, error)
+            message = llm.reply(messages, tools=tools[1:] if last else tools, tool_choice=FINAL if last else "auto")
+        except llm.FAILED as error:
+            log.warning("web %s: no reply (%r), answering from the results so far", name, error)
             break
-        log.info("web %s: model replied in %.1f s", name, time.monotonic() - thinking)
         if not message.tool_calls:
             break
         if final := next((c for c in message.tool_calls if c.function.name == "final_answer"), None):
@@ -105,7 +99,7 @@ def investigate[T: BaseModel](task: str, schema: type[T], max_searches: int) -> 
         searches += len(queries)
         log.info("web %s: searching %s", name, queries)
         with ThreadPoolExecutor(PARALLEL_SEARCHES) as pool:
-            found = list(pool.map(lambda query: search(query) if query else [], queries))
+            found = list(pool.map(searched, queries))
         log.info("web %s: found %s results", name, [len(results) for results in found])
         left = prompts.SEARCHES_LEFT.format(left=max_searches - searches)
         for call, results in zip(calls, found):
@@ -117,25 +111,18 @@ def investigate[T: BaseModel](task: str, schema: type[T], max_searches: int) -> 
 
     results = "\n\n".join(map(format_result, seen.values())) or "None."
     prompt = prompts.ANSWER_PROMPT.format(task=task, results=results)
-    answer = llm.complete([{"role": "user", "content": prompt}], schema, timeout=TURN_TIMEOUT)
+    answer = llm.complete([{"role": "user", "content": prompt}], schema)
     log.info("web %s: answered separately after %d searches in %.1f s", name, searches, time.monotonic() - start)
     return answer, seen
 
 
-def turn(messages: list[dict], tools: list[dict], tool_choice: str | dict = "auto") -> ChatCompletionMessage:
-    """One model turn: it calls tools or answers in text; streamed, so the timeout means silence and llm.within()
-    caps the whole reply."""
-    with llm.client().chat.completions.stream(
-        model=config.LLM_BASE_MODEL,
-        messages=messages,
-        tools=tools,
-        tool_choice=tool_choice,
-        temperature=0,
-        timeout=TURN_TIMEOUT,
-    ) as stream:
-        for _ in llm.within(stream):
-            pass
-        return stream.get_final_completion().choices[0].message
+def searched(query: str) -> list[dict]:
+    """search(), with no results when the query is empty or the search fails."""
+    try:
+        return search(query) if query else []
+    except OSError as error:
+        log.warning("web: search %r failed: %s", query, error)
+        return []
 
 
 @functools.lru_cache(maxsize=1024)
@@ -166,25 +153,5 @@ def tavily(endpoint: str, payload: dict) -> dict:
         data=json.dumps(payload).encode(),
         headers={"Authorization": f"Bearer {config.TAVILY_API_KEY}", "Content-Type": "application/json"},
     )
-    with urllib.request.urlopen(request, timeout=60) as response:
+    with urllib.request.urlopen(request, timeout=TAVILY_TIMEOUT) as response:
         return json.load(response)
-
-
-def shown(url: str | None, text: str) -> bool:
-    """A web address the model was actually shown; text is the material in lower case with single spaces."""
-    if not url:
-        return False
-    found = url.startswith("http") and SCHEME.sub("", url).rstrip("/").casefold() in text
-    if not found:
-        log.info("web: dropped link %s, not in the documents or search results", url)
-    return found
-
-
-def results_text(seen: dict[str, dict]) -> str:
-    """Every result as 'url title content', to check model output against what it was shown."""
-    return "\n".join(f"{url} {result.get('title', '')} {result['content']}" for url, result in seen.items())
-
-
-def format_result(result: dict) -> str:
-    published = f" (published {result['published_date']})" if result.get("published_date") else ""
-    return f"[{result['url']}] {result['title']}{published}\n{result['content']}"

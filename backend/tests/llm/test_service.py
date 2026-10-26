@@ -10,7 +10,7 @@ from openai import OpenAI
 from pydantic import BaseModel
 
 from report_generator import config
-from report_generator.llm import service
+from report_generator.llm import service, utils
 
 
 class Answer(BaseModel):
@@ -29,12 +29,8 @@ def reply(content):
     return httpx2.Response(200, headers={"Content-Type": "text/event-stream"}, content=body(content))
 
 
-def test_complete_retries_server_errors_and_returns_invalid_output_to_the_model(monkeypatch):
-    responses = [
-        httpx2.Response(500, json={"error": {"message": "Cannot connect to host"}}),
-        reply("not json"),
-        reply('{"value": 7}'),
-    ]
+def gateway(monkeypatch, responses):
+    """A fake gateway answering with responses in turn; returns the requests it got."""
     requests = []
 
     def handler(request):
@@ -45,6 +41,16 @@ def test_complete_retries_server_errors_and_returns_invalid_output_to_the_model(
         api_key="test", base_url="http://gateway/v1", http_client=httpx2.Client(transport=httpx2.MockTransport(handler))
     )
     monkeypatch.setattr(service, "client", lambda: fake)
+    return requests
+
+
+def test_complete_retries_server_errors_and_returns_invalid_output_to_the_model(monkeypatch):
+    responses = [
+        httpx2.Response(500, json={"error": {"message": "Cannot connect to host"}}),
+        reply("not json"),
+        reply('{"value": 7}'),
+    ]
+    requests = gateway(monkeypatch, responses)
 
     assert service.complete([{"role": "user", "content": "hi"}], Answer, model="m") == Answer(value=7)
     assert len(requests) == 3
@@ -53,6 +59,19 @@ def test_complete_retries_server_errors_and_returns_invalid_output_to_the_model(
     assistant, correction = requests[2]["messages"][-2:]
     assert assistant == {"role": "assistant", "content": "not json"}
     assert "This output is invalid" in correction["content"]
+
+
+def test_a_reply_that_stalls_midway_is_asked_again(monkeypatch):
+    def stalled():
+        yield body('{"value": 7}').split(b"\n\n")[0] + b"\n\n"
+        raise httpx2.ReadTimeout("no text for 90 s")
+
+    responses = [httpx2.Response(200, headers={"Content-Type": "text/event-stream"}, content=stalled())]
+    requests = gateway(monkeypatch, [*responses, reply('{"value": 7}')])
+
+    assert service.complete([{"role": "user", "content": "hi"}], Answer, model="m") == Answer(value=7)
+    assert len(requests) == 2
+    assert requests[0] == requests[1]
 
 
 def test_client_caps_parallel_requests_at_llm_workers(monkeypatch):
@@ -99,9 +118,9 @@ def test_a_reply_that_keeps_streaming_too_long_is_given_up():
         time.sleep(0.05)
         yield "b"
 
-    assert list(service.within(slow(), 1)) == ["a", "b"]
+    assert list(utils.within(slow(), 1)) == ["a", "b"]
     with pytest.raises(TimeoutError):
-        list(service.within(slow(), 0.01))
+        list(utils.within(slow(), 0.01))
 
 
 def test_condense_rewrites_only_the_texts_that_are_too_long(monkeypatch):

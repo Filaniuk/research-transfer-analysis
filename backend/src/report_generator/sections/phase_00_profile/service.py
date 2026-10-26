@@ -4,6 +4,7 @@ from report_generator.context.schemas import Context
 from report_generator.evidence.service import separate_pages
 from report_generator.llm import service as llm
 from report_generator.llm import web
+from report_generator.llm.utils import results_text, shown
 from report_generator.report.schemas import Report
 from report_generator.sections.phase_00_profile import prompts
 from report_generator.sections.phase_00_profile.schemas import Findings, Profile, ProjectPage, Reading
@@ -26,7 +27,7 @@ def build(context: Context, report: Report) -> Profile:
     website, seen = context.project_url or stated, {}
     if not website:
         page, seen = web.research(prompts.PAGE_TASK.format(name=name, known=known), ProjectPage, 4)
-        website = page.url if web.shown(page.url, web.results_text(seen).casefold()) else None
+        website = page.url if shown(page.url, results_text(seen).casefold()) else None
     page = web.extract(website) if website else ""
 
     task = prompts.WEB_TASK.format(
@@ -38,7 +39,7 @@ def build(context: Context, report: Report) -> Profile:
         page=page or "(none)",
     )
     findings, more = web.research(task, Findings, 10)
-    facts += supported(quoted(findings.facts, page + web.results_text(seen | more)), name)
+    facts += supported(quoted(findings.facts, page + results_text(seen | more)), name)
     found = {fact.topic for fact in facts} | ({"website"} if website else set())
     unknown = [topic for topic in prompts.TOPICS if topic not in found]
     log.info("profile: %d facts, unknown: %s", len(facts), ", ".join(unknown) or "nothing")

@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from report_generator.context.schemas import Context
 from report_generator.evidence.service import plain, separate_pages
 from report_generator.llm import web
+from report_generator.llm.utils import results_text
 from report_generator.report.schemas import Report
 from report_generator.sections.phase_02_introduction import prompts
 from report_generator.sections.phase_02_introduction.schemas import Introduction, Results
@@ -30,7 +31,7 @@ def build(context: Context, report: Report) -> Introduction:
         [(introduction, seen), (results, more)] = pool.map(lambda call: web.research(*call), calls)
     introduction.outputs = results.outputs
     listed = plain(" ".join(f"{fact.value} {fact.quote}" for fact in profile.facts if fact.topic == "outputs"))
-    return tidy(introduction, material + facts + web.results_text(seen | more), overview.period, listed)
+    return tidy(introduction, material + facts + results_text(seen | more), overview.period, listed)
 
 
 def tidy(introduction: Introduction, material: str, period: str | None, listed: str = "") -> Introduction:

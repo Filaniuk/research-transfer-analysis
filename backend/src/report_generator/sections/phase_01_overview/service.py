@@ -5,6 +5,7 @@ from report_generator import config
 from report_generator.context.schemas import Context
 from report_generator.evidence.service import separate_pages
 from report_generator.llm import web
+from report_generator.llm.utils import results_text, shown
 from report_generator.report.schemas import Report
 from report_generator.sections.phase_01_overview import prompts
 from report_generator.sections.phase_01_overview.schemas import Contact, Institution, Kpis, Overview, Person
@@ -20,12 +21,12 @@ def build(context: Context, report: Report) -> Overview:
     """Page 1 from the user context, the fact sheet and the web; KPIs, period, emails and links must appear there."""
     material, facts = separate_pages(context.documents), sheet(report.profile)
     overview, seen = web.research(prompts.OVERVIEW_TASK.format(profile=facts, documents=material), Overview, 5)
-    material += facts + web.results_text(seen)
+    material += facts + results_text(seen)
     log.info("overview: model proposed %d KPIs", len(overview.kpis))
     kpis = checked(overview.kpis, material)
     if len(kpis) < MIN_KPIS:
         more, seen = web.research(prompts.KPI_TASK.format(project=overview.title, material=material), Kpis, 3)
-        material += web.results_text(seen)
+        material += results_text(seen)
         labels = {kpi.label.casefold() for kpi in kpis}
         kpis += [kpi for kpi in checked(more.kpis, material) if kpi.label.casefold() not in labels]
     overview.kpis = kpis[:MAX_KPIS]
@@ -54,7 +55,7 @@ def person(lead: Person, project: str, material: str) -> Person:
             "position": found.position or lead.position,
             "email": verified_email(text, lead.email, found.email),
             "linkedin": verified_linkedin(text, lead.linkedin, found.linkedin),
-            "page": found.page if web.shown(found.page, text) else None,
+            "page": found.page if shown(found.page, text) else None,
         }
     )
 
@@ -66,4 +67,4 @@ def institution(partner: Institution, project: str, material: str) -> Institutio
 
 def lookup(task: str, material: str, max_searches: int) -> tuple[Contact, str]:
     found, seen = web.research(task, Contact, max_searches)
-    return found, (material + web.results_text(seen)).casefold()
+    return found, (material + results_text(seen)).casefold()

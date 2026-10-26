@@ -2,7 +2,7 @@ import logging
 import re
 
 from report_generator.evidence.service import plain
-from report_generator.llm import web
+from report_generator.llm.utils import shown
 from report_generator.sections.phase_03_relevant_articles.schemas import Article
 
 log = logging.getLogger(__name__)
@@ -19,7 +19,7 @@ def checked(articles: list[Article], found: str, people: list[str]) -> list[Arti
         authors = {word.casefold() for author in article.authors for word in re.findall(r"[^\W\d_]{3,}", author)}
         if own & authors:
             log.info("relevant_articles: dropped %r, by the project's own people", article.title)
-        elif not web.shown(article.url, text) or plain(article.title) not in plain(found):
+        elif not shown(article.url, text) or plain(article.title) not in plain(found):
             log.info("relevant_articles: dropped %r, not in the search results", article.title)
         else:
             article.relevance = article.relevance if article.relevance in RELEVANCE else "medium"

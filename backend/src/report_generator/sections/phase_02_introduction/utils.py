@@ -3,7 +3,7 @@ import re
 from datetime import UTC, datetime
 
 from report_generator.evidence.service import plain
-from report_generator.llm import web
+from report_generator.llm.utils import shown
 from report_generator.sections.phase_02_introduction.schemas import Item, Term
 
 log = logging.getLogger(__name__)
@@ -16,7 +16,7 @@ def evidenced(items: list[Item], text: str, since: str | None, listed: str = "")
     an undated item only if the fact sheet lists it as a project output."""
     kept: dict[str, Item] = {}
     for item in items:
-        item.url = item.url if web.shown(item.url, text) else None
+        item.url = item.url if shown(item.url, text) else None
         recent = YEAR.fullmatch(item.year) and item.year >= since if since else True
         if not recent and (item.year or plain(item.name) not in listed):
             log.info("introduction: dropped result %r from %r, undated or before the project", item.name, item.year)

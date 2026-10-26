@@ -7,7 +7,7 @@ from openai.types.chat import ChatCompletionMessage
 from pydantic import BaseModel
 
 from report_generator import config
-from report_generator.llm import web
+from report_generator.llm import utils, web
 
 RISCV = {"url": "https://riscv.org/about", "title": "About RISC-V", "content": "free to use without license fees"}
 
@@ -25,15 +25,15 @@ def data_dir(tmp_path, monkeypatch):
 def test_model_searches_in_parallel_and_finishes_early_with_final_answer(monkeypatch):
     queries = []
 
-    def turn(messages, tools, tool_choice="auto"):
+    def turn(messages, tools, tool_choice):
         assert [tool["function"]["name"] for tool in tools] == ["web_search", "final_answer"]
         if messages[-1]["role"] == "tool":
             return reply(("final_answer", {"royalty_free": True, "urls": [RISCV["url"]]}))
         return reply(("web_search", {"query": "RISC-V license"}), ("web_search", {"query": "RISC-V maintainer"}))
 
-    monkeypatch.setattr(web, "turn", turn)
+    monkeypatch.setattr(web.llm, "reply", turn)
     monkeypatch.setattr(web, "search", lambda query: queries.append(query) or [RISCV])
-    monkeypatch.setattr(web.llm, "complete", lambda messages, schema, timeout: pytest.fail("no separate answer call"))
+    monkeypatch.setattr(web.llm, "complete", lambda messages, schema: pytest.fail("no separate answer call"))
 
     answer, seen = web.research("Is RISC-V royalty-free?", Answer, 3)
 
@@ -45,19 +45,18 @@ def test_model_searches_in_parallel_and_finishes_early_with_final_answer(monkeyp
 def test_search_cap_falls_back_to_a_separate_answer(monkeypatch):
     queries = []
 
-    def complete(messages, schema, timeout):
-        assert timeout == web.TURN_TIMEOUT
+    def complete(messages, schema):
         [prompt] = messages
         assert prompt["content"].startswith("Complete the task below.")
         assert "[https://riscv.org/about] About RISC-V\nfree to use" in prompt["content"]
         return schema(royalty_free=True, urls=[])
 
-    def turn(messages, tools, tool_choice="auto"):
+    def turn(messages, tools, tool_choice):
         assert "3 searches in total" in messages[0]["content"]
         assert "at most 2 turns" in messages[0]["content"]
         return reply(*[("web_search", {"query": f"q{len(queries) + i}"}) for i in range(3)])
 
-    monkeypatch.setattr(web, "turn", turn)
+    monkeypatch.setattr(web.llm, "reply", turn)
     monkeypatch.setattr(web, "search", lambda query: queries.append(query) or [RISCV])
     monkeypatch.setattr(web.llm, "complete", complete)
 
@@ -68,7 +67,7 @@ def test_search_cap_falls_back_to_a_separate_answer(monkeypatch):
 
 
 def test_with_no_searches_left_the_model_answers_in_the_same_conversation(monkeypatch):
-    def turn(messages, tools, tool_choice="auto"):
+    def turn(messages, tools, tool_choice):
         if tool_choice == "auto":
             return reply(("web_search", {"query": "RISC-V license"}))
         assert messages[-1]["content"].startswith("No searches are left.")
@@ -76,9 +75,9 @@ def test_with_no_searches_left_the_model_answers_in_the_same_conversation(monkey
         assert tool_choice["function"]["name"] == "final_answer"
         return reply(("final_answer", {"royalty_free": True, "urls": [RISCV["url"]]}))
 
-    monkeypatch.setattr(web, "turn", turn)
+    monkeypatch.setattr(web.llm, "reply", turn)
     monkeypatch.setattr(web, "search", lambda query: [RISCV])
-    monkeypatch.setattr(web.llm, "complete", lambda messages, schema, timeout: pytest.fail("no separate answer"))
+    monkeypatch.setattr(web.llm, "complete", lambda messages, schema: pytest.fail("no separate answer"))
 
     answer, _ = web.research("Is RISC-V royalty-free?", Answer, 1)
 
@@ -86,17 +85,17 @@ def test_with_no_searches_left_the_model_answers_in_the_same_conversation(monkey
 
 
 def test_a_turn_without_reply_answers_from_the_results_so_far_and_a_rerun_reuses_the_answer(monkeypatch):
-    def turn(messages, tools, tool_choice="auto"):
+    def turn(messages, tools, tool_choice):
         if messages[-1]["role"] == "tool":
             raise openai.APITimeoutError(request=None)
         return reply(("web_search", {"query": "RISC-V license"}))
 
-    monkeypatch.setattr(web, "turn", turn)
+    monkeypatch.setattr(web.llm, "reply", turn)
     monkeypatch.setattr(web, "search", lambda query: [RISCV])
-    monkeypatch.setattr(web.llm, "complete", lambda messages, schema, timeout: schema(royalty_free=True, urls=[]))
+    monkeypatch.setattr(web.llm, "complete", lambda messages, schema: schema(royalty_free=True, urls=[]))
 
     first = web.research("Is RISC-V royalty-free?", Answer, 3)
-    monkeypatch.setattr(web, "turn", lambda messages, tools, tool_choice="auto": pytest.fail("kept answer reused"))
+    monkeypatch.setattr(web.llm, "reply", lambda messages, tools, tool_choice: pytest.fail("kept answer reused"))
     again = web.research("Is RISC-V royalty-free?", Answer, 3)
     web.forget()
 
@@ -133,9 +132,9 @@ def test_extract_returns_the_page_text_or_nothing_when_the_page_cannot_be_read(m
 
 def test_shown_accepts_a_link_only_if_the_material_contains_it():
     text = "siehe https://hm.edu/ainspect2twin/ und mehr".casefold()
-    assert web.shown("https://www.hm.edu/ainspect2twin", text)
-    assert not web.shown("https://hm.edu/other", text)
-    assert not web.shown(None, text)
+    assert utils.shown("https://www.hm.edu/ainspect2twin", text)
+    assert not utils.shown("https://hm.edu/other", text)
+    assert not utils.shown(None, text)
 
 
 def reply(*calls):
