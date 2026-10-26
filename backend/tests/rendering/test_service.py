@@ -12,8 +12,18 @@ from report_generator.sections.phase_02_introduction.schemas import (
     Step,
     Term,
 )
+from report_generator.sections.phase_03_relevant_articles.schemas import Article, RelevantArticles
 
 SITE = "https://iv.ee.hm.edu/walk-the-talk/"
+DACL = "https://openaccess.thecvf.com/dacl10k"
+ARTICLE = Article(
+    relevance="very_high",
+    title="dacl10k: Benchmark for Bridge Damage",
+    year="2024",
+    why="Größter offener Datensatz zu Brückenschäden.",
+    authors=["J. Flotzinger", "T. Braml"],
+    url=DACL,
+)
 REPORT = Report(
     overview=Overview(
         period="05/2023 – 04/2026",
@@ -48,18 +58,20 @@ REPORT = Report(
         ],
         beneficiaries=[Beneficiary(group="Autohersteller", benefit="Sicherere Tests")],
     ),
+    relevant_articles=RelevantArticles(articles=[ARTICLE]),
 )
 
 
 def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
     with pymupdf.open(stream=render(REPORT)) as pdf:
-        first, second = (page.get_text() for page in pdf)
+        first, second, third = (page.get_text() for page in pdf)
+        article_links = {link["uri"] for link in pdf[2].get_links() if "uri" in link}
         links = {link["uri"] for link in pdf[0].get_links()}
         page_links = {link["uri"] for link in pdf[1].get_links() if "uri" in link}
         fonts = {font[3].split("+")[-1] for page in pdf for font in page.get_fonts()}
 
     expected = ("FORSCHUNGSBERICHT · 05/2023 – 04/2026", "PROJEKTE", "PROJEKTLEITUNG", "Professorin", "Prof. Bob")
-    assert all(text in first for text in (*expected, "BETEILIGTE INSTITUTIONEN", "Seite 1 von 2"))
+    assert all(text in first for text in (*expected, "BETEILIGTE INSTITUTIONEN", "Seite 1 von 3"))
     contacts = ("ada@hm.edu", "linkedin.com/in/ada", "Profil auf hm.edu ↗", "info@bsc.es", "PROJEKTSEITE")
     assert all(text in first for text in contacts)
     bob = "https://hm.edu/kontakte_de/contact_detail_1241.de.html"
@@ -90,4 +102,15 @@ def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
         )
     )
     assert page_links == {"https://github.com/hm/walk-the-talk"}
+    relevant_articles = (
+        "03",
+        "RELEVANTE ARBEITEN",
+        "RELEVANZ",
+        "SEHR HOCH",
+        "dacl10k",
+        "2024",
+        "J. Flotzinger, T. Braml",
+    )
+    assert all(text in third for text in relevant_articles)
+    assert article_links == {DACL}
     assert fonts == {"Carlito-Regular", "Carlito-Bold", "LiberationSerif", "LiberationSerif-Italic"}

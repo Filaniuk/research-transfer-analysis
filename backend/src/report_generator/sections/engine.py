@@ -6,10 +6,16 @@ from report_generator.report.schemas import Report
 from report_generator.sections.phase_00_profile import service as phase_00_profile
 from report_generator.sections.phase_01_overview import service as phase_01_overview
 from report_generator.sections.phase_02_introduction import service as phase_02_introduction
+from report_generator.sections.phase_03_relevant_articles import service as phase_03_relevant_articles
 
 log = logging.getLogger(__name__)
 
-SECTIONS = {"profile": phase_00_profile, "overview": phase_01_overview, "introduction": phase_02_introduction}
+SECTIONS = {
+    "profile": phase_00_profile,
+    "overview": phase_01_overview,
+    "introduction": phase_02_introduction,
+    "relevant_articles": phase_03_relevant_articles,
+}
 
 
 def run(context: Context, report: Report, save: Callable[[Report], None]) -> Report:

@@ -3,6 +3,7 @@
 #import "/rendering/style.typ": *
 #import "/sections/phase_01_overview/overview.typ": overview
 #import "/sections/phase_02_introduction/introduction.typ": introduction
+#import "/sections/phase_03_relevant_articles/relevant_articles.typ": relevant-articles
 
 #let data = json(bytes(sys.inputs.report))
 #let text-labels = labels.at(data.language)
@@ -30,4 +31,9 @@
 #if data.introduction != none {
   pagebreak()
   introduction(data.introduction, text-labels)
+}
+
+#if data.relevant_articles != none and data.relevant_articles.articles.len() > 0 {
+  pagebreak()
+  relevant-articles(data.relevant_articles, text-labels)
 }

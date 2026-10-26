@@ -181,8 +181,8 @@ def shown(url: str | None, text: str) -> bool:
 
 
 def results_text(seen: dict[str, dict]) -> str:
-    """Every result as 'url content', to check model output against what it was shown."""
-    return "\n".join(f"{url} {result['content']}" for url, result in seen.items())
+    """Every result as 'url title content', to check model output against what it was shown."""
+    return "\n".join(f"{url} {result.get('title', '')} {result['content']}" for url, result in seen.items())
 
 
 def format_result(result: dict) -> str:
