@@ -1,6 +1,7 @@
 import logging
 import re
 
+from report_generator.evidence.service import plain
 from report_generator.llm import service as llm
 from report_generator.sections import prompts as section_prompts
 from report_generator.sections.phase_00_profile import prompts
@@ -11,7 +12,7 @@ log = logging.getLogger(__name__)
 
 # abbreviations (IFC), joined-up names (SuperGlue) and names with digits (YOLOv11)
 JARGON = re.compile(r"\b(?:[A-ZÄÖÜ]{2,}s?|[A-Za-z]*[a-z][A-Z]\w*|[A-Za-z]+\d\w*)\b")
-EVERYDAY = {"ki", "eu", "usa", "gps", "pdf", "it", "tv", "co2"}
+EVERYDAY = {"ki", "eu", "usa", "gps", "pdf", "it", "tv", "co2", "gmbh", "ag", "kg", "se"}
 
 
 def sheet(profile: Profile) -> str:
@@ -26,6 +27,11 @@ def sheet(profile: Profile) -> str:
 
 def line(fact: Fact) -> str:
     return f'- {fact.topic}: {fact.value} [{fact.source}] "{fact.quote}"'
+
+
+def verbatim(quote: str, text: str) -> bool:
+    """Whether the quote is in the text, already passed through plain()."""
+    return bool(plain(quote)) and plain(quote) in text
 
 
 def fit(fields: list[tuple[object, str, int]]) -> None:

@@ -14,6 +14,15 @@ from report_generator.sections.phase_02_introduction.schemas import (
 )
 from report_generator.sections.phase_03_relevant_articles.schemas import Article, RelevantArticles
 from report_generator.sections.phase_04_problems.schemas import Problem, Problems, Risk
+from report_generator.sections.phase_05_business_models.schemas import (
+    Asset,
+    BusinessModels,
+    Category,
+    Link,
+    Model,
+    Rationale,
+)
+from report_generator.sections.phase_05_business_models.utils import WEIGHTS
 
 SITE = "https://iv.ee.hm.edu/walk-the-talk/"
 DACL = "https://openaccess.thecvf.com/dacl10k"
@@ -91,12 +100,49 @@ REPORT = Report(
             )
         ],
     ),
+    business_models=BusinessModels(
+        asset=Asset(
+            name="Offene Prozessorkerne",
+            product="Geprüfte Prozessorkerne zum Einbau in eigene Chips",
+            solution="Erspart Herstellern teure Lizenzen für Prozessorkerne",
+            quote="q",
+            access="open",
+        ),
+        categories=[Category(name=name) for name in ("Lizenz", "Chipverkauf", "Dienstleistung")],
+        models=[
+            Model(
+                category=3,
+                meaning="Kunden erhalten Anpassung und Support für die offenen Kerne.",
+                payer="Chiphersteller",
+                revenue="Projekte und Support",
+                relevance=Rationale(
+                    score=3,
+                    why="Der Markt für offene Kerne wächst stark.",
+                    sources=[Link(name="RISC-V International", url=DACL)],
+                ),
+                scalability=Rationale(score=1, why="Jedes Projekt braucht eigene Leute.", sources=[]),
+                fit=Rationale(score=3, why="Offene Kerne brauchen Anpassung.", sources=[]),
+                feasibility=Rationale(score=3, why="Nur Schulungsunterlagen sind nötig.", sources=[]),
+                entry=Rationale(score=2, why="Ein kleines Team reicht.", sources=[Link(name="Studie", url=DACL)]),
+                competition=Rationale(
+                    score=2, why="Zwei Anbieter bieten Ähnliches.", sources=[Link(name="Codasip", url=DACL)]
+                ),
+                example_offer="Einrichtung und Schulung für das erste Projekt",
+                verdict="Der beste Einstieg, weil Hersteller beim Umstieg Hilfe brauchen.",
+                score=17,
+                potential="high",
+                best=True,
+            )
+        ],
+        weights=WEIGHTS,
+    ),
 )
 
 
 def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
     with pymupdf.open(stream=render(REPORT)) as pdf:
-        first, second, third, fourth = (page.get_text() for page in pdf)
+        first, second, third, fourth, fifth = (page.get_text() for page in pdf)
+        competitor_links = {link["uri"] for link in pdf[4].get_links() if "uri" in link}
         problem_links = {link["uri"] for link in pdf[3].get_links() if "uri" in link}
         article_links = {link["uri"] for link in pdf[2].get_links() if "uri" in link}
         links = {link["uri"] for link in pdf[0].get_links()}
@@ -104,7 +150,7 @@ def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
         fonts = {font[3].split("+")[-1] for page in pdf for font in page.get_fonts()}
 
     expected = ("FORSCHUNGSBERICHT · 05/2023 – 04/2026", "PROJEKTE", "PROJEKTLEITUNG", "Professorin", "Prof. Bob")
-    assert all(text in first for text in (*expected, "BETEILIGTE INSTITUTIONEN", "Seite 1 von 4"))
+    assert all(text in first for text in (*expected, "BETEILIGTE INSTITUTIONEN", "Seite 1 von 5"))
     contacts = ("ada@hm.edu", "linkedin.com/in/ada", "Profil auf hm.edu ↗", "info@bsc.es", "PROJEKTSEITE")
     assert all(text in first for text in contacts)
     bob = "https://hm.edu/kontakte_de/contact_detail_1241.de.html"
@@ -164,4 +210,31 @@ def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
     )
     assert all(text in fourth for text in problems)
     assert problem_links == {DACL}
+    business = (
+        "05",
+        "TRANSFER-GESCHÄFTSMODELL",
+        "KERNASSET",
+        "OPEN SOURCE",
+        "PRODUKT",
+        "PROBLEMLÖSUNG",
+        "5.1 WIE WIRD DAMIT GELD VERDIENT?",
+        "Chipverkauf",
+        "Chiphersteller",
+        "17/21",
+        "×2",
+        "HOCH",
+        "RELEVANZ",
+        "SKALIERBARKEIT",
+        "UMSETZBARKEIT",
+        "5.2 BEWERTUNG UND EMPFEHLUNG",
+        "EMPFEHLUNG",
+        "Der beste Einstieg",
+        "BEISPIELANGEBOT",
+        "RISC-V International ↗",
+        "(Einschätzung)",
+        "WETTBEWERB",
+        "Codasip ↗",
+    )
+    assert all(text in fifth for text in business)
+    assert competitor_links == {DACL}
     assert fonts == {"Carlito-Regular", "Carlito-Bold", "LiberationSerif", "LiberationSerif-Italic"}

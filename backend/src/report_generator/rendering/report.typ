@@ -5,6 +5,7 @@
 #import "/sections/phase_02_introduction/introduction.typ": introduction
 #import "/sections/phase_03_relevant_articles/relevant_articles.typ": relevant-articles
 #import "/sections/phase_04_problems/problems.typ": problems
+#import "/sections/phase_05_business_models/business_models.typ": business-models
 
 #let data = json(bytes(sys.inputs.report))
 #let text-labels = labels.at(data.language)
@@ -42,4 +43,9 @@
 #if data.problems != none and data.problems.problems.len() + data.problems.risks.len() > 0 {
   pagebreak()
   problems(data.problems, text-labels)
+}
+
+#if data.business_models != none and data.business_models.asset != none {
+  pagebreak()
+  business-models(data.business_models, text-labels)
 }

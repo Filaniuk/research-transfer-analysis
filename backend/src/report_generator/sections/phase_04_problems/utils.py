@@ -4,6 +4,7 @@ from urllib.parse import urlparse
 from report_generator.evidence.service import plain
 from report_generator.llm.utils import shown
 from report_generator.sections.phase_04_problems.schemas import Advice, Problem, Risk
+from report_generator.sections.utils import verbatim
 
 log = logging.getLogger(__name__)
 
@@ -15,7 +16,7 @@ def grounded_problems(problems: list[Problem], documents: str, steps: list[str])
     """Problems the documents show, most severe first, at most 2 per step and 6 in all."""
     text, kept = plain(documents), []
     for problem in ranked([it for it in problems if evidenced(it, it.evidence, text)], steps):
-        if problem.status not in STATUSES or problem.status != "open" and not quoted(problem.done_quote, text):
+        if problem.status not in STATUSES or problem.status != "open" and not verbatim(problem.done_quote, text):
             log.info("problems: %r counts as open, the documents do not show a solution", problem.title)
             problem.status, problem.reason, problem.done, problem.approach = "open", "", "", ""
         if sum(it.step == problem.step for it in kept) < 2:
@@ -42,9 +43,9 @@ def ranked[T: Problem | Risk](items: list[T], steps: list[str]) -> list[T]:
 
 
 def evidenced(item: Problem | Risk, quote: str, text: str) -> bool:
-    if not quoted(quote, text):
+    if not verbatim(quote, text):
         log.info("problems: dropped %r, the documents do not show it", item.title)
-    return quoted(quote, text)
+    return verbatim(quote, text)
 
 
 def advise(entries: dict[str, Problem | Risk], advice: list[Advice], found: str) -> None:
@@ -56,7 +57,3 @@ def advise(entries: dict[str, Problem | Risk], advice: list[Advice], found: str)
         entry.suggestion, entry.approach = it.suggestion, it.approach
         if it.url and not any(host in urlparse(it.url).netloc for host in NOT_SOURCES) and shown(it.url, found):
             entry.source, entry.url = it.source or urlparse(it.url).netloc, it.url
-
-
-def quoted(quote: str, text: str) -> bool:
-    return bool(plain(quote)) and plain(quote) in text
