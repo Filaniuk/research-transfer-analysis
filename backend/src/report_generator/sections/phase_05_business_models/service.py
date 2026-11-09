@@ -8,23 +8,14 @@ from report_generator.llm.utils import results_text
 from report_generator.report.schemas import Report
 from report_generator.sections.phase_05_business_models import prompts
 from report_generator.sections.phase_05_business_models.schemas import Asset, BusinessModels, Models
-from report_generator.sections.phase_05_business_models.utils import WEIGHTS, grounded, scored
+from report_generator.sections.phase_05_business_models.utils import CRITERIA, grounded, scored
 from report_generator.sections.utils import fit, glossary
 
 log = logging.getLogger(__name__)
 
 MAX_SEARCHES = 20
 MAX_CATEGORIES = 10
-WORDS = {
-    "name": 5,
-    "product": 20,
-    "solution": 20,
-    "meaning": 20,
-    "payer": 6,
-    "revenue": 6,
-    "example_offer": 12,
-    "verdict": 25,
-}
+WORDS = {"name": 5, "product": 20, "solution": 20, "meaning": 20, "payer": 6, "revenue": 6, "example_offer": 12}
 
 
 def build(context: Context, report: Report) -> BusinessModels:
@@ -56,16 +47,14 @@ def build(context: Context, report: Report) -> BusinessModels:
     models = scored(found.models, len(categories), results_text(seen).casefold(), own)
     if not models:
         log.warning("business models: no model of a listed category, the section shows the asset only")
-    section = BusinessModels(
-        asset=asset, categories=categories, models=models, glossary=found.glossary, weights=WEIGHTS
-    )
+    section = BusinessModels(asset=asset, categories=categories, models=models, glossary=found.glossary)
     return tidy(section, overview.title)
 
 
 def tidy(section: BusinessModels, title: str) -> BusinessModels:
     """Fits the texts to their word limits and explains their terms."""
     items = [section.asset, *section.models]
-    reasons = [getattr(model, name) for model in section.models for name in WEIGHTS]
+    reasons = [getattr(model, name) for model in section.models for name in CRITERIA]
     fit(
         [
             *[(it, name, words) for it in items for name, words in WORDS.items() if getattr(it, name, None)],

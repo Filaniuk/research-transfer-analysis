@@ -1,5 +1,4 @@
 from pydantic import BaseModel, Field
-from pydantic.json_schema import SkipJsonSchema
 
 from report_generator.sections.phase_02_introduction.schemas import Term
 
@@ -42,11 +41,6 @@ class Model(BaseModel):
     entry: Rationale = Field(description="How fast the first paying customers can be won")
     competition: Rationale = Field(description="How much room the market leaves; sources are the competitors")
     example_offer: str = Field(description="An example offer sold under this model, at most 12 words")
-    verdict: str = Field(description="When this is the right first choice or why not, one sentence, at most 25 words")
-    # set in code
-    score: SkipJsonSchema[int] = 0
-    potential: SkipJsonSchema[str] = ""
-    best: SkipJsonSchema[bool] = False
 
 
 class Models(BaseModel):
@@ -60,5 +54,3 @@ class BusinessModels(BaseModel):
     categories: list[Category] = []
     models: list[Model] = []
     glossary: list[Term] = []
-    # set in code
-    weights: dict[str, int] = {}

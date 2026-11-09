@@ -65,7 +65,6 @@ def model(category, scores, sources=()):
         entry=reason(entry),
         competition=reason(competition, *sources),
         example_offer="e",
-        verdict="v",
     )
 
 
@@ -74,7 +73,7 @@ def condense(monkeypatch):
     monkeypatch.setattr(utils.llm, "condense", lambda texts: [" ".join(text.split()[:words]) for text, words in texts])
 
 
-def test_business_models_are_scored_in_code_and_keep_only_sources_the_search_showed(monkeypatch):
+def test_business_models_keep_category_order_bounded_scores_and_only_sources_the_search_showed(monkeypatch):
     def research(task, schema, max_searches):
         assert "Bauwerkszwilling (access: open)" in task
         assert "Bauwerksbetreiber: Schnellere Prüfung" in task
@@ -99,15 +98,10 @@ def test_business_models_are_scored_in_code_and_keep_only_sources_the_search_sho
     section = service.build(CONTEXT, REPORT)
 
     assert section.asset.access == "open"
-    assert [(it.category, it.score, it.potential, it.best) for it in section.models] == [
-        (2, 20, "high", True),
-        (1, 17, "high", False),
-        (3, 13, "medium", False),
-    ]
-    assert section.weights["relevance"] == 2
-    best = section.models[0]
-    assert (best.competition.score, [source.name for source in best.competition.sources]) == (3, ["BASt"])
-    assert best.fit.sources == []
+    assert [it.category for it in section.models] == [1, 2, 3]
+    second = section.models[1]
+    assert (second.competition.score, [source.name for source in second.competition.sources]) == (3, ["BASt"])
+    assert second.fit.sources == []
 
 
 def test_business_models_need_a_core_asset_the_documents_show(monkeypatch):

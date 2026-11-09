@@ -63,8 +63,7 @@ onboarding included in a complete solution.
   confirm the reason, name and url exactly as found; none if the reason is common business sense no result shows.
 - Search to confirm or correct your reasons, e.g. official bodies, studies, price lists or company pages; a reason
   needs no source to count.
-- verdict: when this model is the right first choice, or why not, one sentence of at most 25 words, consistent with
-  its scores.
+- Never recommend a model or rank them; the readers decide.
 - Fit the asset's access: an open asset earns through what is built around it, e.g. services, support, tested
   versions or memberships; a protected one through selling or licensing it.
 - Plain German a 15-year-old understands: describe what something does instead of naming it, no abbreviations, no

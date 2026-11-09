@@ -22,7 +22,6 @@ from report_generator.sections.phase_05_business_models.schemas import (
     Model,
     Rationale,
 )
-from report_generator.sections.phase_05_business_models.utils import WEIGHTS
 
 SITE = "https://iv.ee.hm.edu/walk-the-talk/"
 DACL = "https://openaccess.thecvf.com/dacl10k"
@@ -128,13 +127,8 @@ REPORT = Report(
                     score=2, why="Zwei Anbieter bieten Ähnliches.", sources=[Link(name="Codasip", url=DACL)]
                 ),
                 example_offer="Einrichtung und Schulung für das erste Projekt",
-                verdict="Der beste Einstieg, weil Hersteller beim Umstieg Hilfe brauchen.",
-                score=17,
-                potential="high",
-                best=True,
             )
         ],
-        weights=WEIGHTS,
     ),
 )
 
@@ -220,15 +214,10 @@ def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
         "5.1 WIE WIRD DAMIT GELD VERDIENT?",
         "Chipverkauf",
         "Chiphersteller",
-        "17/21",
-        "×2",
-        "HOCH",
         "RELEVANZ",
         "SKALIERBARKEIT",
         "UMSETZBARKEIT",
-        "5.2 BEWERTUNG UND EMPFEHLUNG",
-        "EMPFEHLUNG",
-        "Der beste Einstieg",
+        "5.2 BEWERTUNG",
         "BEISPIELANGEBOT",
         "RISC-V International ↗",
         "(Einschätzung)",
@@ -236,5 +225,6 @@ def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
         "Codasip ↗",
     )
     assert all(text in fifth for text in business)
+    assert not any(text in fifth for text in ("EMPFEHLUNG", "FAZIT", "/21", "POTENZIAL"))
     assert competitor_links == {DACL}
     assert fonts == {"Carlito-Regular", "Carlito-Bold", "LiberationSerif", "LiberationSerif-Italic"}
