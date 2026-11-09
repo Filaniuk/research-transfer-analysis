@@ -34,15 +34,17 @@ SEARCH_TOOL = {
 FINAL = {"type": "function", "function": {"name": "final_answer"}}
 
 
-def research[T: BaseModel](task: str, schema: type[T], max_searches: int) -> tuple[T, dict[str, dict]]:
+def research[T: BaseModel](
+    task: str, schema: type[T], max_searches: int, results: int = MAX_RESULTS
+) -> tuple[T, dict[str, dict]]:
     """investigate() once per task: answers are kept until forget(), so a rerun repeats only the calls that failed."""
-    key = hashlib.sha256(f"{schema.__name__}\n{max_searches}\n{task}".encode()).hexdigest()
+    key = hashlib.sha256(f"{schema.__name__}\n{max_searches}\n{results}\n{task}".encode()).hexdigest()
     path = config.LOCAL_DATA_DIR / "research" / f"{key}.json"
     if path.exists():
         log.info("web %s: reusing the answer of an earlier run", schema.__name__)
         kept = json.loads(path.read_text())
         return schema.model_validate(kept["answer"]), kept["seen"]
-    answer, seen = investigate(task, schema, max_searches)
+    answer, seen = investigate(task, schema, max_searches, results)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"answer": answer.model_dump(mode="json"), "seen": seen}, ensure_ascii=False))
     return answer, seen
@@ -53,8 +55,11 @@ def forget() -> None:
     shutil.rmtree(config.LOCAL_DATA_DIR / "research", ignore_errors=True)
 
 
-def investigate[T: BaseModel](task: str, schema: type[T], max_searches: int) -> tuple[T, dict[str, dict]]:
-    """Model plans, runs at most max_searches searches and answers in schema; also returns every result seen, by URL."""
+def investigate[T: BaseModel](
+    task: str, schema: type[T], max_searches: int, results: int = MAX_RESULTS
+) -> tuple[T, dict[str, dict]]:
+    """Model plans, runs at most max_searches searches of up to results results each and answers in schema; also
+    returns every result seen, by URL."""
     prompt = prompts.RESEARCH_PROMPT.format(
         today=datetime.now(UTC).date(),
         parallel=PARALLEL_SEARCHES,
@@ -99,12 +104,12 @@ def investigate[T: BaseModel](task: str, schema: type[T], max_searches: int) -> 
         searches += len(queries)
         log.info("web %s: searching %s", name, queries)
         with ThreadPoolExecutor(PARALLEL_SEARCHES) as pool:
-            found = list(pool.map(searched, queries))
-        log.info("web %s: found %s results", name, [len(results) for results in found])
+            found = list(pool.map(searched, queries, [results] * len(queries)))
+        log.info("web %s: found %s results", name, [len(hits) for hits in found])
         left = prompts.SEARCHES_LEFT.format(left=max_searches - searches)
-        for call, results in zip(calls, found):
-            seen |= {result["url"]: result for result in results}
-            content = "\n\n".join(map(format_result, results)) or "No relevant results."
+        for call, hits in zip(calls, found):
+            seen |= {hit["url"]: hit for hit in hits}
+            content = "\n\n".join(map(format_result, hits)) or "No relevant results."
             messages.append({"role": "tool", "tool_call_id": call.id, "content": f"{content}\n\n{left}"})
         for call in message.tool_calls[len(calls) :]:
             messages.append({"role": "tool", "tool_call_id": call.id, "content": f"{prompts.SEARCH_SKIPPED} {left}"})
@@ -116,19 +121,19 @@ def investigate[T: BaseModel](task: str, schema: type[T], max_searches: int) -> 
     return answer, seen
 
 
-def searched(query: str) -> list[dict]:
+def searched(query: str, results: int = MAX_RESULTS) -> list[dict]:
     """search(), with no results when the query is empty or the search fails."""
     try:
-        return search(query) if query else []
+        return search(query, results) if query else []
     except OSError as error:
         log.warning("web: search %r failed: %s", query, error)
         return []
 
 
 @functools.lru_cache(maxsize=1024)
-def search(query: str) -> list[dict]:
+def search(query: str, results: int = MAX_RESULTS) -> list[dict]:
     """Tavily - relevant results only."""
-    found = tavily("search", {"query": query, "max_results": MAX_RESULTS, "include_published_date": True})
+    found = tavily("search", {"query": query, "max_results": results, "include_published_date": True})
     return [result for result in found["results"] if result.get("score", 0) >= MIN_SCORE]
 
 

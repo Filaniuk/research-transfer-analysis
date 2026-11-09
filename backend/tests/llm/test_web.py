@@ -32,7 +32,7 @@ def test_model_searches_in_parallel_and_finishes_early_with_final_answer(monkeyp
         return reply(("web_search", {"query": "RISC-V license"}), ("web_search", {"query": "RISC-V maintainer"}))
 
     monkeypatch.setattr(web.llm, "reply", turn)
-    monkeypatch.setattr(web, "search", lambda query: queries.append(query) or [RISCV])
+    monkeypatch.setattr(web, "search", lambda query, results: queries.append(query) or [RISCV])
     monkeypatch.setattr(web.llm, "complete", lambda messages, schema: pytest.fail("no separate answer call"))
 
     answer, seen = web.research("Is RISC-V royalty-free?", Answer, 3)
@@ -57,7 +57,7 @@ def test_search_cap_falls_back_to_a_separate_answer(monkeypatch):
         return reply(*[("web_search", {"query": f"q{len(queries) + i}"}) for i in range(3)])
 
     monkeypatch.setattr(web.llm, "reply", turn)
-    monkeypatch.setattr(web, "search", lambda query: queries.append(query) or [RISCV])
+    monkeypatch.setattr(web, "search", lambda query, results: queries.append(query) or [RISCV])
     monkeypatch.setattr(web.llm, "complete", complete)
 
     answer, _ = web.research("Is RISC-V royalty-free?", Answer, 3)
@@ -76,7 +76,7 @@ def test_with_no_searches_left_the_model_answers_in_the_same_conversation(monkey
         return reply(("final_answer", {"royalty_free": True, "urls": [RISCV["url"]]}))
 
     monkeypatch.setattr(web.llm, "reply", turn)
-    monkeypatch.setattr(web, "search", lambda query: [RISCV])
+    monkeypatch.setattr(web, "search", lambda query, results: [RISCV])
     monkeypatch.setattr(web.llm, "complete", lambda messages, schema: pytest.fail("no separate answer"))
 
     answer, _ = web.research("Is RISC-V royalty-free?", Answer, 1)
@@ -91,7 +91,7 @@ def test_a_turn_without_reply_answers_from_the_results_so_far_and_a_rerun_reuses
         return reply(("web_search", {"query": "RISC-V license"}))
 
     monkeypatch.setattr(web.llm, "reply", turn)
-    monkeypatch.setattr(web, "search", lambda query: [RISCV])
+    monkeypatch.setattr(web, "search", lambda query, results: [RISCV])
     monkeypatch.setattr(web.llm, "complete", lambda messages, schema: schema(royalty_free=True, urls=[]))
 
     first = web.research("Is RISC-V royalty-free?", Answer, 3)
@@ -103,14 +103,21 @@ def test_a_turn_without_reply_answers_from_the_results_so_far_and_a_rerun_reuses
     assert not (config.LOCAL_DATA_DIR / "research").exists()
 
 
-def test_search_keeps_only_relevant_results(monkeypatch):
+def test_search_asks_for_the_given_number_of_results_and_keeps_only_relevant_ones(monkeypatch):
     monkeypatch.setattr(config, "TAVILY_API_KEY", "test")
     junk = {"url": "https://www.merriam-webster.com/dictionary/open", "score": 0.05}
-    body = json.dumps({"results": [{**RISCV, "score": 0.9}, junk]}).encode()
-    monkeypatch.setattr(web.urllib.request, "urlopen", lambda request, timeout: io.BytesIO(body))
+    asked = []
+
+    def urlopen(request, timeout):
+        asked.append(json.loads(request.data)["max_results"])
+        return io.BytesIO(json.dumps({"results": [{**RISCV, "score": 0.9}, junk]}).encode())
+
+    monkeypatch.setattr(web.urllib.request, "urlopen", urlopen)
     web.search.cache_clear()
 
     assert [result["url"] for result in web.search("open ISA")] == [RISCV["url"]]
+    web.search("open ISA", 10)
+    assert asked == [web.MAX_RESULTS, 10]
 
 
 def test_extract_returns_the_page_text_or_nothing_when_the_page_cannot_be_read(monkeypatch):
