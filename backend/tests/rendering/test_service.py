@@ -123,9 +123,6 @@ REPORT = Report(
                 fit=Rationale(score=3, why="Offene Kerne brauchen Anpassung.", sources=[]),
                 feasibility=Rationale(score=3, why="Nur Schulungsunterlagen sind nötig.", sources=[]),
                 entry=Rationale(score=2, why="Ein kleines Team reicht.", sources=[Link(name="Studie", url=DACL)]),
-                competition=Rationale(
-                    score=2, why="Zwei Anbieter bieten Ähnliches.", sources=[Link(name="Codasip", url=DACL)]
-                ),
                 example_offer="Einrichtung und Schulung für das erste Projekt",
             )
         ],
@@ -136,7 +133,7 @@ REPORT = Report(
 def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
     with pymupdf.open(stream=render(REPORT)) as pdf:
         first, second, third, fourth, fifth = (page.get_text() for page in pdf)
-        competitor_links = {link["uri"] for link in pdf[4].get_links() if "uri" in link}
+        business_links = {link["uri"] for link in pdf[4].get_links() if "uri" in link}
         problem_links = {link["uri"] for link in pdf[3].get_links() if "uri" in link}
         article_links = {link["uri"] for link in pdf[2].get_links() if "uri" in link}
         links = {link["uri"] for link in pdf[0].get_links()}
@@ -221,10 +218,9 @@ def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
         "BEISPIELANGEBOT",
         "RISC-V International ↗",
         "(Einschätzung)",
-        "WETTBEWERB",
-        "Codasip ↗",
+        "Studie ↗",
     )
     assert all(text in fifth for text in business)
-    assert not any(text in fifth for text in ("EMPFEHLUNG", "FAZIT", "/21", "POTENZIAL"))
-    assert competitor_links == {DACL}
+    assert not any(text in fifth for text in ("EMPFEHLUNG", "FAZIT", "/21", "POTENZIAL", "WETTBEWERB"))
+    assert business_links == {DACL}
     assert fonts == {"Carlito-Regular", "Carlito-Bold", "LiberationSerif", "LiberationSerif-Italic"}

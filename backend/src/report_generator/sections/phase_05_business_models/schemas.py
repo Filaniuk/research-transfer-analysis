@@ -39,7 +39,6 @@ class Model(BaseModel):
     fit: Rationale = Field(description="How well it fits the core asset, its access and the team")
     feasibility: Rationale = Field(description="How little must be built, integrated and run technically")
     entry: Rationale = Field(description="How fast the first paying customers can be won")
-    competition: Rationale = Field(description="How much room the market leaves; sources are the competitors")
     example_offer: str = Field(description="An example offer sold under this model, at most 12 words")
 
 

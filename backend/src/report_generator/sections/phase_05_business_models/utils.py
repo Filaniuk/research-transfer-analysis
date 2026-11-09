@@ -8,7 +8,7 @@ from report_generator.sections.utils import verbatim
 log = logging.getLogger(__name__)
 
 ACCESS = ("open", "protected", "unclear")
-CRITERIA = ("relevance", "scalability", "fit", "feasibility", "entry", "competition")
+CRITERIA = ("relevance", "scalability", "fit", "feasibility", "entry")
 
 
 def grounded(asset: Asset, documents: str) -> Asset | None:

@@ -1,6 +1,6 @@
 #import "/rendering/style.typ": *
 
-#let criteria = ("relevance", "scalability", "fit", "feasibility", "entry", "competition")
+#let criteria = ("relevance", "scalability", "fit", "feasibility", "entry")
 
 #let mark(number) = numbering("A", number)
 

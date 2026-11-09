@@ -47,7 +47,7 @@ onboarding included in a complete solution.
   or 'Das Team prüft mit dem System und liefert den Bericht'. payer: who pays, a concrete customer group, 1 to 6 words. revenue: how the money flows,
   including pricing variants, e.g. 'Jahresabo oder Preis pro Nutzung', 1 to 6 words. example_offer: an example of a
   concrete offer sold under this model, at most 12 words, never a discount or free trial.
-- Rate every model on six criteria, each with score 1 to 3, why and sources:
+- Rate every model on five criteria, each with score 1 to 3, why and sources:
   - relevance: how well this model matches how its customers work and buy today;
   - scalability: how far revenue can grow without costs and staff growing as fast, 3 software or licences sold many
     times, 1 work that needs people for every job;
@@ -55,9 +55,7 @@ onboarding included in a complete solution.
   - feasibility: how little must be built, integrated and run technically for this model, 3 little, e.g. a report
     per job, 1 a lot, e.g. an online platform with hosting, updates and support; why names what must be built;
   - entry: how fast the first paying customers can be won, e.g. sales cycles, tenders, certifications or contracts
-    they need, 3 within months, 1 years;
-  - competition: how much room the market leaves, 3 few offers, 1 crowded; its sources are the companies that
-    already offer the same or nearly the same, never this project or its partners.
+    they need, 3 within months, 1 years.
   why: the main reason for the score, concrete for this option and its customers, at most 20 words, e.g. how they
   buy, what they pay today, what offers exist, what a platform costs to run. sources: 1 to 3 search results that
   confirm the reason, name and url exactly as found; none if the reason is common business sense no result shows.

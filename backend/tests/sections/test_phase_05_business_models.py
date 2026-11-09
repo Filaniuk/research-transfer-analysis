@@ -52,18 +52,17 @@ def reason(score, *sources):
 
 
 def model(category, scores, sources=()):
-    relevance, scalability, fit, feasibility, entry, competition = scores
+    relevance, scalability, fit, feasibility, entry = scores
     return Model(
         category=category,
         meaning="m",
         payer="p",
         revenue="r",
-        relevance=reason(relevance, *sources),
+        relevance=reason(relevance),
         scalability=reason(scalability),
         fit=reason(fit),
         feasibility=reason(feasibility),
-        entry=reason(entry),
-        competition=reason(competition, *sources),
+        entry=reason(entry, *sources),
         example_offer="e",
     )
 
@@ -84,11 +83,11 @@ def test_business_models_keep_category_order_bounded_scores_and_only_sources_the
             Link(name="AInspect2Twin", url=BENTLEY),
         ]
         models = [
-            model(3, (2, 1, 2, 2, 3, 1)),
-            model(2, (3, 3, 3, 3, 2, 9), sources),
-            model(9, (3, 3, 3, 3, 3, 3)),
-            model(1, (3, 2, 2, 2, 3, 2)),
-            model(3, (3, 3, 3, 3, 3, 3)),
+            model(3, (2, 1, 2, 2, 1)),
+            model(2, (3, 3, 3, 3, 9), sources),
+            model(9, (3, 3, 3, 3, 3)),
+            model(1, (3, 2, 2, 2, 3)),
+            model(3, (3, 3, 3, 3, 3)),
         ]
         return Models(categories=categories, models=models), SEEN
 
@@ -100,7 +99,7 @@ def test_business_models_keep_category_order_bounded_scores_and_only_sources_the
     assert section.asset.access == "open"
     assert [it.category for it in section.models] == [1, 2, 3]
     second = section.models[1]
-    assert (second.competition.score, [source.name for source in second.competition.sources]) == (3, ["BASt"])
+    assert (second.entry.score, [source.name for source in second.entry.sources]) == (3, ["BASt"])
     assert second.fit.sources == []
 
 
