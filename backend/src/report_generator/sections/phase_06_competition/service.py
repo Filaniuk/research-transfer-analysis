@@ -8,6 +8,7 @@ from report_generator.llm import service as llm
 from report_generator.llm import web
 from report_generator.llm.utils import host
 from report_generator.report.schemas import Report
+from report_generator.sections import logos
 from report_generator.sections.phase_06_competition import prompts
 from report_generator.sections.phase_06_competition.schemas import (
     Check,
@@ -82,7 +83,9 @@ def build(context: Context, report: Report) -> Competition:
         return Competition()
     with ThreadPoolExecutor(config.LLM_WORKERS) as pool:
         list(pool.map(lambda it: study(it, features, seen), competitors))
-    for competitor in competitors:
+        icons = list(pool.map(logos.logo, (it.url for it in competitors)))
+    for competitor, icon in zip(competitors, icons):
+        competitor.logo = icon
         if not competitor.offer.strip():
             log.warning("competition: dropped competitor %r, its research found no offer to describe", competitor.name)
     competitors = sorted((it for it in competitors if it.offer.strip()), key=lambda it: REGIONS.index(it.region))

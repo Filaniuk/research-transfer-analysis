@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 20">
+  <defs><polygon id="s" points="0,-1 0.2245,-0.309 0.951,-0.309 0.3633,0.118 0.588,0.809 0,0.382 -0.588,0.809 -0.3633,0.118 -0.951,-0.309 -0.2245,-0.309" fill="#FFCC00"/></defs>
+  <rect width="30" height="20" fill="#003399"/>
+  <use href="#s" transform="translate(15,3.33) scale(0.75)"/>
+  <use href="#s" transform="translate(18.33,4.23) scale(0.75)"/>
+  <use href="#s" transform="translate(20.77,6.67) scale(0.75)"/>
+  <use href="#s" transform="translate(21.67,10) scale(0.75)"/>
+  <use href="#s" transform="translate(20.77,13.33) scale(0.75)"/>
+  <use href="#s" transform="translate(18.33,15.77) scale(0.75)"/>
+  <use href="#s" transform="translate(15,16.67) scale(0.75)"/>
+  <use href="#s" transform="translate(11.67,15.77) scale(0.75)"/>
+  <use href="#s" transform="translate(9.23,13.33) scale(0.75)"/>
+  <use href="#s" transform="translate(8.33,10) scale(0.75)"/>
+  <use href="#s" transform="translate(9.23,6.67) scale(0.75)"/>
+  <use href="#s" transform="translate(11.67,4.23) scale(0.75)"/>
+</svg>

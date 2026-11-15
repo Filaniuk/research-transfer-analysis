@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 20">
+  <defs>
+    <polygon id="s" points="0,-1 0.2245,-0.309 0.951,-0.309 0.3633,0.118 0.588,0.809 0,0.382 -0.588,0.809 -0.3633,0.118 -0.951,-0.309 -0.2245,-0.309" fill="#fff"/>
+    <g id="r6"><use href="#s" transform="translate(1,0) scale(0.45)"/><use href="#s" transform="translate(3,0) scale(0.45)"/><use href="#s" transform="translate(5,0) scale(0.45)"/><use href="#s" transform="translate(7,0) scale(0.45)"/><use href="#s" transform="translate(9,0) scale(0.45)"/><use href="#s" transform="translate(11,0) scale(0.45)"/></g>
+    <g id="r5"><use href="#s" transform="translate(2,0) scale(0.45)"/><use href="#s" transform="translate(4,0) scale(0.45)"/><use href="#s" transform="translate(6,0) scale(0.45)"/><use href="#s" transform="translate(8,0) scale(0.45)"/><use href="#s" transform="translate(10,0) scale(0.45)"/></g>
+  </defs>
+  <rect width="30" height="20" fill="#fff"/>
+  <path d="M0,0.77H30M0,3.85H30M0,6.92H30M0,10H30M0,13.08H30M0,16.15H30M0,19.23H30" stroke="#B22234" stroke-width="1.54"/>
+  <rect width="12" height="10.77" fill="#3C3B6E"/>
+  <use href="#r6" transform="translate(0,1.08)"/>
+  <use href="#r5" transform="translate(0,2.15)"/>
+  <use href="#r6" transform="translate(0,3.23)"/>
+  <use href="#r5" transform="translate(0,4.31)"/>
+  <use href="#r6" transform="translate(0,5.38)"/>
+  <use href="#r5" transform="translate(0,6.46)"/>
+  <use href="#r6" transform="translate(0,7.54)"/>
+  <use href="#r5" transform="translate(0,8.62)"/>
+  <use href="#r6" transform="translate(0,9.69)"/>
+</svg>

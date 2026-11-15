@@ -1,5 +1,6 @@
 import logging
 import re
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from report_generator.evidence.service import plain, separate_pages
@@ -33,6 +34,7 @@ ASIDE = re.compile(
 PAGE_WORDS = ("product", "produkt", "feature", "funktion", "solution", "loesung", "lösung", "platform", "plattform")
 KINDS = ("asset", "market")
 REGIONS = ("europe", "us", "other")
+FLAGS = Path(__file__).parents[2] / "rendering" / "flags"
 EUROPE = set(
     "AD AL AT BA BE BG BY CH CY CZ DE DK EE ES FI FR GB GR HR HU IE IS IT LI LT LU LV MC MD ME MK MT NL NO PL PT RO RS"
     " SE SI SK SM UA VA".split()
@@ -104,10 +106,11 @@ def picked(candidates: list[Candidate], seen: dict[str, dict], own: list[str]) -
 
 
 def placed(competitor: Competitor) -> Competitor:
-    """Sets the region from the country code."""
+    """Sets region and flag from the country code; no flag for a code without a bundled one."""
     code = competitor.country.strip().upper()
     competitor.country = code if re.fullmatch(r"[A-Z]{2}", code) else ""
     competitor.region = "europe" if competitor.country in EUROPE else "us" if competitor.country == "US" else "other"
+    competitor.flag = code.lower() if competitor.country and (FLAGS / f"{code.lower()}.svg").exists() else ""
     return competitor
 
 

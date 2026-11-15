@@ -122,6 +122,12 @@ def condense(monkeypatch):
     monkeypatch.setattr(utils.llm, "condense", lambda texts: [" ".join(text.split()[:words]) for text, words in texts])
 
 
+@pytest.fixture
+def no_logos(monkeypatch):
+    monkeypatch.setattr(service.logos, "logo", lambda url: f"logo of {url}")
+
+
+@pytest.mark.usefixtures("no_logos")
 def test_competition_reads_product_pages_in_rounds_and_keeps_only_reviewed_evidence_grouped_by_the_project(monkeypatch):
     profiled, read, site_searches, mapped, plans = [], [], [], [], []
 
@@ -203,8 +209,12 @@ def test_competition_reads_product_pages_in_rounds_and_keeps_only_reviewed_evide
         ("3D-Modell", "market"),
         ("Mobile App", "market"),
     ]
-    facts = [(it.name, it.region, it.founded) for it in section.competitors]
-    assert facts == [("Fraunhofer", "europe", 0), ("Nippon Inspect", "europe", 0), ("Bentley", "us", 1984)]
+    facts = [(it.name, it.region, it.flag, it.founded) for it in section.competitors]
+    assert facts == [
+        ("Fraunhofer", "europe", "de", 0),
+        ("Nippon Inspect", "europe", "at", 0),
+        ("Bentley", "us", "us", 1984),
+    ]
     fraunhofer, nippon, bentley = section.competitors
     assert [(check.feature, check.quote, check.url) for check in bentley.checks] == [
         (1, "finds cracks in photos automatically", BENTLEY_CRACKS),
@@ -224,7 +234,11 @@ def test_competition_reads_product_pages_in_rounds_and_keeps_only_reviewed_evide
     assert "1. 3D-Modell" not in plans[1]
     assert BENTLEY not in mapped
     assert FRAUNHOFER in mapped
-    assert (bentley.headquarters, bentley.offer) == ("Exton, USA", "Entwickelt Software für Bauwerke.")
+    assert (bentley.headquarters, bentley.offer, bentley.logo) == (
+        "Exton, USA",
+        "Entwickelt Software für Bauwerke.",
+        f"logo of {BENTLEY}",
+    )
     assert sorted(profiled) == ["Bentley", "Fraunhofer", "Nippon Inspect", "Reconstruct"]
     assert [(check.feature, check.quote, check.document, check.page) for check in section.project] == [
         (1, "cracks are found automatically", "a.pdf", 2),
@@ -280,6 +294,7 @@ def test_batches_keep_texts_together_up_to_the_character_limit():
     assert [[source.text[0] for source in batch] for batch in batches(sources, 12)] == [["a", "b"], ["c"], ["d"]]
 
 
+@pytest.mark.usefixtures("no_logos")
 def test_competition_without_features_still_shows_the_competitors(monkeypatch):
     market = Market(features=[], competitors=[Candidate(name="Bentley", url=BENTLEY, business_model="Abo")])
     profile = Profile(headquarters="h", offer="o", customers="c")

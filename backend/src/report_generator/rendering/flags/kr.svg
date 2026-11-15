@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 20">
+  <defs>
+    <g id="t"><rect x="-2" y="-1.6" width="4" height="0.65"/><rect x="-2" y="-0.32" width="4" height="0.65"/><rect x="-2" y="0.96" width="4" height="0.65"/></g>
+  </defs>
+  <rect width="30" height="20" fill="#fff"/>
+  <g transform="rotate(33.7 15 10)">
+    <circle cx="15" cy="10" r="5" fill="#0047A0"/>
+    <path d="M10,10A5,5 0 0,1 20,10Z" fill="#CD2E3A"/>
+    <circle cx="12.5" cy="10" r="2.5" fill="#CD2E3A"/>
+    <circle cx="17.5" cy="10" r="2.5" fill="#0047A0"/>
+  </g>
+  <g fill="#000">
+    <use href="#t" transform="translate(6.6,4.4) rotate(-56.3)"/>
+    <use href="#t" transform="translate(23.4,15.6) rotate(-56.3)"/>
+    <use href="#t" transform="translate(23.4,4.4) rotate(56.3)"/>
+    <use href="#t" transform="translate(6.6,15.6) rotate(56.3)"/>
+  </g>
+</svg>

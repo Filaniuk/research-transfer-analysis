@@ -76,6 +76,8 @@ class Competitor(BaseModel):
     business_model: str
     country: str = ""
     region: str = "other"
+    flag: str = ""
+    logo: str = ""
     headquarters: str = ""
     founded: int = 0
     offer: str = ""

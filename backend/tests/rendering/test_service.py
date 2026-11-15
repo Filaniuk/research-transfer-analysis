@@ -2,6 +2,7 @@ import pymupdf
 
 from report_generator.rendering.service import render
 from report_generator.report.schemas import Report
+from report_generator.sections import logos
 from report_generator.sections.phase_01_overview.schemas import Institution, Kpi, Overview, Person
 from report_generator.sections.phase_02_introduction.schemas import (
     Beneficiary,
@@ -28,6 +29,8 @@ SITE = "https://iv.ee.hm.edu/walk-the-talk/"
 DACL = "https://openaccess.thecvf.com/dacl10k"
 SIFIVE = "https://www.sifive.com/cores"
 CODASIP = "https://codasip.com/"
+LOGO = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 64, 64), False)
+LOGO.set_rect(LOGO.irect, (40, 120, 200))
 ARTICLE = Article(
     relevance="very_high",
     title="dacl10k: Benchmark for Bridge Damage",
@@ -144,6 +147,8 @@ REPORT = Report(
                 offer="Anpassbare Prozessorkerne mit eigenen Werkzeugen.",
                 customers="Chiphersteller",
                 region="europe",
+                flag="cz",
+                logo=logos.wrapped(LOGO.tobytes("png")),
             ),
             Competitor(
                 name="SiFive",
@@ -156,6 +161,7 @@ REPORT = Report(
                 checks=[Check(feature=2, quote="Support rund um die Uhr", url=SIFIVE)],
                 region="us",
                 pages=7,
+                flag="us",
             ),
         ],
         project=[Check(feature=1, quote="Alle Kerne sind offen", document="paper.pdf", page=3)],
@@ -167,6 +173,7 @@ def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
     with pymupdf.open(stream=render(REPORT)) as pdf:
         first, second, third, fourth, fifth, sixth = (page.get_text() for page in pdf)
         competition_links = {link["uri"] for link in pdf[5].get_links() if "uri" in link}
+        matrix_images = len(pdf[5].get_images())
         business_links = {link["uri"] for link in pdf[4].get_links() if "uri" in link}
         problem_links = {link["uri"] for link in pdf[3].get_links() if "uri" in link}
         article_links = {link["uri"] for link in pdf[2].get_links() if "uri" in link}
@@ -287,4 +294,5 @@ def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
     assert all(text in sixth for text in matrix)
     assert not any(text in sixth for text in ("6.3", "BELEGE", "Alle Kerne sind offen", "paper.pdf"))
     assert competition_links == {CODASIP, SIFIVE}
+    assert matrix_images == 1
     assert fonts == {"Carlito-Regular", "Carlito-Bold", "LiberationSerif", "LiberationSerif-Italic"}

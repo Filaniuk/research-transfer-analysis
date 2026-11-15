@@ -1,7 +1,14 @@
 #import "/rendering/style.typ": *
 
 #let regions = ("europe", "us", "other")
+#let region-flags = (europe: "eu", us: "us")
 #let mark-size = 16pt
+#let logo-size = 24pt
+
+// Bundled flags are all drawn at 3:2
+#let flag(code, height: 8pt) = if code != "" {
+  box(baseline: 12%, stroke: 0.3pt + rule, image("/rendering/flags/" + code + ".svg", width: height * 1.5, height: height))
+}
 
 #let tick(paint) = box(width: 9pt, height: 7pt, {
   let stroke = (paint: paint, thickness: 1.7pt, cap: "round", join: "round")
@@ -15,6 +22,26 @@
   stroke: (paint: muted, thickness: 0.8pt, dash: "dotted"),
   align(center + horizon, text(size: 9pt, weight: "bold", fill: muted)[?]),
 )
+
+#let initials(name) = {
+  let letters = name.clusters().filter(it => it.match(regex("\w")) != none)
+  upper(letters.slice(0, calc.min(2, letters.len())).join())
+}
+
+#let logo-box(content, fill: white) = box(
+  width: logo-size,
+  height: logo-size,
+  radius: 4pt,
+  clip: true,
+  stroke: 0.5pt + rule,
+  fill: fill,
+  align(center + horizon, content),
+)
+
+// Logo at a fixed size, initials if none
+#let logo(it) = logo-box(if it.logo != "" {
+  image(bytes(it.logo), format: "svg", width: logo-size - 5pt, height: logo-size - 5pt, fit: "contain")
+} else { text(size: 9pt, weight: "bold", fill: muted, initials(it.name)) })
 
 // One competitor
 #let card(it, text-labels) = block(width: 100%, breakable: false, fill: tint, radius: 4pt, inset: (x: 1em, y: 0.85em), {
@@ -30,7 +57,7 @@
   label(it.business_model, fill: accent)
   if it.headquarters != "" {
     v(0.3em)
-    [#label(text-labels.headquarters) #h(0.3em) #it.headquarters]
+    [#label(text-labels.headquarters) #h(0.3em) #flag(it.flag) #h(0.15em) #it.headquarters]
   }
   v(0.35em)
   it.offer
@@ -38,12 +65,18 @@
   [#label(text-labels.customers) #h(0.3em) #it.customers]
 })
 
-// Region title; never alone at the foot of a page
+// Region title with its flag; never alone at the foot of a page
 #let region-heading(region, count, text-labels) = block(above: 1.2em, below: 0.65em, sticky: true, {
+  if region in region-flags {
+    flag(region-flags.at(region), height: 10pt)
+    h(0.45em)
+  }
   text(size: 11pt, weight: "bold", text-labels.regions.at(region))
   h(0.35em)
   text(size: small, fill: muted)[(#count)]
 })
+
+#let who(badge, name) = grid(columns: (logo-size, 1fr), column-gutter: 7pt, align: left + horizon, badge, name)
 
 // Rows: project, then competitors. Columns: the project's core features, then the market's. Tick: shown by a source.
 #let matrix(it, title, text-labels) = {
@@ -71,12 +104,15 @@
       ..groups.map(((kind, span)) => table.cell(colspan: span, label(text-labels.feature-groups.at(kind), fill: white))),
       ..it.features.map(feature => head(feature.name)),
     ),
-    text(weight: "bold", text-labels.this-project),
+    who(
+      logo-box(text(size: 9pt, weight: "bold", fill: white, initials(title)), fill: accent),
+      text(weight: "bold", text-labels.this-project),
+    ),
     ..marks(it.project),
     ..it
       .competitors
       .map(competitor => (
-        link(competitor.url, text(weight: "bold")[#competitor.name #text(size: small, fill: accent)[↗]]),
+        who(logo(competitor), link(competitor.url, text(weight: "bold")[#competitor.name #text(size: small, fill: accent)[↗]])),
         ..marks(competitor.checks),
       ))
       .flatten(),
