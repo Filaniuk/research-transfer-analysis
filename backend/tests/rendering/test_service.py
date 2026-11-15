@@ -22,9 +22,12 @@ from report_generator.sections.phase_05_business_models.schemas import (
     Model,
     Rationale,
 )
+from report_generator.sections.phase_06_competition.schemas import Check, Competition, Competitor, Feature
 
 SITE = "https://iv.ee.hm.edu/walk-the-talk/"
 DACL = "https://openaccess.thecvf.com/dacl10k"
+SIFIVE = "https://www.sifive.com/cores"
+CODASIP = "https://codasip.com/"
 ARTICLE = Article(
     relevance="very_high",
     title="dacl10k: Benchmark for Bridge Damage",
@@ -127,12 +130,43 @@ REPORT = Report(
             )
         ],
     ),
+    competition=Competition(
+        features=[
+            Feature(name="Offener Bauplan", meaning="Der Bauplan ist frei.", kind="asset"),
+            Feature(name="Support", meaning="Hilfe bei Fragen.", kind="market"),
+        ],
+        competitors=[
+            Competitor(
+                name="Codasip",
+                url=CODASIP,
+                business_model="Kern-Lizenz",
+                headquarters="Brno, Tschechien",
+                offer="Anpassbare Prozessorkerne mit eigenen Werkzeugen.",
+                customers="Chiphersteller",
+                region="europe",
+            ),
+            Competitor(
+                name="SiFive",
+                url=SIFIVE,
+                business_model="Kern-Lizenz",
+                headquarters="San Mateo, USA",
+                founded=2015,
+                offer="Fertige Prozessorkerne mit Lizenz",
+                customers="Chiphersteller",
+                checks=[Check(feature=2, quote="Support rund um die Uhr", url=SIFIVE)],
+                region="us",
+                pages=7,
+            ),
+        ],
+        project=[Check(feature=1, quote="Alle Kerne sind offen", document="paper.pdf", page=3)],
+    ),
 )
 
 
 def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
     with pymupdf.open(stream=render(REPORT)) as pdf:
-        first, second, third, fourth, fifth = (page.get_text() for page in pdf)
+        first, second, third, fourth, fifth, sixth = (page.get_text() for page in pdf)
+        competition_links = {link["uri"] for link in pdf[5].get_links() if "uri" in link}
         business_links = {link["uri"] for link in pdf[4].get_links() if "uri" in link}
         problem_links = {link["uri"] for link in pdf[3].get_links() if "uri" in link}
         article_links = {link["uri"] for link in pdf[2].get_links() if "uri" in link}
@@ -141,7 +175,7 @@ def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
         fonts = {font[3].split("+")[-1] for page in pdf for font in page.get_fonts()}
 
     expected = ("FORSCHUNGSBERICHT · 05/2023 – 04/2026", "PROJEKTE", "PROJEKTLEITUNG", "Professorin", "Prof. Bob")
-    assert all(text in first for text in (*expected, "BETEILIGTE INSTITUTIONEN", "Seite 1 von 5"))
+    assert all(text in first for text in (*expected, "BETEILIGTE INSTITUTIONEN", "Seite 1 von 6"))
     contacts = ("ada@hm.edu", "linkedin.com/in/ada", "Profil auf hm.edu ↗", "info@bsc.es", "PROJEKTSEITE")
     assert all(text in first for text in contacts)
     bob = "https://hm.edu/kontakte_de/contact_detail_1241.de.html"
@@ -223,4 +257,34 @@ def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
     assert all(text in fifth for text in business)
     assert not any(text in fifth for text in ("EMPFEHLUNG", "FAZIT", "/21", "POTENZIAL", "WETTBEWERB"))
     assert business_links == {DACL}
+    competition = (
+        "06",
+        "WETTBEWERB",
+        "6.1 WER BIETET ÄHNLICHES AN",
+        "Europa (1)",
+        "Codasip ↗",
+        "Brno, Tschechien",
+        "USA (1)",
+        "SiFive ↗",
+        "KERN-LIZENZ",
+        "SEIT 2015",
+        "KUNDEN Chiphersteller",
+    )
+    assert all(text in sixth for text in competition)
+    assert not any(text in sixth for text in ("OPTION", "STÄRKE", "Preis"))
+    matrix = (
+        "6.2 FUNKTIONEN IM VERGLEICH",
+        "Anbieter",
+        "KERN DES PROJEKTS",
+        "WEITERE LEISTUNGEN AM MARKT",
+        "Offener Bauplan",
+        "Support",
+        "Dieses",
+        "Codasip ↗",
+        "angeboten, durch eine Quelle belegt",
+        "keine Angabe gefunden",
+    )
+    assert all(text in sixth for text in matrix)
+    assert not any(text in sixth for text in ("6.3", "BELEGE", "Alle Kerne sind offen", "paper.pdf"))
+    assert competition_links == {CODASIP, SIFIVE}
     assert fonts == {"Carlito-Regular", "Carlito-Bold", "LiberationSerif", "LiberationSerif-Italic"}

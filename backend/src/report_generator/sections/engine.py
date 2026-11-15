@@ -9,6 +9,7 @@ from report_generator.sections.phase_02_introduction import service as phase_02_
 from report_generator.sections.phase_03_relevant_articles import service as phase_03_relevant_articles
 from report_generator.sections.phase_04_problems import service as phase_04_problems
 from report_generator.sections.phase_05_business_models import service as phase_05_business_models
+from report_generator.sections.phase_06_competition import service as phase_06_competition
 
 log = logging.getLogger(__name__)
 
@@ -19,6 +20,7 @@ SECTIONS = {
     "relevant_articles": phase_03_relevant_articles,
     "problems": phase_04_problems,
     "business_models": phase_05_business_models,
+    "competition": phase_06_competition,
 }
 
 

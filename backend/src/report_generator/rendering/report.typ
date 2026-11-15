@@ -6,6 +6,7 @@
 #import "/sections/phase_03_relevant_articles/relevant_articles.typ": relevant-articles
 #import "/sections/phase_04_problems/problems.typ": problems
 #import "/sections/phase_05_business_models/business_models.typ": business-models
+#import "/sections/phase_06_competition/competition.typ": competition
 
 #let data = json(bytes(sys.inputs.report))
 #let text-labels = labels.at(data.language)
@@ -48,4 +49,9 @@
 #if data.business_models != none and data.business_models.asset != none {
   pagebreak()
   business-models(data.business_models, text-labels)
+}
+
+#if data.competition != none and data.competition.competitors.len() > 0 {
+  pagebreak()
+  competition(data.competition, data.overview.title, text-labels)
 }

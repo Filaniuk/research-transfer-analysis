@@ -37,6 +37,11 @@ def results_text(seen: dict[str, dict]) -> str:
     return "\n".join(f"{url} {result.get('title', '')} {result['content']}" for url, result in seen.items())
 
 
+def host(url: str) -> str:
+    """The site of a web address, in lower case, without scheme and www."""
+    return SCHEME.sub("", url).split("/")[0].casefold()
+
+
 def shown(url: str | None, text: str) -> bool:
     """A web address the model was actually shown; text is the material in lower case with single spaces."""
     if not url:

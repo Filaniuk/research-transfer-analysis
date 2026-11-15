@@ -1,9 +1,8 @@
 import logging
 
 from report_generator.evidence.service import plain
-from report_generator.llm.utils import shown
-from report_generator.sections.phase_05_business_models.schemas import Asset, Link, Model
-from report_generator.sections.utils import verbatim
+from report_generator.sections.phase_05_business_models.schemas import Asset, Model
+from report_generator.sections.utils import sourced, verbatim
 
 log = logging.getLogger(__name__)
 
@@ -32,12 +31,6 @@ def scored(models: list[Model], categories: int, found: str, own: list[str]) -> 
         for name in CRITERIA:
             rationale = getattr(model, name)
             rationale.score = min(max(rationale.score, 1), 3)
-            rationale.sources = [it for it in rationale.sources if sourced(it, found, own)][:3]
+            rationale.sources = [it for it in rationale.sources if sourced(it.name, it.url, found, own)][:3]
         kept.setdefault(model.category, model)
     return sorted(kept.values(), key=lambda model: model.category)[:4]
-
-
-def sourced(link: Link, found: str, own: list[str]) -> bool:
-    """A named search result that is not the project or one of its partners."""
-    own_name = any(name and name.casefold() in link.name.casefold() for name in own)
-    return bool(link.name.strip()) and shown(link.url, found) and not own_name

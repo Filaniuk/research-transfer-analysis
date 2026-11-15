@@ -1,12 +1,15 @@
 import functools
 import hashlib
+import html
 import json
 import logging
+import re
 import shutil
 import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ValidationError
 
@@ -22,6 +25,13 @@ PARALLEL_SEARCHES = 2
 MIN_SCORE = 0.3
 MAX_PAGE_CHARS = 30_000
 TAVILY_TIMEOUT = 60
+MAP_LIMIT = 80
+MAP_TIMEOUT = 50
+MAX_SITEMAPS = 6
+FETCH_TIMEOUT = 10
+MAX_FETCH_BYTES = 2_000_000
+LOCATION = re.compile(r"<loc>\s*([^<\s]+)\s*</loc>")
+DECLARED = re.compile(r"^\s*sitemap:\s*(\S+)", re.IGNORECASE | re.MULTILINE)
 
 SEARCH_TOOL = {
     "type": "function",
@@ -121,20 +131,93 @@ def investigate[T: BaseModel](
     return answer, seen
 
 
-def searched(query: str, results: int = MAX_RESULTS) -> list[dict]:
+def searched(query: str, results: int = MAX_RESULTS, domains: tuple[str, ...] = ()) -> list[dict]:
     """search(), with no results when the query is empty or the search fails."""
     try:
-        return search(query, results) if query else []
+        return search(query, results, domains) if query else []
     except OSError as error:
         log.warning("web: search %r failed: %s", query, error)
         return []
 
 
 @functools.lru_cache(maxsize=1024)
-def search(query: str, results: int = MAX_RESULTS) -> list[dict]:
-    """Tavily - relevant results only."""
-    found = tavily("search", {"query": query, "max_results": results, "include_published_date": True})
+def search(query: str, results: int = MAX_RESULTS, domains: tuple[str, ...] = ()) -> list[dict]:
+    """Tavily - relevant results only, from the given domains if any."""
+    payload = {"query": query, "max_results": results, "include_published_date": True}
+    if domains:
+        payload["include_domains"] = list(domains)
+    found = tavily("search", payload)
     return [result for result in found["results"] if result.get("score", 0) >= MIN_SCORE]
+
+
+def crawled_pages(url: str) -> list[str]:
+    """Tavily - the pages of the site of url, found by following its links; empty if it cannot be crawled."""
+    payload = {"url": home(url), "max_depth": 2, "limit": MAP_LIMIT, "allow_external": False, "timeout": MAP_TIMEOUT}
+    try:
+        found = tavily("map", payload)
+    except OSError as error:
+        log.warning("web: could not crawl %s: %s", url, error)
+        return []
+    log.info("web: crawled %s (%d pages)", url, len(found.get("results", [])))
+    return found.get("results", [])
+
+
+def sitemap_pages(url: str) -> list[str]:
+    """The pages the site of url lists in its own sitemap files, following sitemap indexes; empty if it has none."""
+    root = home(url)
+    try:
+        queue = DECLARED.findall(fetched(f"{root}robots.txt").decode("utf-8", "replace"))
+    except (OSError, ValueError):
+        queue = []
+    queue.append(f"{root}sitemap.xml")
+    visited: set[str] = set()
+    pages: list[str] = []
+    while queue and len(visited) < MAX_SITEMAPS:
+        address = queue.pop(0)
+        if address in visited:
+            continue
+        visited.add(address)
+        try:
+            text = fetched(address).decode("utf-8", "replace")
+        except (OSError, ValueError) as error:
+            log.info("web: could not read sitemap %s: %s", address, error)
+            continue
+        found = [html.unescape(location) for location in LOCATION.findall(text)]
+        if "<sitemapindex" in text:
+            queue += found
+        else:
+            pages += found
+    log.info("web: %d pages listed for %s", len(pages), root)
+    return list(dict.fromkeys(pages))
+
+
+def home(url: str) -> str:
+    parts = urlsplit(url)
+    return f"{parts.scheme}://{parts.netloc}/"
+
+
+def fetched(url: str) -> bytes:
+    """The body of a public page or file, read directly; ValueError if it is larger than MAX_FETCH_BYTES."""
+    request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; report-generator)"})
+    with urllib.request.urlopen(request, timeout=FETCH_TIMEOUT) as response:
+        data = response.read(MAX_FETCH_BYTES + 1)
+    if len(data) > MAX_FETCH_BYTES:
+        raise ValueError("larger than allowed")
+    return data
+
+
+def extract_pages(urls: list[str]) -> dict[str, str]:
+    """Tavily - the full text of up to 20 pages by address, each cut to MAX_PAGE_CHARS; unreadable pages are left out."""
+    if not urls:
+        return {}
+    try:
+        found = tavily("extract", {"urls": urls[:20]})
+    except OSError as error:
+        log.warning("web: could not read %d pages: %s", len(urls), error)
+        return {}
+    for failed in found.get("failed_results", []):
+        log.info("web: could not read %s: %s", failed.get("url"), failed.get("error"))
+    return {result["url"]: result["raw_content"][:MAX_PAGE_CHARS] for result in found["results"]}
 
 
 def extract(url: str) -> str:

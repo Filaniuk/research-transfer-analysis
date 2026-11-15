@@ -8,6 +8,7 @@ from report_generator.sections.phase_02_introduction.schemas import Introduction
 from report_generator.sections.phase_03_relevant_articles.schemas import RelevantArticles
 from report_generator.sections.phase_04_problems.schemas import Problems
 from report_generator.sections.phase_05_business_models.schemas import BusinessModels
+from report_generator.sections.phase_06_competition.schemas import Competition
 
 
 class Report(BaseModel):
@@ -20,3 +21,4 @@ class Report(BaseModel):
     relevant_articles: RelevantArticles | None = None
     problems: Problems | None = None
     business_models: BusinessModels | None = None
+    competition: Competition | None = None

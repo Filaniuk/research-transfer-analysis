@@ -1,8 +1,10 @@
 import logging
 import re
+from typing import NamedTuple
 
 from report_generator.evidence.service import plain
 from report_generator.llm import service as llm
+from report_generator.llm.utils import shown
 from report_generator.sections import prompts as section_prompts
 from report_generator.sections.phase_00_profile import prompts
 from report_generator.sections.phase_00_profile.schemas import Fact, Profile
@@ -13,6 +15,19 @@ log = logging.getLogger(__name__)
 # abbreviations (IFC), joined-up names (SuperGlue) and names with digits (YOLOv11)
 JARGON = re.compile(r"\b(?:[A-ZÄÖÜ]{2,}s?|[A-Za-z]*[a-z][A-Z]\w*|[A-Za-z]+\d\w*)\b")
 EVERYDAY = {"ki", "eu", "usa", "gps", "pdf", "it", "tv", "co2", "gmbh", "ag", "kg", "se"}
+MIN_PART = 6
+HEADER_CHARS = 300
+CONTEXT_CHARS = 300
+
+
+class Source(NamedTuple):
+    """A text to quote from and where it stands; body is a document page's own text, without header and visuals."""
+
+    text: str
+    url: str = ""
+    document: str = ""
+    page: int = 0
+    body: str = ""
 
 
 def sheet(profile: Profile) -> str:
@@ -32,6 +47,42 @@ def line(fact: Fact) -> str:
 def verbatim(quote: str, text: str) -> bool:
     """Whether the quote is in the text, already passed through plain()."""
     return bool(plain(quote)) and plain(quote) in text
+
+
+def continued(quote: str, page: str, after: str) -> bool:
+    """Whether the quote runs off the end of the page and goes on at the top of the next, below a running header at
+    most; all through plain()."""
+    for cut in range(len(quote) - MIN_PART, MIN_PART - 1, -1):
+        if page.endswith(quote[:cut]):
+            return quote[cut:] in after[: HEADER_CHARS + len(quote)]
+    return False
+
+
+def surroundings(text: str, quote: str) -> str:
+    """How the text begins and the passage around the quote, for a review of what the quote is about."""
+    flat = " ".join(text.split())
+    at = flat.casefold().find(" ".join(quote.split()).casefold())
+    passage = flat[max(0, at - CONTEXT_CHARS) : at + len(quote) + CONTEXT_CHARS] if at >= 0 else ""
+    return f'Page begins: "{flat[:200]}"\n   Passage: "{passage}"'
+
+
+def sourced(name: str, url: str, found: str, own: list[str]) -> bool:
+    """A named search result that is not the project or one of its partners."""
+    own_name = any(it and it.casefold() in name.casefold() for it in own)
+    return bool(name.strip()) and shown(url, found) and not own_name
+
+
+def batches(sources: list[Source], chars: int) -> list[list[Source]]:
+    """The sources in groups of at most chars characters of text, a longer source alone."""
+    groups: list[list[Source]] = []
+    size = 0
+    for source in sources:
+        if not groups or size + len(source.text) > chars:
+            groups.append([])
+            size = 0
+        groups[-1].append(source)
+        size += len(source.text)
+    return groups
 
 
 def fit(fields: list[tuple[object, str, int]]) -> None:
