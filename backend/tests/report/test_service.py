@@ -14,7 +14,7 @@ LOGIC = Logic(problem="a", approach="b", goal="c")
 INTRODUCTION = Introduction(summary="s", logic=LOGIC, status="t")
 
 
-def test_build_runs_missing_phases_saves_after_each_and_resumes(tmp_path, monkeypatch):
+def stored_context(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "LOCAL_DATA_DIR", tmp_path)
     context = Context(
         id="c1",
@@ -27,8 +27,9 @@ def test_build_runs_missing_phases_saves_after_each_and_resumes(tmp_path, monkey
             "INSERT INTO contexts (id, title, project_url, files, status, user_context_json) VALUES (?, ?, ?, ?, ?, ?)",
             ("c1", "ISOLDE", "https://isolde-project.eu", '["antrag.pdf"]', "done", context.model_dump_json()),
         )
-    runs = []
 
+
+def three_sections(monkeypatch, runs):
     def profile(context, report):
         assert (context.title, context.project_url) == ("ISOLDE", "https://isolde-project.eu")
         return runs.append(0) or PROFILE
@@ -40,6 +41,12 @@ def test_build_runs_missing_phases_saves_after_each_and_resumes(tmp_path, monkey
     }
     monkeypatch.setattr(service.engine, "SECTIONS", sections)
 
+
+def test_build_runs_missing_phases_saves_after_each_and_resumes(tmp_path, monkeypatch):
+    stored_context(tmp_path, monkeypatch)
+    runs = []
+    three_sections(monkeypatch, runs)
+
     report = service.build("c1")
     assert service.saved("c1") == report
     assert (report.profile, report.overview, report.introduction) == (PROFILE, OVERVIEW, INTRODUCTION)
@@ -47,3 +54,21 @@ def test_build_runs_missing_phases_saves_after_each_and_resumes(tmp_path, monkey
     service.build("c1")
     service.build("c1", fresh=True)
     assert runs == [0, 1, 2, 0, 1, 2]
+
+
+def test_build_with_a_phase_stops_after_it_and_a_later_run_builds_the_rest(tmp_path, monkeypatch):
+    stored_context(tmp_path, monkeypatch)
+    runs = []
+    three_sections(monkeypatch, runs)
+
+    report = service.build("c1", phase=1)
+
+    assert (report.profile, report.overview, report.introduction) == (PROFILE, OVERVIEW, None)
+    assert service.saved("c1") == report
+    assert runs == [0, 1]
+
+    service.build("c1", phase=1)
+    assert runs == [0, 1]
+
+    assert service.build("c1").introduction == INTRODUCTION
+    assert runs == [0, 1, 2]

@@ -17,7 +17,8 @@
 - `task dev` : API with reload, docs at http://127.0.0.1:8000/docs
 - `task qa` : ruff format + check
 - `task test` : pytest
-- `uv run python -m report_generator.report --id=<context id> [--fresh]` (in `backend/`) : build `data/report.pdf`
+- `uv run python -m report_generator.report --id=<context id> [--fresh] [--phase=N]` (in `backend/`) : build `data/report.pdf`;
+  `--phase=N` stops after phase N (0 is the profile) and writes the PDF with what exists
 
 ## Conventions
 

@@ -11,17 +11,19 @@ from report_generator.sections import engine
 log = logging.getLogger(__name__)
 
 
-def build(context_id: str, fresh: bool = False) -> Report:
-    """Builds the sections still missing from the saved state, saving after each; fresh starts over."""
+def build(context_id: str, fresh: bool = False, phase: int | None = None) -> Report:
+    """Builds the sections still missing from the saved state, saving after each; fresh starts over; phase stops after
+    that phase and keeps the research answers for the next run."""
     context = contexts.get_context(context_id)
     if context is None or not context.documents:
         raise ValueError(f"context {context_id} has no processed documents")
     if fresh:
         web.forget()
     report = (None if fresh else saved(context_id)) or Report()
-    engine.run(context, report, lambda report: save(context_id, report))
-    web.forget()
-    log.info("report: all sections saved")
+    engine.run(context, report, lambda report: save(context_id, report), phase)
+    if phase is None:
+        web.forget()
+    log.info("report: sections saved")
     return report
 
 

@@ -26,9 +26,12 @@ SECTIONS = {
 }
 
 
-def run(context: Context, report: Report, save: Callable[[Report], None]) -> Report:
-    """Builds every section still missing from the report, in order, saving after each one."""
-    for field, section in SECTIONS.items():
+def run(context: Context, report: Report, save: Callable[[Report], None], last: int | None = None) -> Report:
+    """Builds every section still missing from the report, in order, saving after each one; with last, only the
+    phases up to that number (profile is 0)."""
+    for number, (field, section) in enumerate(SECTIONS.items()):
+        if last is not None and number > last:
+            break
         if getattr(report, field) is None:
             log.info("report: building %s", field)
             setattr(report, field, section.build(context, report))
