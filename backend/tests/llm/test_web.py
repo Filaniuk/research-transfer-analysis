@@ -103,6 +103,20 @@ def test_a_turn_without_reply_answers_from_the_results_so_far_and_a_rerun_reuses
     assert not (config.LOCAL_DATA_DIR / "research").exists()
 
 
+def test_an_answer_made_without_any_search_result_is_not_kept(monkeypatch):
+    monkeypatch.setattr(web.llm, "reply", lambda messages, tools, tool_choice: raise_timeout())
+    monkeypatch.setattr(web.llm, "complete", lambda messages, schema: schema(royalty_free=True, urls=[]))
+
+    answer, seen = web.research("Is RISC-V royalty-free?", Answer, 3)
+
+    assert (answer, seen) == (Answer(royalty_free=True, urls=[]), {})
+    assert not (config.LOCAL_DATA_DIR / "research").exists()
+
+
+def raise_timeout():
+    raise openai.APITimeoutError(request=None)
+
+
 def test_search_asks_for_the_given_number_of_results_and_keeps_only_relevant_ones(monkeypatch):
     monkeypatch.setattr(config, "TAVILY_API_KEY", "test")
     junk = {"url": "https://www.merriam-webster.com/dictionary/open", "score": 0.05}

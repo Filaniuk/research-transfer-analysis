@@ -47,7 +47,8 @@ FINAL = {"type": "function", "function": {"name": "final_answer"}}
 def research[T: BaseModel](
     task: str, schema: type[T], max_searches: int, results: int = MAX_RESULTS
 ) -> tuple[T, dict[str, dict]]:
-    """investigate() once per task: answers are kept until forget(), so a rerun repeats only the calls that failed."""
+    """investigate() once per task: answers are kept until forget(), so a rerun repeats only the calls that failed.
+    An answer without a single search result was made from memory and is not kept."""
     key = hashlib.sha256(f"{schema.__name__}\n{max_searches}\n{results}\n{task}".encode()).hexdigest()
     path = config.LOCAL_DATA_DIR / "research" / f"{key}.json"
     if path.exists():
@@ -55,8 +56,9 @@ def research[T: BaseModel](
         kept = json.loads(path.read_text())
         return schema.model_validate(kept["answer"]), kept["seen"]
     answer, seen = investigate(task, schema, max_searches, results)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"answer": answer.model_dump(mode="json"), "seen": seen}, ensure_ascii=False))
+    if seen:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"answer": answer.model_dump(mode="json"), "seen": seen}, ensure_ascii=False))
     return answer, seen
 
 

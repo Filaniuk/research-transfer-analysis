@@ -24,11 +24,15 @@ from report_generator.sections.phase_05_business_models.schemas import (
     Rationale,
 )
 from report_generator.sections.phase_06_competition.schemas import Check, Competition, Competitor, Feature
+from report_generator.sections.phase_07_market_path.schemas import Entry, Here, MarketPath
 
 SITE = "https://iv.ee.hm.edu/walk-the-talk/"
 DACL = "https://openaccess.thecvf.com/dacl10k"
 SIFIVE = "https://www.sifive.com/cores"
 CODASIP = "https://codasip.com/"
+INFINEON = "https://www.infineon.com/"
+IESE = "https://www.iese.fraunhofer.de/"
+FUND = "https://fund.example/"
 LOGO = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 64, 64), False)
 LOGO.set_rect(LOGO.irect, (40, 120, 200))
 ARTICLE = Article(
@@ -166,12 +170,53 @@ REPORT = Report(
         ],
         project=[Check(feature=1, quote="Alle Kerne sind offen", document="paper.pdf", page=3)],
     ),
+    market_path=MarketPath(
+        here=Here(stage=2, quote="Ein Prototyp läuft auf FPGA.", source="paper.pdf, S. 3"),
+        bodies=[
+            Entry(
+                name="Fraunhofer IESE",
+                url=IESE,
+                kind="organisation",
+                country="DE",
+                logo=logos.wrapped(LOGO.tobytes("png")),
+                steps=[2, 5],
+                does="Hilft bei Proof-of-Concepts für digitale Zwillinge.",
+                quote="q",
+                source=IESE,
+            )
+        ],
+        investors=[
+            Entry(
+                name="Wagnisfonds",
+                url=FUND,
+                kind="investor",
+                country="NL",
+                steps=[5, 6],
+                does="Investiert in Gründungen aus der Forschung.",
+                quote="q",
+                source=FUND,
+            )
+        ],
+        companies=[
+            Entry(
+                name="Infineon",
+                url=INFINEON,
+                kind="company",
+                country="DE",
+                does="Stellt Testchips für erste Prototypen bereit.",
+                quote="q",
+                source=INFINEON,
+            )
+        ],
+    ),
 )
 
 
 def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
     with pymupdf.open(stream=render(REPORT)) as pdf:
-        first, second, third, fourth, fifth, sixth = (page.get_text() for page in pdf)
+        first, second, third, fourth, fifth, sixth, *rest = (page.get_text() for page in pdf)
+        seventh = "".join(rest)
+        market_links = {link["uri"] for pdf_page in pdf[6:] for link in pdf_page.get_links() if "uri" in link}
         competition_links = {link["uri"] for link in pdf[5].get_links() if "uri" in link}
         matrix_images = len(pdf[5].get_images())
         business_links = {link["uri"] for link in pdf[4].get_links() if "uri" in link}
@@ -182,7 +227,7 @@ def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
         fonts = {font[3].split("+")[-1] for page in pdf for font in page.get_fonts()}
 
     expected = ("FORSCHUNGSBERICHT · 05/2023 – 04/2026", "PROJEKTE", "PROJEKTLEITUNG", "Professorin", "Prof. Bob")
-    assert all(text in first for text in (*expected, "BETEILIGTE INSTITUTIONEN", "Seite 1 von 6"))
+    assert all(text in first for text in (*expected, "BETEILIGTE INSTITUTIONEN", "Seite 1 von 7"))
     contacts = ("ada@hm.edu", "linkedin.com/in/ada", "Profil auf hm.edu ↗", "info@bsc.es", "PROJEKTSEITE")
     assert all(text in first for text in contacts)
     bob = "https://hm.edu/kontakte_de/contact_detail_1241.de.html"
@@ -295,4 +340,34 @@ def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
     assert not any(text in sixth for text in ("6.3", "BELEGE", "Alle Kerne sind offen", "paper.pdf"))
     assert competition_links == {CODASIP, SIFIVE}
     assert matrix_images == 1
+    path = (
+        "07",
+        "WEG IN DEN MARKT",
+        "7.1 BEREITS BETEILIGT",
+        "Supercomputing-Zentrum in Barcelona",
+        "7.2 VON DER FORSCHUNG ZUM MARKT",
+        "Rechte und Reife klären",
+        "Technik prüfen und vorführen",
+        "AUS DEN PROJEKTUNTERLAGEN",
+        "Ein Prototyp läuft auf FPGA.",
+        "7.3 ÖFFENTLICHE FÖRDERER UND PROGRAMME",
+        "ORGANISATION",
+        "ANGEBOT",
+        "SCHRITTE",
+        "Fraunhofer IESE ↗",
+        "ORGANISATION · DE",
+        "7.4 PRIVATE GELDGEBER",
+        "Wagnisfonds ↗",
+        "GELDGEBER · NL",
+        "7.5 UNTERNEHMEN, DIE DAS PRODUKT POTENZIELL NUTZEN WÜRDEN",
+        "WAS DAS UNTERNEHMEN TUT",
+        "Infineon ↗",
+        "UNTERNEHMEN · DE",
+        "Stellt Testchips für erste Prototypen bereit.",
+        "Verkauf und Wachstum",
+    )
+    assert all(text in seventh for text in path)
+    assert seventh.count("AUS DEN PROJEKTUNTERLAGEN") == 1
+    assert not any(text in seventh for text in ("HIER STEHT", "WER GEBRAUCHT", "GELD UND FÖRDERUNG", "BESCHRIEBEN"))
+    assert {IESE, FUND, INFINEON} <= market_links
     assert fonts == {"Carlito-Regular", "Carlito-Bold", "LiberationSerif", "LiberationSerif-Italic"}

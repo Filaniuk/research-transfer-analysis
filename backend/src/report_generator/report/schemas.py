@@ -9,6 +9,7 @@ from report_generator.sections.phase_03_relevant_articles.schemas import Relevan
 from report_generator.sections.phase_04_problems.schemas import Problems
 from report_generator.sections.phase_05_business_models.schemas import BusinessModels
 from report_generator.sections.phase_06_competition.schemas import Competition
+from report_generator.sections.phase_07_market_path.schemas import MarketPath
 
 
 class Report(BaseModel):
@@ -22,3 +23,4 @@ class Report(BaseModel):
     problems: Problems | None = None
     business_models: BusinessModels | None = None
     competition: Competition | None = None
+    market_path: MarketPath | None = None

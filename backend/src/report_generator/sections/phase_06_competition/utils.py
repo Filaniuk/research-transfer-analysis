@@ -15,7 +15,7 @@ from report_generator.sections.phase_06_competition.schemas import (
     Profile,
     Verdict,
 )
-from report_generator.sections.utils import Source, continued, sourced, surroundings
+from report_generator.sections.utils import EUROPE, Source, continued, sourced, surroundings
 
 log = logging.getLogger(__name__)
 
@@ -35,10 +35,6 @@ PAGE_WORDS = ("product", "produkt", "feature", "funktion", "solution", "loesung"
 KINDS = ("asset", "market")
 REGIONS = ("europe", "us", "other")
 FLAGS = Path(__file__).parents[2] / "rendering" / "flags"
-EUROPE = set(
-    "AD AL AT BA BE BG BY CH CY CZ DE DK EE ES FI FR GB GR HR HU IE IS IT LI LT LU LV MC MD ME MK MT NL NO PL PT RO RS"
-    " SE SI SK SM UA VA".split()
-)
 
 
 def arranged(features: list[Feature]) -> list[Feature]:

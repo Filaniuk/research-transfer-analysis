@@ -1,0 +1,107 @@
+#import "/rendering/style.typ": *
+#import "/sections/phase_06_competition/competition.typ": logo, who
+
+#let node-size = 24pt
+
+#let node(number, size: node-size) = box(
+  width: size,
+  height: size,
+  radius: size / 2,
+  fill: white,
+  stroke: 1.3pt + accent,
+  align(center + horizon, text(size: calc.max(small, size * 0.42), weight: "bold", fill: accent)[#number]),
+)
+
+// key and head are the label names of the title and of the first column
+#let listing(key, head, list, text-labels, steps: false) = if list.len() > 0 {
+  let note = text-labels.at(key + "-note", default: none)
+  let heads = (text-labels.at(head), ..if steps { (text-labels.col-offer, text-labels.col-steps) } else { (text-labels.col-does,) })
+  subsection-title(7, text-labels.at(key))
+  if note != none {
+    text(fill: muted, note)
+    v(0.5em)
+  }
+  grid(
+    columns: if steps { (5.6cm, 1fr, 3.2cm) } else { (5.6cm, 1fr) },
+    inset: (x, y) => (left: if x == 0 { 0pt } else { 0.5em }, right: 0.5em, y: 0.55em),
+    stroke: (x, y) => if y == 0 { (bottom: 0.8pt + accent) } else if y < list.len() { (bottom: 0.5pt + rule) },
+    align: left + horizon,
+    grid.header(..heads.map(title => label(title))),
+    ..list
+      .map(it => (
+        who(logo(it), [
+          #link(it.url, text(weight: "bold")[#it.name #text(size: small, fill: accent)[↗]]) \
+          #label(text-labels.entry-kinds.at(it.kind) + " · " + it.country)
+        ]),
+        it.does,
+        ..if steps { (it.steps.map(n => node(n, size: 16pt)).join(h(0.25em)),) },
+      ))
+      .flatten(),
+  )
+}
+
+#let from-project(here, text-labels) = block(
+  width: 100%,
+  above: 0.8em,
+  below: 0em,
+  fill: tint,
+  radius: 3pt,
+  stroke: (left: 2.5pt + accent),
+  inset: (x: 0.9em, y: 0.7em),
+  {
+    label(text-labels.from-project)
+    v(0.35em)
+    text(size: small + 0.5pt, fill: ink)[„#here.quote“]
+    v(0.25em)
+    text(size: small, fill: muted)[
+      #if here.source.starts-with("http") { link(here.source, text(fill: accent)[#bare(here.source).split("/").first() ↗]) } else { here.source }
+    ]
+  },
+)
+
+// the line is the left edge of each step, the node sits on it
+#let roadmap(it, text-labels) = {
+  let steps = text-labels.path-steps
+  grid(
+    columns: (node-size, 1fr),
+    align: left + top,
+    ..steps
+      .enumerate()
+      .map(((index, info)) => (
+        place(right, dx: node-size / 2, node(index + 1)),
+        grid.cell(
+          stroke: if index < steps.len() - 1 { (left: 1.3pt + accent.lighten(55%)) },
+          block(
+            width: 100%,
+            breakable: false,
+            inset: (left: 1.6em, bottom: 1.1em),
+            {
+              block(below: 0.4em, text(size: 11.5pt, weight: "bold", fill: accent, info.title))
+              info.goal
+              if it.here.stage == index + 1 { from-project(it.here, text-labels) }
+            },
+          ),
+        ),
+      ))
+      .flatten(),
+  )
+}
+
+#let market-path(it, institutions, text-labels) = {
+  section-header(7, text-labels.market-path, text-labels.market-path-subtitle)
+  explain(it.glossary, {
+    set text(font: sans, size: 10pt)
+    set par(justify: false)
+    if institutions.len() > 0 {
+      subsection-title(7, text-labels.present-partners)
+      for institution in institutions [
+        #text(weight: "bold", institution.name) #h(0.3em) #text(fill: muted, institution.description) \
+      ]
+    }
+    subsection-title(7, text-labels.roadmap)
+    roadmap(it, text-labels)
+    listing("top-bodies", "col-body", it.bodies, text-labels, steps: true)
+    listing("top-investors", "col-investor", it.investors, text-labels, steps: true)
+    listing("top-companies", "col-company", it.companies, text-labels)
+  })
+}

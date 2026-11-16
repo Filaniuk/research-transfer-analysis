@@ -15,6 +15,8 @@ log = logging.getLogger(__name__)
 # abbreviations (IFC), joined-up names (SuperGlue) and names with digits (YOLOv11)
 JARGON = re.compile(r"\b(?:[A-ZÄÖÜ]{2,}s?|[A-Za-z]*[a-z][A-Z]\w*|[A-Za-z]+\d\w*)\b")
 EVERYDAY = {"ki", "eu", "usa", "gps", "pdf", "it", "tv", "co2", "gmbh", "ag", "kg", "se"}
+EU = set("AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE".split())
+EUROPE = EU | set("AD AL BA BY CH GB IS LI MC MD ME MK NO RS SM UA VA".split())
 MIN_PART = 6
 HEADER_CHARS = 300
 CONTEXT_CHARS = 300

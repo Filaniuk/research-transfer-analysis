@@ -7,6 +7,7 @@
 #import "/sections/phase_04_problems/problems.typ": problems
 #import "/sections/phase_05_business_models/business_models.typ": business-models
 #import "/sections/phase_06_competition/competition.typ": competition
+#import "/sections/phase_07_market_path/market_path.typ": market-path
 
 #let data = json(bytes(sys.inputs.report))
 #let text-labels = labels.at(data.language)
@@ -54,4 +55,9 @@
 #if data.competition != none and data.competition.competitors.len() > 0 {
   pagebreak()
   competition(data.competition, data.overview.title, text-labels)
+}
+
+#if data.market_path != none and (data.market_path.bodies.len() + data.market_path.investors.len() + data.market_path.companies.len()) > 0 {
+  pagebreak()
+  market-path(data.market_path, data.overview.institutions, text-labels)
 }
