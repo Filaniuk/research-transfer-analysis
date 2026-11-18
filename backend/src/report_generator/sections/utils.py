@@ -103,7 +103,7 @@ def glossary(entries: list[Term], texts: str, skip: str = "", limit: int = 5, pr
     if missing:
         log.info("glossary: explaining %s", missing)
         task = section_prompts.GLOSSARY_TASK.format(terms="\n".join(missing), texts=prose)
-        entries = entries + llm.complete([{"role": "user", "content": task}], Glossary).terms
+        entries = entries + llm.complete([{"role": "user", "content": task}], Glossary, thinking=False).terms
     return list({entry.term.casefold(): entry for entry in explained(entries, texts)}.values())[:limit]
 
 

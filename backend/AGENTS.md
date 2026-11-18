@@ -5,8 +5,9 @@
 `src/report_generator/`, one package per domain; `tests/` mirrors it.
 
 - `context/` : uploads (files, URLs) → documents
-- `sections/` : the report; `engine.py` runs the sections in order, each `phase_NN_<name>/` has `schemas`,
-  `prompts`, `service` (`build(context, report)`), `utils` and its `.typ` block
+- `sections/` : the report; `engine.py` runs the sections as soon as the ones in its `DEPENDENCIES` are built (independent
+  ones at the same time), each `phase_NN_<name>/` has `schemas`, `prompts`, `service` (`build(context, report)`),
+  `utils` and its `.typ` block; a new section that reads another one's result needs its entry in `DEPENDENCIES`
 - `llm/` : `complete()` and `web.research()`, the only ways to call a model or Tavily
 - `rendering/` : Typst PDF, bundled fonts only
 - `db.py` : SQLite; a new column needs a `MIGRATIONS` step and a `SCHEMA_VERSION` bump
@@ -34,10 +35,9 @@
 
 - NHR@FAU, OpenAI-compatible (LiteLLM in front of vLLM): `https://hub.nhr.fau.de/api/llmgw/v1`; self-hosted models
   only, `GET /models` lists them. Text and images only: extract files locally first.
-- Default model `moonshotai/Kimi-K2.6` (also the vision model). The gateway sometimes stalls: replies are streamed
-  with a silence timeout and capped at 5 minutes in total, research answers are kept in `data/research/` so a rerun repeats only failed calls.
-
+- Default model `Qwen/Qwen3.6-35B-A3B-FP8` for text and images, chosen in
+  [docs/model-comparison.md](../docs/model-comparison.md).
 ## Environment
 
 Copy `.env.example` to `.env`: `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_BASE_MODEL`, `VISION_MODEL`, `LLM_WORKERS`
-(parallel gateway requests, default 4), `TAVILY_API_KEY`, `LOG_LEVEL`.
+(parallel gateway requests, default 16), `TAVILY_API_KEY`, `LOG_LEVEL`.

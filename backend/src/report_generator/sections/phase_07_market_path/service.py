@@ -43,6 +43,7 @@ def build(context: Context, report: Report) -> MarketPath:
         (prompts.COMPANY_TASK.format(**base), Firms, COMPANY_SEARCHES),
     )
     with ThreadPoolExecutor(config.LLM_WORKERS) as pool:
+        here = pool.submit(standing, report)
         (bodies, found), (funds, backed), (firms, seen) = pool.map(
             lambda task: web.research(*task, RESULTS_PER_SEARCH), tasks
         )
@@ -52,7 +53,7 @@ def build(context: Context, report: Report) -> MarketPath:
     if not (public or investors or companies):
         raise RuntimeError("market path: nothing passed the checks, the section is not saved; run again")
     section = MarketPath(
-        here=standing(report),
+        here=here.result(),
         bodies=public,
         investors=investors,
         companies=companies,

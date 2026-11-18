@@ -1,4 +1,5 @@
 import logging
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 
 from report_generator import config
@@ -82,6 +83,7 @@ def build(context: Context, report: Report) -> Competition:
         log.warning("competition: none of %d competitors kept, the section is left out", len(market.competitors))
         return Competition()
     with ThreadPoolExecutor(config.LLM_WORKERS) as pool:
+        project = pool.submit(standing, context, report, features)
         list(pool.map(lambda it: study(it, features, seen), competitors))
         icons = list(pool.map(logos.logo, (it.url for it in competitors)))
     for competitor, icon in zip(competitors, icons):
@@ -91,7 +93,7 @@ def build(context: Context, report: Report) -> Competition:
     competitors = sorted((it for it in competitors if it.offer.strip()), key=lambda it: REGIONS.index(it.region))
     if not competitors:
         return Competition()
-    project = standing(context, report, features)
+    project = project.result()
     regrouped(features, [project, *(it.checks for it in competitors)])
     section = Competition(features=features, competitors=competitors, project=project, glossary=market.glossary)
     return tidy(section, overview.title)
@@ -136,10 +138,12 @@ def evidence(
         if not new:
             break
         read += new
+        parts = batches(new, BATCH_CHARS)
+        assessments = in_parallel(lambda batch: assessed(competitor, features, unclear, batch), parts)
         found = [
             check
-            for batch in batches(new, BATCH_CHARS)
-            for check in located(assessed(competitor, features, unclear, batch), batch, len(features))
+            for batch, findings in zip(parts, assessments)
+            for check in located(findings, batch, len(features))
             if check.feature in unclear
         ]
         checks = settled(checks + review(competitor.name, found, features))
@@ -176,7 +180,7 @@ def planned(
         read="\n".join(visited) or "none",
         unread="\n".join(unread) or "none",
     )
-    plan = llm.complete([{"role": "user", "content": task}], Plan)
+    plan = llm.complete([{"role": "user", "content": task}], Plan, thinking=False)
     urls = [url for url in dict.fromkeys(plan.urls) if url in unread]
     if first:
         urls = list(dict.fromkeys([competitor.url, *urls]))
@@ -202,26 +206,32 @@ def standing(context: Context, report: Report, features: list[Feature]) -> list[
         unclear = gaps(features, checks)
         if not unclear:
             break
-        found: list[Check] = []
-        for batch in batches(sources, BATCH_CHARS):
-            task = prompts.STANDING_TASK.format(
+        parts = batches(sources, BATCH_CHARS)
+        tasks = [
+            prompts.STANDING_TASK.format(
                 title=report.overview.title,
                 subtitle=report.overview.subtitle,
                 checks=prompts.CHECKS.format(material="documents", name="the project"),
                 features=numbered(features, unclear),
                 documents="\n\n".join(source.text for source in batch),
             )
-            findings = llm.complete([{"role": "user", "content": task}], Findings).checks
-            found += [check for check in located(findings, batch, len(features)) if check.feature in unclear]
+            for batch in parts
+        ]
+        replies = in_parallel(lambda task: llm.complete([{"role": "user", "content": task}], Findings).checks, tasks)
+        found = [
+            check
+            for batch, findings in zip(parts, replies)
+            for check in located(findings, batch, len(features))
+            if check.feature in unclear
+        ]
         checks = settled(checks + review("the project", found, features))
     return checks
 
 
 def review(name: str, checks: list[Check], features: list[Feature]) -> list[Check]:
     """A strict second reading of every quote in its context, a few at a time: a long list gets weak ones through."""
-    upheld: list[Check] = []
-    for start in range(0, len(checks), REVIEW_SIZE):
-        group = checks[start : start + REVIEW_SIZE]
+
+    def judge(group: list[Check]) -> list[Check]:
         claims = "\n".join(
             f"{n}. {features[check.feature - 1].name}: {features[check.feature - 1].meaning}\n"
             f"   Source: {check.url or check.document}\n   {check.context}\n"
@@ -229,8 +239,16 @@ def review(name: str, checks: list[Check], features: list[Feature]) -> list[Chec
             for n, check in enumerate(group, 1)
         )
         task = prompts.JUDGE_TASK.format(name=name, claims=claims)
-        upheld += judged(group, llm.complete([{"role": "user", "content": task}], Verdicts).verdicts)
-    return upheld
+        return judged(group, llm.complete([{"role": "user", "content": task}], Verdicts).verdicts)
+
+    groups = [checks[start : start + REVIEW_SIZE] for start in range(0, len(checks), REVIEW_SIZE)]
+    return [check for upheld in in_parallel(judge, groups) for check in upheld]
+
+
+def in_parallel[T, R](function: Callable[[T], R], items: list[T]) -> list[R]:
+    """function of every item, LLM_WORKERS at a time at most, in the order of the items."""
+    with ThreadPoolExecutor(config.LLM_WORKERS) as pool:
+        return list(pool.map(function, items))
 
 
 def tidy(section: Competition, title: str) -> Competition:

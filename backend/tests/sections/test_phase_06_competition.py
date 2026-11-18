@@ -1,4 +1,5 @@
 import re
+import threading
 
 import pytest
 from pydantic import ValidationError
@@ -159,8 +160,9 @@ def test_competition_reads_product_pages_in_rounds_and_keeps_only_reviewed_evide
         site_searches.append((query, domains))
         return SITE_HITS
 
-    def complete(messages, schema):
+    def complete(messages, schema, thinking=True):
         content = messages[0]["content"]
+        assert thinking == (schema is not Plan)
         if schema is Verdicts:
             quotes = re.findall(r'^   Quote: "(.*)"$', content, re.MULTILINE)
             assert 0 < content.count('Page begins: "') == len(quotes) <= service.REVIEW_SIZE
@@ -246,10 +248,34 @@ def test_competition_reads_product_pages_in_rounds_and_keeps_only_reviewed_evide
     ]
 
 
+@pytest.mark.usefixtures("no_logos")
+def test_the_projects_documents_are_read_while_the_competitors_are_studied(monkeypatch):
+    meeting = threading.Barrier(2, timeout=2)
+    market = Market(features=FEATURES, competitors=[Candidate(name="Bentley", url=BENTLEY, business_model="Abo")])
+
+    def study(competitor, features, seen):
+        meeting.wait()
+        competitor.offer = "Entwickelt Software für Bauwerke."
+
+    def standing(context, report, features):
+        meeting.wait()
+        return [Check(feature=1, quote="cracks are found automatically", document="a.pdf", page=2)]
+
+    monkeypatch.setattr(service.web, "research", lambda task, schema, searches, results: (market, SEEN))
+    monkeypatch.setattr(service, "study", study)
+    monkeypatch.setattr(service, "standing", standing)
+    monkeypatch.setattr(service, "tidy", lambda section, title: section)
+
+    section = service.build(CONTEXT, REPORT)
+
+    assert [it.name for it in section.competitors] == ["Bentley"]
+    assert [check.quote for check in section.project] == ["cracks are found automatically"]
+
+
 def test_a_review_reads_at_most_a_few_claims_at_a_time(monkeypatch):
     groups = []
 
-    def complete(messages, schema):
+    def complete(messages, schema, thinking=True):
         groups.append(messages[0]["content"].count("Quote: "))
         return Verdicts(verdicts=[Verdict(claim=1, verdict="offered")])
 
@@ -258,12 +284,38 @@ def test_a_review_reads_at_most_a_few_claims_at_a_time(monkeypatch):
 
     upheld = service.review("Acme", checks, FEATURES)
 
-    assert groups == [service.REVIEW_SIZE, service.REVIEW_SIZE, 1]
+    assert sorted(groups) == [1, service.REVIEW_SIZE, service.REVIEW_SIZE]
     assert [check.quote for check in upheld] == [
         "quote 0",
         f"quote {service.REVIEW_SIZE}",
         f"quote {service.REVIEW_SIZE * 2}",
     ]
+
+
+def test_the_groups_of_a_review_are_read_at_the_same_time(monkeypatch):
+    meeting = threading.Barrier(2, timeout=2)
+
+    def complete(messages, schema, thinking=True):
+        meeting.wait()
+        return Verdicts(verdicts=[Verdict(claim=1, verdict="offered")])
+
+    monkeypatch.setattr(service.llm, "complete", complete)
+    checks = [Check(feature=1, quote=f"quote {n}") for n in range(service.REVIEW_SIZE + 1)]
+
+    assert len(service.review("Acme", checks, FEATURES)) == 2
+
+
+def test_the_batches_of_the_project_documents_are_read_at_the_same_time(monkeypatch):
+    meeting = threading.Barrier(len(PAGES), timeout=2)
+
+    def complete(messages, schema, thinking=True):
+        meeting.wait()
+        return Findings(checks=[])
+
+    monkeypatch.setattr(service.llm, "complete", complete)
+    monkeypatch.setattr(service, "BATCH_CHARS", 1)
+
+    assert service.standing(CONTEXT, REPORT, FEATURES) == []
 
 
 def test_only_pages_of_the_own_site_that_can_show_the_product_count():

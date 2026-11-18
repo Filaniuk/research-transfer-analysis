@@ -1,3 +1,5 @@
+import threading
+
 import pytest
 
 from report_generator.context.schemas import Context
@@ -168,6 +170,29 @@ def test_a_section_where_nothing_passed_the_checks_is_an_error_so_it_is_not_save
 
     with pytest.raises(RuntimeError, match="nothing passed"):
         service.build(CONTEXT, REPORT)
+
+
+def test_the_projects_facts_are_read_while_the_web_is_searched(monkeypatch):
+    meeting = threading.Barrier(4, timeout=2)
+
+    def research(task, schema, max_searches, results):
+        meeting.wait()
+        if schema is Firms:
+            return Firms(entries=[pick("Betreiber", FUND, "DE", "Das Unternehmen betreibt viele Brücken")]), SEEN
+        return Bodies(entries=[body("Erfunden", "https://invented.example", "DE", "Erfundenes Zitat", [1])]), SEEN
+
+    def standing(report):
+        meeting.wait()
+        return Here(stage=2, quote="Ein Prototyp läuft.", source="antrag.pdf, S. 4")
+
+    monkeypatch.setattr(service.web, "research", research)
+    monkeypatch.setattr(service, "standing", standing)
+    monkeypatch.setattr(logos, "logo", lambda url: None)
+
+    section = service.build(CONTEXT, REPORT)
+
+    assert [it.name for it in section.companies] == ["Betreiber"]
+    assert section.here.stage == 2
 
 
 def test_market_path_needs_a_core_asset(monkeypatch):

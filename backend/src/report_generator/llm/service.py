@@ -1,11 +1,12 @@
 import functools
+import json
 import logging
 import threading
 import time
 
 import httpx2
 import openai
-from openai import DefaultHttpxClient, OpenAI, Timeout
+from openai import OpenAI, Timeout
 from openai.types.chat import ChatCompletionMessage
 from pydantic import BaseModel, Field
 
@@ -15,23 +16,24 @@ from report_generator.llm.utils import validate, within
 
 log = logging.getLogger(__name__)
 
+TEMPERATURE = 0.7
 SILENCE_SECONDS = 90
 REPLY_SECONDS = 300
 MAX_RETRIES = 2
+OVERRUN_RETRIES = 1
 MAX_CORRECTIONS = 2
+ENDING_CHARS = 300
+RUNAWAY_SPACES = 200
+NO_THINKING = {"chat_template_kwargs": {"enable_thinking": False}}
 FAILED = (openai.APIError, httpx2.TransportError, TimeoutError)
 
-client_lock = threading.Lock()
 
-
-def client() -> OpenAI:
-    """The one shared client: its connection pool caps parallel gateway requests at LLM_WORKERS across threads."""
-    with client_lock:
-        return create_client()
+class RunawayError(TimeoutError):
+    """Endless whitespace in the answer, which the gateway's JSON grammar lets Qwen write."""
 
 
 @functools.cache
-def create_client() -> OpenAI:
+def client() -> OpenAI:
     if not config.LLM_API_KEY:
         raise RuntimeError("LLM_API_KEY is not set: add it to backend/.env or the environment")
     return OpenAI(
@@ -39,24 +41,44 @@ def create_client() -> OpenAI:
         base_url=config.LLM_BASE_URL,
         max_retries=MAX_RETRIES,
         timeout=Timeout(SILENCE_SECONDS, connect=10),
-        http_client=DefaultHttpxClient(limits=httpx2.Limits(max_connections=config.LLM_WORKERS)),
     )
 
 
-def complete[T: BaseModel](messages: list[dict], schema: type[T], model: str | None = None) -> T:
-    """Schema-bound chat completion; invalid output goes back to the model with the error to correct it."""
-    response_format = {
-        "type": "json_schema",
-        "json_schema": {"name": schema.__name__, "schema": schema.model_json_schema()},
+@functools.cache
+def slots() -> threading.BoundedSemaphore:
+    """Caps parallel gateway requests at LLM_WORKERS; waiting here does not count against the silence limit."""
+    return threading.BoundedSemaphore(config.LLM_WORKERS)
+
+
+def complete[T: BaseModel](messages: list[dict], schema: type[T], model: str | None = None, thinking: bool = True) -> T:
+    """Schema-bound chat completion; invalid output goes back to the model to correct. A whitespace runaway is asked
+    again without the JSON grammar, with the schema in the prompt."""
+    options = {
+        "response_format": {
+            "type": "json_schema",
+            "json_schema": {"name": schema.__name__, "schema": schema.model_json_schema()},
+        }
     }
+    if not thinking:
+        options["extra_body"] = NO_THINKING
+    model = model or config.LLM_BASE_MODEL
     messages = list(messages)
     for attempt in range(1, MAX_CORRECTIONS + 2):
-        content = reply(messages, model, response_format=response_format).content or ""
+        try:
+            content = reply(messages, model, schema.__name__, **options).content or ""
+        except RunawayError:
+            if "response_format" not in options:
+                raise
+            log.warning("llm: %s %s asking again without the JSON grammar", model, schema.__name__)
+            del options["response_format"]
+            schema_text = json.dumps(schema.model_json_schema(), ensure_ascii=False)
+            messages.append({"role": "user", "content": prompts.SCHEMA_PROMPT.format(schema=schema_text)})
+            continue
         result = validate(content, schema)
         if isinstance(result, schema):
             return result
         log.warning("llm: invalid %s (attempt %d/%d): %s", schema.__name__, attempt, MAX_CORRECTIONS + 1, result)
-        # at temperature 0 a plain retry repeats the same output; the error lets the model correct it
+        # a plain retry can repeat the same mistake; the error lets the model correct it
         messages += [
             {"role": "assistant", "content": content},
             {"role": "user", "content": prompts.CORRECTION_PROMPT.format(error=result)},
@@ -64,23 +86,101 @@ def complete[T: BaseModel](messages: list[dict], schema: type[T], model: str | N
     raise result
 
 
-def reply(messages: list[dict], model: str | None = None, **options) -> ChatCompletionMessage:
-    """One streamed model reply; asked again if it falls silent or breaks off, not if it runs over REPLY_SECONDS."""
-    model = model or config.LLM_BASE_MODEL
+def reply(messages: list[dict], model: str, label: str, **options) -> ChatCompletionMessage:
+    """One streamed reply, logged with its waits and tokens; asked again if it falls silent or breaks off, only once
+    if it runs over REPLY_SECONDS."""
+    prompt = conversation(messages)
+    log.debug("llm: %s %s prompt, %d chars:\n%s", model, label, len(prompt), prompt)
+    overruns = 0
     for attempt in range(1, MAX_RETRIES + 2):
-        start = time.monotonic()
-        with client().chat.completions.stream(model=model, messages=messages, temperature=0, **options) as stream:
-            try:
-                for _ in within(stream, REPLY_SECONDS):
-                    pass
-                message = stream.get_final_completion().choices[0].message
-            except FAILED as error:
-                if attempt > MAX_RETRIES or isinstance(error, TimeoutError):
+        queued = time.monotonic()
+        with slots():
+            start = time.monotonic()
+            request = client().chat.completions.stream(
+                model=model,
+                messages=messages,
+                temperature=TEMPERATURE,
+                stream_options={"include_usage": True},
+                **options,
+            )
+            with request as stream:
+                first = content = None
+                thought = answered = blank = 0
+                ending = ""
+                try:
+                    for event in within(stream, REPLY_SECONDS):
+                        first = first or time.monotonic()
+                        if content is None and event.type == "content.delta":
+                            content = time.monotonic()
+                        if event.type == "chunk" and event.chunk.choices:
+                            delta = event.chunk.choices[0].delta
+                            reasoning = getattr(delta, "reasoning_content", None) or getattr(delta, "reasoning", None)
+                            piece = delta.content or ""
+                            thought, answered = thought + len(reasoning or ""), answered + len(piece)
+                            ending = (ending + (reasoning or "") + piece)[-ENDING_CHARS:]
+                            blank = blank + len(piece) if not piece.strip() else len(piece) - len(piece.rstrip())
+                            if blank >= RUNAWAY_SPACES:
+                                raise RunawayError(f"{blank} whitespace characters in a row")
+                    completion = stream.get_final_completion()
+                except RunawayError:
+                    log.warning(
+                        "llm: %s %s ran away after %.1f s: whitespace without end, %d chars of thinking and %d of answer",
+                        model,
+                        label,
+                        time.monotonic() - start,
+                        thought,
+                        answered,
+                    )
                     raise
-                log.warning("llm: %s stalled (%r), asking again (%d/%d)", model, error, attempt, MAX_RETRIES)
-                continue
-        log.info("llm: %s replied in %.1f s", model, time.monotonic() - start)
-        return message
+                except FAILED as error:
+                    log.warning(
+                        "llm: %s %s broke off after %.1f s (%r) with %d chars of thinking and %d of answer, ending: %r",
+                        model,
+                        label,
+                        time.monotonic() - start,
+                        error,
+                        thought,
+                        answered,
+                        ending,
+                    )
+                    overruns += isinstance(error, TimeoutError)
+                    if attempt > MAX_RETRIES or overruns > OVERRUN_RETRIES:
+                        raise
+                    log.warning("llm: %s %s asking again (%d/%d)", model, label, attempt, MAX_RETRIES)
+                    continue
+        usage = completion.usage
+        thinking = getattr(getattr(usage, "completion_tokens_details", None), "reasoning_tokens", None)
+        log.info(
+            "llm: %s %s took %.1f s (waited %.1f s, first chunk %s s, first content %s s), %s tokens in, %s out, %s thinking",
+            model,
+            label,
+            time.monotonic() - start,
+            start - queued,
+            since(start, first),
+            since(start, content),
+            getattr(usage, "prompt_tokens", None),
+            getattr(usage, "completion_tokens", None),
+            thinking,
+        )
+        log.debug("llm: %s %s reply:\n%s", model, label, completion.choices[0].message.content)
+        return completion.choices[0].message
+
+
+def since(start: float, moment: float | None) -> str:
+    return "-" if moment is None else f"{moment - start:.1f}"
+
+
+def conversation(messages: list[dict]) -> str:
+    """The messages as the debug log shows them: every text, an image only as a mark, not its data."""
+    return "\n\n".join(
+        f"{message['role']}:\n"
+        + (
+            message["content"]
+            if isinstance(message["content"], str)
+            else "\n".join(part["text"] if part["type"] == "text" else "[image]" for part in message["content"])
+        )
+        for message in messages
+    )
 
 
 class Condensed(BaseModel):
@@ -94,7 +194,8 @@ def condense(texts: list[tuple[str, int]]) -> list[str]:
     if not long:
         return result
     listed = "\n".join(f"{number}. (at most {words} words) {text}" for number, (_, text, words) in enumerate(long, 1))
-    rewritten = complete([{"role": "user", "content": prompts.CONDENSE_PROMPT.format(texts=listed)}], Condensed).texts
+    task = [{"role": "user", "content": prompts.CONDENSE_PROMPT.format(texts=listed)}]
+    rewritten = complete(task, Condensed, thinking=False).texts
     for (index, text, words), shorter in zip(long, rewritten):
         result[index] = shorter.strip() or text
         if len(result[index].split()) > words:

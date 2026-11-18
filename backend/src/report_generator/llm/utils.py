@@ -8,6 +8,7 @@ from pydantic import BaseModel, ValidationError
 log = logging.getLogger(__name__)
 
 SCHEME = re.compile(r"^https?://(www\.)?")
+FENCE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.DOTALL)
 
 
 def within[T](chunks: Iterable[T], seconds: float) -> Iterator[T]:
@@ -20,8 +21,10 @@ def within[T](chunks: Iterable[T], seconds: float) -> Iterator[T]:
 
 
 def validate[T: BaseModel](content: str, schema: type[T]) -> T | ValidationError:
+    """The content in schema, also inside a ```json fence, which a reply without the JSON grammar may add."""
+    fenced = FENCE.match(content)
     try:
-        return schema.model_validate_json(content)
+        return schema.model_validate_json(fenced.group(1) if fenced else content)
     except ValidationError as error:
         return error
 

@@ -16,6 +16,7 @@ from report_generator.sections import engine
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s: %(message)s")
 logging.getLogger("httpx2").setLevel(logging.WARNING)
+logging.getLogger("report_generator").setLevel(config.LOG_LEVEL)
 
 phases = ", ".join(f"{number} {name}" for number, name in enumerate(engine.SECTIONS))
 parser = argparse.ArgumentParser(prog="python -m report_generator.report")

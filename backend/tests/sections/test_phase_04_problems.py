@@ -58,8 +58,9 @@ def condense(monkeypatch):
 
 
 def test_problems_come_from_the_documents_and_suggestions_from_the_web(monkeypatch):
-    def complete(messages, schema):
+    def complete(messages, schema, thinking=True):
         [message] = messages
+        assert thinking == (schema is not Glossary)
         if schema is Glossary:
             assert "# Terms\nIFC\nSuperGlue\n" in message["content"]
             explained = [Term(term="IFC", explanation="Offenes Format"), Term(term="SuperGlue", explanation="Abgleich")]

@@ -70,9 +70,9 @@ Set in `backend/.env`:
 |---|---|---|
 | `LLM_API_KEY` | – | Key for the LLM gateway |
 | `LLM_BASE_URL` | `https://hub.nhr.fau.de/api/llmgw/v1` | OpenAI-compatible gateway |
-| `LLM_BASE_MODEL` | `moonshotai/Kimi-K2.6` | Model for text |
-| `VISION_MODEL` | `moonshotai/Kimi-K2.6` | Model for images and figures |
-| `LLM_WORKERS` | `4` | Parallel gateway requests |
+| `LLM_BASE_MODEL` | `Qwen/Qwen3.6-35B-A3B-FP8` | Model for text; planning, shortening and glossary calls run with thinking off |
+| `VISION_MODEL` | `Qwen/Qwen3.6-35B-A3B-FP8` | Model for images and figures; must read images |
+| `LLM_WORKERS` | `16` | Parallel gateway requests |
 | `TAVILY_API_KEY` | – | Key for web search |
 | `DATA_DIR` | `data` | Database, uploads and reports |
 | `LOG_LEVEL` | `INFO` | Log detail |

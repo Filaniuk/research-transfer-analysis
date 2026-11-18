@@ -1,9 +1,13 @@
 import io
 import json
+import logging
+import re
+import threading
+import time
+from urllib.error import HTTPError, URLError
 
 import openai
 import pytest
-from openai.types.chat import ChatCompletionMessage
 from pydantic import BaseModel
 
 from report_generator import config
@@ -20,83 +24,194 @@ class Answer(BaseModel):
 @pytest.fixture(autouse=True)
 def data_dir(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "LOCAL_DATA_DIR", tmp_path)
+    monkeypatch.setattr(web, "pages_read", {})
 
 
-def test_model_searches_in_parallel_and_finishes_early_with_final_answer(monkeypatch):
-    queries = []
+def test_the_first_round_keeps_a_third_of_the_searches_and_a_round_that_plans_nothing_ends_the_research(monkeypatch):
+    searched, asked = [], []
 
-    def turn(messages, tools, tool_choice):
-        assert [tool["function"]["name"] for tool in tools] == ["web_search", "final_answer"]
-        if messages[-1]["role"] == "tool":
-            return reply(("final_answer", {"royalty_free": True, "urls": [RISCV["url"]]}))
-        return reply(("web_search", {"query": "RISC-V license"}), ("web_search", {"query": "RISC-V maintainer"}))
+    def complete(messages, schema, thinking=True):
+        [prompt] = messages
+        assert thinking == (schema is not web.Plan)
+        asked.append((schema, prompt["content"]))
+        if schema is web.Plan:
+            found = RISCV["url"] in prompt["content"]
+            return web.Plan() if found else web.Plan(queries=["RISC-V license", "RISC-V maintainer"])
+        return Answer(royalty_free=True, urls=[RISCV["url"]])
 
-    monkeypatch.setattr(web.llm, "reply", turn)
-    monkeypatch.setattr(web, "search", lambda query, results, domains: queries.append(query) or [RISCV])
-    monkeypatch.setattr(web.llm, "complete", lambda messages, schema: pytest.fail("no separate answer call"))
+    monkeypatch.setattr(web.llm, "complete", complete)
+    monkeypatch.setattr(web, "search", lambda query, results, domains: searched.append(query) or [RISCV])
 
     answer, seen = web.research("Is RISC-V royalty-free?", Answer, 3)
 
-    assert sorted(queries) == ["RISC-V license", "RISC-V maintainer"]
+    assert sorted(searched) == ["RISC-V license", "RISC-V maintainer"]
+    assert [schema for schema, _ in asked] == [web.Plan, web.Plan, Answer]
+    assert "up to 2 web search queries" in asked[0][1]
+    assert "# Search results so far\nNone." in asked[0][1]
+    assert "up to 1 web search queries" in asked[1][1]
+    assert asked[2][1].startswith("Complete the task below.")
+    assert "[https://riscv.org/about] About RISC-V\nfree to use" in asked[2][1]
     assert answer == Answer(royalty_free=True, urls=[RISCV["url"]])
     assert list(seen) == [RISCV["url"]]
 
 
-def test_search_cap_falls_back_to_a_separate_answer(monkeypatch):
-    queries = []
+def test_a_later_round_reads_pages_of_the_results_in_full_once_and_searches_again(monkeypatch, caplog):
+    team = {"url": "https://riscv.org/team", "title": "Team", "content": "Our board"}
+    plans = iter(
+        [
+            web.Plan(queries=["RISC-V"]),
+            web.Plan(queries=["RISC-V board"], pages=[1, 9]),
+            web.Plan(pages=[1]),
+        ]
+    )
+    prompts, read = [], []
 
-    def complete(messages, schema):
-        [prompt] = messages
-        assert prompt["content"].startswith("Complete the task below.")
-        assert "[https://riscv.org/about] About RISC-V\nfree to use" in prompt["content"]
-        return schema(royalty_free=True, urls=[])
+    def complete(messages, schema, thinking=True):
+        prompts.append(messages[0]["content"])
+        return next(plans) if schema is web.Plan else Answer(royalty_free=True, urls=[])
 
-    def turn(messages, tools, tool_choice):
-        assert "3 searches in total" in messages[0]["content"]
-        assert "at most 2 turns" in messages[0]["content"]
-        return reply(*[("web_search", {"query": f"q{len(queries) + i}"}) for i in range(3)])
-
-    monkeypatch.setattr(web.llm, "reply", turn)
-    monkeypatch.setattr(web, "search", lambda query, results, domains: queries.append(query) or [RISCV])
     monkeypatch.setattr(web.llm, "complete", complete)
+    monkeypatch.setattr(web, "search", lambda query, results, domains: [RISCV] if query == "RISC-V" else [team])
+    monkeypatch.setattr(
+        web, "extract_pages", lambda urls: read.append(urls) or {url: "Free for anyone." for url in urls}
+    )
 
-    answer, _ = web.research("Is RISC-V royalty-free?", Answer, 3)
+    with caplog.at_level(logging.DEBUG, logger=web.log.name):
+        _, seen = web.research("Is RISC-V royalty-free?", Answer, 4)
 
-    assert queries == ["q0", "q1", "q2"]
-    assert answer.royalty_free
+    assert read == [[RISCV["url"]]]
+    assert "# Search results so far\n1. [https://riscv.org/about] About RISC-V\nfree to use" in prompts[1]
+    assert "pages to read ['https://riscv.org/about'], left out [9]" in caplog.text
+    assert "pages to read [], left out ['https://riscv.org/about']" in caplog.text
+    assert re.search(r"'RISC-V board' found https://riscv.org/team in \d+\.\d s", caplog.text)
+    assert list(seen) == [RISCV["url"], team["url"]]
+    assert seen[RISCV["url"]]["content"] == "Free for anyone."
+    assert "[https://riscv.org/about] About RISC-V\nFree for anyone." in prompts[-1]
+    assert "[https://riscv.org/team] Team\nOur board" in prompts[-1]
 
 
-def test_with_no_searches_left_the_model_answers_in_the_same_conversation(monkeypatch):
-    def turn(messages, tools, tool_choice):
-        if tool_choice == "auto":
-            return reply(("web_search", {"query": "RISC-V license"}))
-        assert messages[-1]["content"].startswith("No searches are left.")
-        assert [tool["function"]["name"] for tool in tools] == ["final_answer"]
-        assert tool_choice["function"]["name"] == "final_answer"
-        return reply(("final_answer", {"royalty_free": True, "urls": [RISCV["url"]]}))
+def test_a_round_may_read_links_inside_the_results_to_pages_and_documents_but_not_to_images_or_media(monkeypatch):
+    home = {
+        "url": "https://riscv.org/",
+        "title": "RISC-V",
+        "content": '[Members](https://riscv.org/members "Members") ![Logo](https://riscv.org/logo.png) '
+        "[Specification](https://riscv.org/spec.pdf) [Video](https://riscv.org/intro.mp4)",
+    }
+    plans = iter([web.Plan(queries=["RISC-V"]), web.Plan(pages=[2, 3, 4]), web.Plan()])
+    prompts, read = [], []
 
-    monkeypatch.setattr(web.llm, "reply", turn)
+    def complete(messages, schema, thinking=True):
+        prompts.append(messages[0]["content"])
+        return next(plans) if schema is web.Plan else Answer(royalty_free=True, urls=[])
+
+    monkeypatch.setattr(web.llm, "complete", complete)
+    monkeypatch.setattr(web, "search", lambda query, results, domains: [home])
+    monkeypatch.setattr(web, "extract_pages", lambda urls: read.append(urls) or {url: f"Text of {url}" for url in urls})
+
+    _, seen = web.research("Is RISC-V royalty-free?", Answer, 3)
+
+    assert prompts[1].endswith("\n\n# Links in them\n2. https://riscv.org/members\n3. https://riscv.org/spec.pdf")
+    assert read == [["https://riscv.org/members", "https://riscv.org/spec.pdf"]]
+    assert seen["https://riscv.org/members"] == {
+        "url": "https://riscv.org/members",
+        "title": "https://riscv.org/members",
+        "content": "Text of https://riscv.org/members",
+    }
+
+
+def test_a_search_batch_waits_no_longer_than_its_deadline_and_keeps_what_came_in(monkeypatch, caplog):
+    monkeypatch.setattr(web, "WAIT_SECONDS", 0.2)
+    answered, released = threading.Event(), threading.Event()
+
+    def search(query, results, domains):
+        if query == "slow":
+            released.wait(2)
+            answered.set()
+        return [{**RISCV, "url": f"https://riscv.org/{query}"}]
+
+    monkeypatch.setattr(web, "search", search)
+    start = time.monotonic()
+
+    found = web.gather(["fast", "slow"])
+
+    assert time.monotonic() - start < 1
+    assert list(found) == ["https://riscv.org/fast"]
+    assert "skipped searching ['slow'], no answer within 0.2 s" in caplog.text
+    # the skipped search still runs; it ends here, not after the test, where its log line would go astray
+    released.set()
+    answered.wait(2)
+    time.sleep(0.05)
+
+
+def test_reading_pages_waits_no_longer_than_its_deadline_and_keeps_what_came_in(monkeypatch, caplog):
+    monkeypatch.setattr(config, "TAVILY_API_KEY", "test")
+    monkeypatch.setattr(web, "WAIT_SECONDS", 0.2)
+    answered, released = threading.Event(), threading.Event()
+
+    def urlopen(request, timeout):
+        [url] = json.loads(request.data)["urls"]
+        if url.endswith("slow"):
+            released.wait(2)
+            answered.set()
+        return io.BytesIO(json.dumps({"results": [{"url": url, "raw_content": f"Text of {url}"}]}).encode())
+
+    monkeypatch.setattr(web.urllib.request, "urlopen", urlopen)
+    start = time.monotonic()
+
+    texts = web.extract_pages(["https://acme.example/fast", "https://acme.example/slow"])
+
+    assert time.monotonic() - start < 1
+    assert texts == {"https://acme.example/fast": "Text of https://acme.example/fast"}
+    assert "skipped reading ['https://acme.example/slow'], no answer within 0.2 s" in caplog.text
+    # the skipped read still runs; it ends here, not after the test, where it would write to the next test's pages
+    released.set()
+    answered.wait(2)
+    time.sleep(0.05)
+
+
+def test_queries_are_deduplicated_and_capped_at_the_allowed_number(monkeypatch):
+    searched = []
+
+    def complete(messages, schema, thinking=True):
+        if schema is web.Plan:
+            return web.Plan(queries=["a", " a ", "", "b", "c"])
+        return Answer(royalty_free=True, urls=[])
+
+    monkeypatch.setattr(web.llm, "complete", complete)
+    monkeypatch.setattr(web, "search", lambda query, results, domains: searched.append(query) or [RISCV])
+
+    web.research("Is RISC-V royalty-free?", Answer, 2)
+
+    assert sorted(searched) == ["a", "b"]
+
+
+def test_a_model_that_plans_no_queries_answers_without_searching_and_the_answer_is_not_kept(monkeypatch):
+    def complete(messages, schema, thinking=True):
+        return web.Plan(queries=[]) if schema is web.Plan else Answer(royalty_free=True, urls=[])
+
+    monkeypatch.setattr(web.llm, "complete", complete)
+    monkeypatch.setattr(web, "search", lambda query, results, domains: pytest.fail("no search"))
+
+    answer, seen = web.research("Is RISC-V royalty-free?", Answer, 3)
+
+    assert (answer, seen) == (Answer(royalty_free=True, urls=[]), {})
+    assert not (config.LOCAL_DATA_DIR / "research").exists()
+
+
+def test_a_planning_call_without_reply_answers_from_the_results_so_far_and_a_rerun_reuses_the_answer(monkeypatch):
+    def complete(messages, schema, thinking=True):
+        if schema is web.Plan:
+            if RISCV["url"] in messages[0]["content"]:
+                raise_timeout()
+            return web.Plan(queries=["RISC-V license"])
+        return Answer(royalty_free=True, urls=[])
+
+    monkeypatch.setattr(web.llm, "complete", complete)
     monkeypatch.setattr(web, "search", lambda query, results, domains: [RISCV])
-    monkeypatch.setattr(web.llm, "complete", lambda messages, schema: pytest.fail("no separate answer"))
 
-    answer, _ = web.research("Is RISC-V royalty-free?", Answer, 1)
-
-    assert answer == Answer(royalty_free=True, urls=[RISCV["url"]])
-
-
-def test_a_turn_without_reply_answers_from_the_results_so_far_and_a_rerun_reuses_the_answer(monkeypatch):
-    def turn(messages, tools, tool_choice):
-        if messages[-1]["role"] == "tool":
-            raise openai.APITimeoutError(request=None)
-        return reply(("web_search", {"query": "RISC-V license"}))
-
-    monkeypatch.setattr(web.llm, "reply", turn)
-    monkeypatch.setattr(web, "search", lambda query, results, domains: [RISCV])
-    monkeypatch.setattr(web.llm, "complete", lambda messages, schema: schema(royalty_free=True, urls=[]))
-
-    first = web.research("Is RISC-V royalty-free?", Answer, 3)
-    monkeypatch.setattr(web.llm, "reply", lambda messages, tools, tool_choice: pytest.fail("kept answer reused"))
-    again = web.research("Is RISC-V royalty-free?", Answer, 3)
+    first = web.research("Is RISC-V royalty-free?", Answer, 4, rounds=2)
+    monkeypatch.setattr(web.llm, "complete", lambda messages, schema: pytest.fail("kept answer reused"))
+    again = web.research("Is RISC-V royalty-free?", Answer, 4, rounds=2)
     web.forget()
 
     assert first == again == (Answer(royalty_free=True, urls=[]), {RISCV["url"]: RISCV})
@@ -104,8 +219,12 @@ def test_a_turn_without_reply_answers_from_the_results_so_far_and_a_rerun_reuses
 
 
 def test_an_answer_made_without_any_search_result_is_not_kept(monkeypatch):
-    monkeypatch.setattr(web.llm, "reply", lambda messages, tools, tool_choice: raise_timeout())
-    monkeypatch.setattr(web.llm, "complete", lambda messages, schema: schema(royalty_free=True, urls=[]))
+    def complete(messages, schema, thinking=True):
+        if schema is web.Plan:
+            raise_timeout()
+        return Answer(royalty_free=True, urls=[])
+
+    monkeypatch.setattr(web.llm, "complete", complete)
 
     answer, seen = web.research("Is RISC-V royalty-free?", Answer, 3)
 
@@ -124,7 +243,7 @@ def test_search_asks_for_the_given_number_of_results_and_keeps_only_relevant_one
 
     def urlopen(request, timeout):
         body = json.loads(request.data)
-        asked.append((body["max_results"], body.get("include_domains")))
+        asked.append((body["max_results"], body.get("include_domains"), timeout))
         return io.BytesIO(json.dumps({"results": [{**RISCV, "score": 0.9}, junk]}).encode())
 
     monkeypatch.setattr(web.urllib.request, "urlopen", urlopen)
@@ -132,7 +251,71 @@ def test_search_asks_for_the_given_number_of_results_and_keeps_only_relevant_one
 
     assert [result["url"] for result in web.search("open ISA")] == [RISCV["url"]]
     web.search("open ISA", 10, ("riscv.org",))
-    assert asked == [(web.MAX_RESULTS, None), (10, ["riscv.org"])]
+    assert asked == [(web.MAX_RESULTS, None, web.SEARCH_TIMEOUT), (10, ["riscv.org"], web.SEARCH_TIMEOUT)]
+    assert web.SEARCH_TIMEOUT < web.TAVILY_TIMEOUT
+
+
+def tavily_answering(monkeypatch, answers):
+    """Tavily answering with answers in turn, an exception raised; returns the waits between attempts."""
+    monkeypatch.setattr(config, "TAVILY_API_KEY", "test")
+    slept = []
+    monkeypatch.setattr(web.time, "sleep", slept.append)
+
+    def urlopen(request, timeout):
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return io.BytesIO(json.dumps(answer).encode())
+
+    monkeypatch.setattr(web.urllib.request, "urlopen", urlopen)
+    return slept
+
+
+def test_tavily_asks_again_when_it_is_busy_or_down_waiting_as_told(monkeypatch):
+    busy = HTTPError("https://api.tavily.com/search", 429, "Too Many Requests", {"Retry-After": "3"}, None)
+    down = HTTPError("https://api.tavily.com/search", 502, "Bad Gateway", {}, None)
+    slept = tavily_answering(monkeypatch, [busy, down, {"results": []}])
+
+    assert web.tavily("search", {"query": "q"}) == {"results": []}
+    assert slept == [3, 4]
+
+
+def test_tavily_does_not_ask_again_when_the_request_is_wrong_or_attempts_are_used_up(monkeypatch):
+    wrong = HTTPError("https://api.tavily.com/search", 400, "Bad Request", {}, None)
+    slept = tavily_answering(monkeypatch, [wrong])
+    with pytest.raises(HTTPError):
+        web.tavily("search", {"query": "q"})
+    assert slept == []
+
+    down = [
+        HTTPError("https://api.tavily.com/search", 503, "Unavailable", {}, None) for _ in range(web.TAVILY_ATTEMPTS)
+    ]
+    slept = tavily_answering(monkeypatch, down)
+    with pytest.raises(HTTPError):
+        web.tavily("search", {"query": "q"})
+    assert len(slept) == web.TAVILY_ATTEMPTS - 1
+
+    slept = tavily_answering(monkeypatch, [URLError(TimeoutError("timed out"))])
+    with pytest.raises(URLError):
+        web.tavily("search", {"query": "q"})
+    assert slept == []
+
+
+def test_read_pages_lose_their_images_and_each_address_is_read_once(monkeypatch):
+    monkeypatch.setattr(config, "TAVILY_API_KEY", "test")
+    page = {"url": "https://acme.example/a", "raw_content": 'Intro ![Logo](https://acme.example/logo.png "Logo") text'}
+    asked = []
+
+    def urlopen(request, timeout):
+        asked.append(json.loads(request.data)["urls"])
+        return io.BytesIO(json.dumps({"results": [page]}).encode())
+
+    monkeypatch.setattr(web.urllib.request, "urlopen", urlopen)
+
+    assert web.extract_pages(["https://acme.example/a"]) == {"https://acme.example/a": "Intro  text"}
+    assert web.extract_pages(["https://acme.example/a"]) == {"https://acme.example/a": "Intro  text"}
+    assert web.extract("https://acme.example/a") == "Intro  text"
+    assert asked == [["https://acme.example/a"], ["https://acme.example/a"]]
 
 
 def test_crawled_pages_and_extract_pages_return_nothing_when_tavily_fails(monkeypatch):
@@ -161,7 +344,7 @@ def test_crawled_pages_and_extract_pages_return_nothing_when_tavily_fails(monkey
 
     monkeypatch.setattr(web.urllib.request, "urlopen", refused)
     assert web.crawled_pages("https://acme.example/") == []
-    assert web.extract_pages(["https://acme.example/a"]) == {}
+    assert web.extract_pages(["https://acme.example/b"]) == {}
 
 
 def test_sitemap_pages_follow_robots_and_sitemap_indexes(monkeypatch):
@@ -208,11 +391,3 @@ def test_shown_accepts_a_link_only_if_the_material_contains_it():
     assert utils.shown("https://www.hm.edu/ainspect2twin", text)
     assert not utils.shown("https://hm.edu/other", text)
     assert not utils.shown(None, text)
-
-
-def reply(*calls):
-    tool_calls = [
-        {"id": f"call{i}", "type": "function", "function": {"name": name, "arguments": json.dumps(arguments)}}
-        for i, (name, arguments) in enumerate(calls)
-    ]
-    return ChatCompletionMessage.model_validate({"role": "assistant", "content": "Plan.", "tool_calls": tool_calls})
