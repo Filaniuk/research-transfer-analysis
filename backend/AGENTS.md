@@ -18,8 +18,9 @@
 - `task dev` : API with reload, docs at http://127.0.0.1:8000/docs
 - `task qa` : ruff format + check
 - `task test` : pytest
-- `uv run python -m report_generator.report --id=<context id> [--fresh] [--phase=N]` (in `backend/`) : build `data/report.pdf`;
-  `--phase=N` stops after phase N (0 is the profile) and writes the PDF with what exists
+- `uv run python -m report_generator.report --id=<context id> [--fresh] [--phase=N [--rerun-last-phase]]` (in `backend/`) :
+  build `data/report.pdf`; `--phase=N` stops after phase N (0 is the profile) and writes the PDF with what exists;
+  `--rerun-last-phase` builds phase N again (the later ones are dropped, the earlier ones kept)
 
 ## Conventions
 

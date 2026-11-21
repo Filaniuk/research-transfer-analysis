@@ -1,3 +1,4 @@
+import json
 from types import SimpleNamespace
 
 from report_generator import config, db
@@ -72,3 +73,38 @@ def test_build_with_a_phase_stops_after_it_and_a_later_run_builds_the_rest(tmp_p
 
     assert service.build("c1").introduction == INTRODUCTION
     assert runs == [0, 1, 2]
+
+
+def test_rerunning_the_last_phase_builds_it_again_drops_the_later_ones_and_keeps_the_earlier_ones(
+    tmp_path, monkeypatch
+):
+    stored_context(tmp_path, monkeypatch)
+    runs = []
+    three_sections(monkeypatch, runs)
+    service.build("c1")
+
+    service.build("c1", phase=2, rerun=True)
+    assert runs == [0, 1, 2, 2]
+
+    report = service.build("c1", phase=1, rerun=True)
+    assert runs == [0, 1, 2, 2, 1]
+    assert (report.profile, report.overview, report.introduction) == (PROFILE, OVERVIEW, None)
+    assert service.saved("c1") == report
+
+
+def test_rerunning_a_phase_whose_saved_section_no_longer_fits_the_schema_keeps_the_earlier_phases(
+    tmp_path, monkeypatch
+):
+    stored_context(tmp_path, monkeypatch)
+    runs = []
+    three_sections(monkeypatch, runs)
+    service.build("c1")
+    state = json.loads(service.saved("c1").model_dump_json())
+    db_state = json.dumps({**state, "introduction": {"from_an_older_schema": True}})
+    with db.transaction() as connection:
+        connection.execute("UPDATE contexts SET report_state_json = ? WHERE id = ?", (db_state, "c1"))
+
+    report = service.build("c1", phase=2, rerun=True)
+
+    assert runs == [0, 1, 2, 2]
+    assert (report.profile, report.overview, report.introduction) == (PROFILE, OVERVIEW, INTRODUCTION)
