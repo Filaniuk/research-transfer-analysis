@@ -40,6 +40,8 @@ REFERENCES = re.compile(
     r"^(?:references|bibliography|literatur(?:verzeichnis)?|quellen(?:verzeichnis)?)\s*$.*?(?=^# Document: |\Z)",
     re.IGNORECASE | re.MULTILINE | re.DOTALL,
 )
+CONTACT = re.compile(r"\b(?:presse|press ?)?(?:kontakt|contact)\b\W{0,3}:[^\n]{0,40}", re.IGNORECASE)
+ROLE_UNIT = re.compile(r"koordin|coordinat|projektträger|förder|funding|programm", re.IGNORECASE)
 MILLIONS = re.compile(r"(\d{1,3}(?:([.,])\d{3})(?:\2\d{3})+)((?: .*)?)$")
 SHORT = (
     (re.compile(r"\bMillionen\b|\bmillions?\b|\bMio\b\.?", re.IGNORECASE), "Mio."),
@@ -154,8 +156,15 @@ def known_institutions(
             log.info("overview: dropped %r, a label, not an institution", it.name)
             continue
         it.role = "funder" if FUNDER.search(it.name) else it.role if it.role in ROLES else "partner"
-        it.units = [unit for unit in it.units if unit.strip().casefold() not in PLACEHOLDERS and named(unit, text)]
         mine = words(it.name)
+        it.units = [
+            unit
+            for unit in it.units
+            if unit.strip().casefold() not in PLACEHOLDERS
+            and named(unit, text)
+            and not ROLE_UNIT.search(unit)
+            and not words(unit) <= mine
+        ]
         first = next((other for other in unique if mine <= words(other.name) or words(other.name) <= mine), None)
         if first is None:
             unique.append(it)
@@ -249,14 +258,15 @@ def period_of(text: str | None, material: str) -> str | None:
 
 
 def related(person: Person, own: str, results: dict[str, dict], project: str, home: Institution | None) -> bool:
-    """Named in own material, or working at the leads' institution and on a web page together with the project."""
-    if named(person.name, own):
+    """Named in own material, or working at the leads' institution and on a web page together with the project;
+    never only as a contact."""
+    if named(person.name, CONTACT.sub("", own)):
         return True
     mine = words(person.institution or "")
     if not home or not (works_at(mine, home) or (mine and mine <= words(home.name))):
         log.info("overview: dropped %s, not at the leads' institution (%s)", person.name, person.institution)
         return False
-    pages = (f"{hit.get('title', '')} {hit['content']}".casefold() for hit in results.values())
+    pages = (CONTACT.sub("", f"{hit.get('title', '')} {hit['content']}".casefold()) for hit in results.values())
     if any(named(person.name, page) and project.casefold() in page for page in pages):
         return True
     log.info("overview: dropped %s, no source ties them to the project", person.name)

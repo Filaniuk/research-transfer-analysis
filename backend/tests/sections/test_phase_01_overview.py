@@ -345,6 +345,38 @@ def test_a_long_affiliation_becomes_the_listed_institution_whose_web_domain_the_
     assert institution_by_email(Person(name="M", institution=hm.name, email="m@hm.edu"), [hm]) is None
 
 
+def test_a_press_contact_is_no_researcher():
+    own = "projekt stadt:up. **kontakt:** ralf kastner unter t 089 1265-1922. autoren: mohan ramesh"
+    page = {"https://hm.edu/news": hit("https://hm.edu/news", own)}
+    home = institution("Hochschule München")
+
+    def kept(name):
+        return related(Person(name=name, institution="Hochschule München"), own, page, "STADT:up", home)
+
+    assert kept("Mohan Ramesh")
+    assert not kept("Ralf Kastner")
+
+
+def test_project_roles_and_the_institution_itself_are_no_units():
+    institutions = [
+        institution("Robert Bosch GmbH", units=["Projektkoordination", "Corporate Research"]),
+        institution("gestigon GmbH", units=["gestigon GmbH"]),
+        institution("TÜV Rheinland", units=["Projektträger"]),
+        institution("Bundesministerium für Wirtschaft", "funder", ["Förderprogramm „Neue Fahrzeugtechnologien“"]),
+    ]
+    text = "robert bosch gmbh projektkoordination corporate research gestigon gmbh tüv rheinland projektträger "
+    text += "bundesministerium für wirtschaft förderprogramm „neue fahrzeugtechnologien“"
+
+    kept = known_institutions(institutions, text)
+
+    assert [(it.name, it.units) for it in kept] == [
+        ("Robert Bosch GmbH", ["Corporate Research"]),
+        ("gestigon GmbH", []),
+        ("TÜV Rheinland", []),
+        ("Bundesministerium für Wirtschaft", []),
+    ]
+
+
 def test_a_ministrys_site_and_email_are_never_those_of_its_topic():
     name = "Bundesministerium für Wirtschaft und Klimaschutz (BMWK/BMWE)"
     hits = [
