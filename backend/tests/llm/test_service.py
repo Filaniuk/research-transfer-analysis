@@ -173,7 +173,7 @@ def test_a_reply_over_the_total_limit_is_asked_again_once(monkeypatch):
 
 def test_a_reply_over_the_total_limit_a_second_time_is_given_up(monkeypatch):
     requests = gateway(monkeypatch, [reply('{"value": 7}') for _ in range(3)])
-    monkeypatch.setattr(service, "REPLY_SECONDS", -1)
+    monkeypatch.setattr(service, "CHUNK_REPLY_SECONDS", -1)
 
     with pytest.raises(TimeoutError):
         service.complete([{"role": "user", "content": "hi"}], Answer, model="m")

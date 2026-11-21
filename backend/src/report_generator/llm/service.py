@@ -17,8 +17,8 @@ from report_generator.llm.utils import validate, within
 log = logging.getLogger(__name__)
 
 TEMPERATURE = 0.5
-SILENCE_SECONDS = 90
-REPLY_SECONDS = 300
+CHUNK_SILENCE_SECONDS = 90
+CHUNK_REPLY_SECONDS = 300
 MAX_RETRIES = 2
 OVERRUN_RETRIES = 1
 MAX_CORRECTIONS = 2
@@ -40,7 +40,7 @@ def client() -> OpenAI:
         api_key=config.LLM_API_KEY,
         base_url=config.LLM_BASE_URL,
         max_retries=MAX_RETRIES,
-        timeout=Timeout(SILENCE_SECONDS, connect=10),
+        timeout=Timeout(CHUNK_SILENCE_SECONDS, connect=10),
     )
 
 
@@ -88,7 +88,7 @@ def complete[T: BaseModel](messages: list[dict], schema: type[T], model: str | N
 
 def reply(messages: list[dict], model: str, label: str, **options) -> ChatCompletionMessage:
     """One streamed reply, logged with its waits and tokens; asked again if it falls silent or breaks off, only once
-    if it runs over REPLY_SECONDS."""
+    if it runs over CHUNK_REPLY_SECONDS."""
     prompt = conversation(messages)
     log.debug("llm: %s %s prompt, %d chars:\n%s", model, label, len(prompt), prompt)
     overruns = 0
@@ -108,7 +108,7 @@ def reply(messages: list[dict], model: str, label: str, **options) -> ChatComple
                 thought = answered = blank = 0
                 ending = ""
                 try:
-                    for event in within(stream, REPLY_SECONDS):
+                    for event in within(stream, CHUNK_REPLY_SECONDS):
                         first = first or time.monotonic()
                         if content is None and event.type == "content.delta":
                             content = time.monotonic()
