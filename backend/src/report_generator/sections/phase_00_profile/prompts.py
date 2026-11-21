@@ -24,6 +24,8 @@ the facts about the project itself for its fact sheet.
 {topics}
 - One fact per person, partner, goal and result, each with the sentence or list line that names it; never combine
   several sentences into one quote.
+- Write each name as the documents do; never complete an initial to a first name: the author line 'Fröhlich, D.'
+  gives 'D. Fröhlich'.
 - Leave out a topic the documents do not state; never write 'not stated' or guess.
 - Only what the documents state about this project. Methods and experiments are not project facts; a dataset, tool or
   work of others that the project only uses is not one of its outputs.

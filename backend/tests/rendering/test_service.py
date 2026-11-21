@@ -61,6 +61,7 @@ REPORT = Report(
             Person(name="Prof. Bob", page="https://hm.edu/kontakte_de/contact_detail_1241.de.html"),
         ],
         institutions=[Institution(name="BSC", description="Supercomputing-Zentrum in Barcelona", email="info@bsc.es")],
+        partners=["Firma Eins", "Firma Zwei"],
     ),
     introduction=Introduction(
         summary="Das Projekt baut eigene Prozessoren.",
@@ -228,10 +229,15 @@ def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
 
     expected = ("FORSCHUNGSBERICHT · 05/2023 – 04/2026", "PROJEKTE", "PROJEKTLEITUNG", "Professorin", "Prof. Bob")
     assert all(text in first for text in (*expected, "BETEILIGTE INSTITUTIONEN", "Seite 1 von 7"))
-    contacts = ("ada@hm.edu", "linkedin.com/in/ada", "Profil auf hm.edu ↗", "info@bsc.es", "PROJEKTSEITE")
+    contacts = ("ada@hm.edu", "Profil auf hm.edu ↗", "info@bsc.es", "PROJEKTSEITE")
     assert all(text in first for text in contacts)
+    assert "linkedin.com/in/ada" not in first
+    assert "Supercomputing-Zentrum" not in first
+    assert all(
+        text in first for text in ("BETEILIGTE INSTITUTIONEN · 3", "WEITERE INSTITUTIONEN · 2", "Firma Eins · Firma")
+    )
     bob = "https://hm.edu/kontakte_de/contact_detail_1241.de.html"
-    assert links == {"mailto:ada@hm.edu", "https://de.linkedin.com/in/ada/", bob, "mailto:info@bsc.es", SITE}
+    assert links == {"mailto:ada@hm.edu", bob, "mailto:info@bsc.es", SITE}
     figures = (
         "PROJEKTEINFÜHRUNG",
         "PROJEKTLOGIK",

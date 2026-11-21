@@ -1,45 +1,93 @@
-OVERVIEW_TASK = """Write page 1 of a German research report about the project described in the documents below.
+OVERVIEW_TASK = """Write page 1 of a German research report about the project described in the documents below, from
+the documents, the fact sheet and the project page only.
 
 - title: the project's short name or acronym as written, at most 5 words, e.g. 'AInspect2Twin'; never the long
   official name.
 - subtitle: the essence of the project in 5 to 7 words, a phrase, not a sentence; never about this report.
-- kpis: 3 to 5 performance indicators of this project that a general reader understands at a glance, numbers only:
-  e.g. funding, number of partners, team members, participants, countries. Never technical counts such as material
-  domains, test structures or model parameters. Never counts of results such as publications, software, prototypes or datasets:
-  section 02 lists those. Never dates, durations, states or levels like TRL. Only numbers stated in the documents or
-  search results, exactly as written; never estimate, round or compute. source: document name and page, or the URL.
 - period: the project duration as 'MM/YYYY – MM/YYYY', null if not stated.
-- leads: only natural persons who lead the project, with their institution and position: their job there, e.g.
-  'Professor für Geoinformation', never their role in the project such as 'Projektleiter'.
-- institutions: the universities and companies participating in this project (not in other projects the documents
-  mention, and never ones only thanked or consulted), coordinator first, at most 9; coordinator: true only for the institution the sources name as coordinator,
-  false for all if none is named; description: what the institution does in general, its field, in at most 5 words,
-  never its role in the project (not 'Projektpartner').
-- Search the web only for what the fact sheet and the documents lack, e.g. funding, duration, leads or partners.
+- kpis: at most 2 organisational figures of the project, e.g. its funding or budget, or the number of pilot sites or
+  test structures, each with the figure exactly as written in the sources; never estimate, round or compute. Never
+  research results or measurements (accuracies, detected objects, test figures), never counts of results such as
+  publications, never dates, durations or levels like TRL, and never counts of the people or institutions: the page
+  counts those itself. label: what the figure is, in 1 to 3 words, e.g. 'Förderung'; never the figure itself. Each
+  figure once, even if two sources name it differently. source: document name and page, or the URL.
+- leads, researchers, institutions: as described in the answer schema. Every author of the project's papers and
+  presentations who does not lead the project is a researcher: go through every author line, e.g. 'Hoegner, L¹,
+  Dalvi, VG², Fröhlich, D²', and every team list or slide, and list each name in it. Only people and institutions that take part in this
+  project, never ones only thanked, cited or consulted, never those of other projects the documents mention.
+  Give each person's institution, their job there (e.g. 'Professor für Geoinformation', never their project role)
+  and their email as written in the sources. Write each name as the sources do; never complete an initial to a first
+  name: the author line 'Fröhlich, D.' gives 'D. Fröhlich'.
+  institutions: the universities and companies that take part, coordinator first, then the funders, each with the
+  faculties, departments or institutes that take part as the sources name them; description: what the institution does
+  in general, in at most 5 words, never its project role.
 - All text in German.
 
 # Project fact sheet
 {profile}
 
+# Project page
+{page}
+
 # Documents
 {documents}"""
 
-KPI_TASK = """Find 3 to 5 performance indicators of the project "{project}" that a general reader understands at a
-glance, numbers only: e.g. total budget, EU funding, number of partners, countries, team members, participants. Never
-technical counts such as material domains, test structures or model parameters, never counts of results such as
-publications, software or prototypes, and never dates, durations, states or levels like TRL. Use the material below and the web; only numbers stated there, exactly as written, never estimated or
-computed. All labels in German.
+PARTICIPANTS_TASK = """Find everyone who takes part in the research project "{project}" and every body that funds it,
+for a German research report. The project page and the fact sheet below are the starting points; search the web for what
+they lack.
 
-# Material
-{material}"""
+- leads: the people who lead the project.
+- researchers: the scientific staff, doctoral students and other people who work on the project, e.g. the authors of
+  its papers and presentations. Never the leads.
+- institutions: the universities and companies that take part, the funders and sponsors (a body that finances the
+  project counts, even if it appears only on the project page), and for each university or company the faculties,
+  departments, institutes or chairs that take part, as the sources name them. coordinator first, then partners, then
+  funders; description: what the institution does in general, in at most 5 words, never its project role.
+- Give each person's institution and their job there, never their role in the project. Write each name as the
+  sources do; never complete an initial to a first name unless a source gives it.
+- Only people and institutions that take part in or fund this project, never ones only thanked, cited or consulted,
+  never those of other projects. Only what the project page, the documents or the search results state; never your own
+  knowledge. All text in German.
 
-PERSON_TASK = """Find the official email address, the LinkedIn profile and the official staff or contact page of
-{name} ({institution}), who leads the project "{project}". Search for the person with their institution, e.g.
-"{name} {institution}", not with the project name: staff and contact pages rarely mention projects. Also give the one
-institution (university or company) they lead it from and their job there, e.g. 'Professor für Geoinformation', never
-their role in the project. Prefer the official staff or project page. Return null for anything the search results do
-not show; never construct an email address and never pick a profile of a different person with the same name."""
+# Project fact sheet
+{profile}
 
-INSTITUTION_TASK = """Find a general contact email of the organization "{name}", a partner in the project
-"{project}", e.g. on its contact or imprint page. Return null for anything the search results do not show; never construct an email
-address."""
+# Project page {url}
+{page}"""
+
+TEAM_TASK = """List every person the documents below name as working on the research project "{project}".
+
+- Go through every author line of its papers and presentations, e.g. 'Hoegner, L¹, Dalvi, VG², Fröhlich, D²' gives
+  three people, every team list or slide and every contact person, and list each name once.
+- Write each name as the documents do; never complete an initial to a first name: 'Fröhlich, D.' gives 'D. Fröhlich'.
+- Give their institution, their job there (never their project role) and their email if the documents state them.
+- Only natural persons; never people only cited or thanked, never those of other projects. If there is no one, give an
+  empty list, never a sentence.
+
+# Documents
+{documents}"""
+
+STAFF_TASK = """Find the scientific staff who work on the research project "{project}" at {institution}, for a German
+research report: research associates (wissenschaftliche Mitarbeitende), doctoral students and engineers.
+
+- Look at the project page, the team pages of the units that take part ({units}), the staff and group pages of the
+  project leads ({leads}) and the author lists of the project's papers and talks.
+- Only people a source names together with this project, e.g. as its staff or as authors of its papers; never people
+  who only work in the same institute or group, never the leads themselves and never your own knowledge.
+- Each name as the source writes it, with their institution; leave out a job or email no source shows.
+
+# Project page {url}
+{page}"""
+
+PARTNERS_TASK = """Find every institution that takes part in the research project "{project}", for a German research
+report: universities, research institutes, companies, public bodies and funders that work on, fund or provide pilot
+sites for it. Known so far: {known}.
+
+- Search for the project with partner, cooperation, consortium and funding, and look at its project page and news.
+- Only institutions a source names as taking part in or funding this project; never ones only thanked for advice,
+  cited or of other projects, and never your own knowledge. An empty list if there are no more.
+- description: what the institution does in general, in at most 5 words, never its project role. role: 'coordinator',
+  'partner' or 'funder'. units: its faculties or institutes that take part, as the sources name them.
+
+# Project page {url}
+{page}"""

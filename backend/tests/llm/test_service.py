@@ -189,7 +189,7 @@ def test_a_call_without_thinking_switches_it_off_and_a_normal_call_leaves_it_to_
 
     off, on = requests
     assert off["model"] == on["model"] == "Qwen/test"
-    assert off["temperature"] == on["temperature"] == 0.7
+    assert off["temperature"] == on["temperature"] == 0.5
     assert off["chat_template_kwargs"] == {"enable_thinking": False}
     assert "chat_template_kwargs" not in on
 
