@@ -16,7 +16,7 @@ from report_generator.llm.utils import validate, within
 
 log = logging.getLogger(__name__)
 
-TEMPERATURE = 0.7
+TEMPERATURE = 0.5
 SILENCE_SECONDS = 90
 REPLY_SECONDS = 300
 MAX_RETRIES = 2
