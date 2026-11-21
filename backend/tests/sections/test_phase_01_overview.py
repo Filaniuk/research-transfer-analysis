@@ -345,6 +345,17 @@ def test_a_long_affiliation_becomes_the_listed_institution_whose_web_domain_the_
     assert institution_by_email(Person(name="M", institution=hm.name, email="m@hm.edu"), [hm]) is None
 
 
+def test_a_ministrys_site_and_email_are_never_those_of_its_topic():
+    name = "Bundesministerium für Wirtschaft und Klimaschutz (BMWK/BMWE)"
+    hits = [
+        hit("https://www.klimaschutz.de/kontakt", "agentur@klimaschutz.de"),
+        hit("https://www.bmwk.de/kontakt", "info@bmwk.bund.de"),
+    ]
+
+    assert website_in(hits, name) == "https://www.bmwk.de/"
+    assert domain_email(hits, name) == "info@bmwk.bund.de"
+
+
 def test_names_from_a_publication_list_are_turned_round_and_abbreviated_surnames_dropped():
     people = [Person(name="Li, P."), Person(name="R. Ch."), Person(name="Pechinger, Mathias")]
     text = "li, p., r. ch., pechinger, m."

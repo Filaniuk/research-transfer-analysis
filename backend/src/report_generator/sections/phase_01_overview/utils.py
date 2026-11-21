@@ -387,8 +387,13 @@ def linkedin_in(hits: list[dict], name: str) -> str | None:
 
 
 def site_words(name: str) -> set[str]:
-    """Name words its own web address would carry, e.g. 'nemetschek'."""
-    return {it for word in words(name) if len(word) >= 5 for it in spellings(word)}
+    """Name words its own web address would carry, e.g. 'nemetschek', and 'bmwk' from '(BMWK)'; never the topic after
+    'für', since klimaschutz.de is not the 'Bundesministerium für Wirtschaft und Klimaschutz'."""
+    head = re.split(r"\s(?:für|for|of)\s", name, maxsplit=1)[0]
+    brackets = (it.casefold() for group in re.findall(r"\(([^)]*)\)", name) for it in re.split(r"[/,\s]+", group))
+    return {it for word in words(head) if len(word) >= 5 for it in spellings(word)} | {
+        it for it in brackets if len(it) >= 3
+    }
 
 
 def website_in(hits: list[dict], name: str) -> str | None:
