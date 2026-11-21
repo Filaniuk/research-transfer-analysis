@@ -87,6 +87,16 @@ def batches(sources: list[Source], chars: int) -> list[list[Source]]:
     return groups
 
 
+def pieces(text: str, chars: int) -> list[str]:
+    """The text in parts of whole lines, each at most chars long unless one line alone is longer."""
+    parts = [""]
+    for line in text.splitlines(keepends=True):
+        if parts[-1] and len(parts[-1]) + len(line) > chars:
+            parts.append("")
+        parts[-1] += line
+    return [part for part in parts if part.strip()]
+
+
 def fit(fields: list[tuple[object, str, int]]) -> None:
     """Rewrites each (owner, attribute, words) text over its word limit, never cut with '…'."""
     texts = llm.condense([(getattr(owner, name), words) for owner, name, words in fields])

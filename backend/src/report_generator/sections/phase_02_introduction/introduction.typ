@@ -58,43 +58,51 @@
   )
 }
 
-// Each kind of result: how many, what, and every item by name, linked to its page
+// A numbered list per kind of result; publications full width below
 #let outputs(items, text-labels) = {
   let color(it) = if it.planned { muted } else { accent }
-  let item(it) = if it.url != none { link(it.url, text(fill: accent)[#it.name ↗]) } else { it.name }
+  let entry(it) = {
+    if it.url != none { link(it.url, text(fill: accent)[#it.name ↗]) } else { it.name }
+    if it.about != "" [ – #it.about]
+    if it.url == none { text(fill: muted)[ (#text-labels.no-link)] }
+  }
+  let kind(it) = block(width: 100%, fill: tint, inset: 0.8em, stroke: (top: 2pt + color(it)))[
+    #set par(justify: false)
+    #let planned = if it.planned { " · " + text-labels.planned } else { "" }
+    #label(text-labels.output-kinds.at(it.kind) + " · " + str(it.items.len()) + planned, fill: color(it))
+    #set text(font: sans, size: small)
+    #enum(spacing: 0.55em, ..it.items.map(entry))
+  ]
+  grid(columns: (1fr, 1fr), gutter: 0.8em, ..items.filter(it => it.kind != "publications").map(kind))
+  for it in items.filter(it => it.kind == "publications") { block(above: 0.8em, kind(it)) }
+}
+
+// One card per group of stakeholders; each gain on a ruled line behind a square in the card's colour
+#let beneficiaries(items, text-labels) = {
+  let color(index) = palette.at(calc.rem(index, palette.len()))
+  let gain(benefit, fill) = block(width: 100%, inset: (top: 0.55em), stroke: (top: 0.5pt + rule), grid(
+    columns: (auto, 1fr),
+    column-gutter: 0.5em,
+    pad(top: 0.3em, square(size: 0.42em, fill: fill)),
+    text(font: sans, size: 10pt, benefit),
+  ))
+  set par(justify: false)
   grid(
     columns: (1fr,) * items.len(),
     column-gutter: 0.8em,
     fill: tint,
     inset: 0.8em,
-    stroke: (x, y) => (top: 2pt + color(items.at(x))),
-    ..items.map(it => stack(
-      spacing: 0.6em,
-      text(font: sans, size: 22pt, weight: "bold", fill: color(it), str(it.items.len())),
-      text(font: sans, size: 10.5pt, it.label),
-      if it.planned { label(text-labels.planned) },
-      ..it.items.map(entry => text(font: sans, size: small, item(entry))),
-    )),
+    stroke: (x, y) => (top: 2pt + color(x)),
+    ..items
+      .enumerate()
+      .map(((index, it)) => stack(
+        spacing: 0.6em,
+        label(text-labels.stakeholder-kinds.at(it.kind, default: ""), fill: color(index)),
+        text(font: sans, size: 11pt, weight: "bold", it.group),
+        ..it.benefits.map(benefit => gain(benefit, color(index))),
+      )),
   )
 }
-
-// Who profits: the group in bold and what it gains, one coloured bar each
-#let beneficiaries(items) = grid(
-  columns: (1fr,) * items.len(),
-  column-gutter: 0.8em,
-  ..items
-    .enumerate()
-    .map(((index, it)) => block(
-      width: 100%,
-      inset: (left: 0.8em, y: 0.3em),
-      stroke: (left: 3pt + palette.at(calc.rem(index, palette.len()))),
-      stack(spacing: 0.6em, text(font: sans, size: 11pt, weight: "bold", it.group), text(
-        font: sans,
-        size: 10pt,
-        it.benefit,
-      )),
-    )),
-)
 
 #let introduction(it, text-labels) = {
   section-header(2, text-labels.introduction, text-labels.introduction-subtitle)
@@ -117,8 +125,7 @@
     }
     #if it.beneficiaries.len() > 0 {
       subsection-title(2, text-labels.beneficiaries)
-      set par(justify: false)
-      beneficiaries(it.beneficiaries)
+      beneficiaries(it.beneficiaries, text-labels)
     }
   ]
 }

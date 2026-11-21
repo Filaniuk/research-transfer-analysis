@@ -71,12 +71,20 @@ REPORT = Report(
         steps=[Step(title="Im Simulator testen", text="Fußgänger laufen im Simulator.", technologies=["CARLA"])],
         outputs=[
             Output(
-                label="Fachartikel",
-                items=[Item(name="Walk-the-Talk", url="https://github.com/hm/walk-the-talk"), Item(name="HABIT")],
+                kind="publications",
+                items=[
+                    Item(kind="publications", name="Walk-the-Talk", url="https://github.com/hm/walk-the-talk"),
+                    Item(kind="publications", name="HABIT", year="2025"),
+                ],
             ),
-            Output(label="Prototyp", planned=True, items=[Item(name="Demo")]),
+            Output(
+                kind="prototypes", planned=True, items=[Item(kind="prototypes", name="Demo", about="Erster Aufbau")]
+            ),
         ],
-        beneficiaries=[Beneficiary(group="Autohersteller", benefit="Sicherere Tests")],
+        beneficiaries=[
+            Beneficiary(kind="government", group="Kommunen", benefits=["Bessere Planung"]),
+            Beneficiary(kind="organizations", group="Autohersteller", benefits=["Sicherere Tests", "Weniger Kosten"]),
+        ],
     ),
     relevant_articles=RelevantArticles(articles=[ARTICLE]),
     problems=Problems(
@@ -244,12 +252,18 @@ def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
         "AKTUELLER STAND",
         "2.3 SO GEHT DAS PROJEKT VOR",
         "2.4 WAS DABEI HERAUSKOMMT",
-        "GEPLANT",
+        "PROTOTYPEN · 1 · GEPLANT",
+        "Demo – Erster Aufbau (kein Link)",
+        "PUBLIKATIONEN · 2",
         "2.5 WER PROFITIERT",
+        "STAAT",
+        "ORGANISATIONEN",
+        "Kommunen",
+        "Autohersteller",
         "Sicherere Tests",
-        "Walk-the-Talk",
+        "Weniger Kosten",
         "Walk-the-Talk ↗",
-        "HABIT",
+        "HABIT (kein Link)",
         "Im Simulator testen",
         "CARLA",
     )

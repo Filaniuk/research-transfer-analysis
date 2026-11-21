@@ -21,7 +21,7 @@ WORDS = {"name": 5, "product": 20, "solution": 20, "meaning": 20, "payer": 6, "r
 def build(context: Context, report: Report) -> BusinessModels:
     """The core asset from the documents, then the business models scored with sourced reasons from the web."""
     overview, introduction, documents = report.overview, report.introduction, separate_pages(context.documents)
-    outputs = "\n".join(f"- {output.label}: {item.name}" for output in introduction.outputs for item in output.items)
+    outputs = "\n".join(f"- {output.kind}: {item.name}" for output in introduction.outputs for item in output.items)
     task = prompts.ASSET_TASK.format(
         title=overview.title,
         subtitle=overview.subtitle,
@@ -39,7 +39,8 @@ def build(context: Context, report: Report) -> BusinessModels:
         problem=introduction.logic.problem,
         approach=introduction.logic.approach,
         goal=introduction.logic.goal,
-        beneficiaries="; ".join(f"{it.group}: {it.benefit}" for it in introduction.beneficiaries) or "unknown",
+        beneficiaries="; ".join(f"{it.group}: {', '.join(it.benefits)}" for it in introduction.beneficiaries)
+        or "unknown",
     )
     found, seen = web.research(task, Models, MAX_SEARCHES)
     categories = found.categories[:MAX_CATEGORIES]

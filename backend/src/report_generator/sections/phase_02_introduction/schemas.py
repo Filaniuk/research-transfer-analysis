@@ -1,5 +1,10 @@
+from typing import Literal
+
 from pydantic import BaseModel, Field
 from pydantic.json_schema import SkipJsonSchema
+
+Kind = Literal["publications", "datasets", "software", "prototypes", "awards", "patents"]
+KINDS: tuple[Kind, ...] = Kind.__args__
 
 
 class Logic(BaseModel):
@@ -15,8 +20,15 @@ class Step(BaseModel):
 
 
 class Beneficiary(BaseModel):
-    group: str = Field(description="Who, 1 to 3 words, e.g. 'Autohersteller'")
-    benefit: str = Field(description="What they gain, at most 8 words")
+    group: str = Field(description="Who exactly profits most, 1 to 5 words, e.g. 'Kommunen und Verkehrsbehörden'")
+    benefits: list[str] = Field([], description="3 or 4 concrete gains the results bring them, each at most 10 words")
+    kind: SkipJsonSchema[str] = ""
+
+
+class Stakeholders(BaseModel):
+    government: Beneficiary = Field(description="The state: ministries, cities and public authorities")
+    organizations: Beneficiary = Field(description="Companies, research institutions and associations")
+    people: Beneficiary = Field(description="Citizens, road users, patients or workers")
 
 
 class Term(BaseModel):
@@ -29,19 +41,49 @@ class Glossary(BaseModel):
 
 
 class Item(BaseModel):
-    name: str = Field(description="Its short name exactly as in the sources, never translated, e.g. 'HABIT'")
+    kind: Kind = Field(description="What kind of result it is")
+    name: str = Field(
+        description="A publication's full title exactly as on its page; otherwise its own name exactly as in the "
+        "sources, without words for its kind, e.g. 'HABIT', not 'HABIT dataset'"
+    )
+    about: str = Field("", description="Not for publications: what it is, a plain German phrase of at most 8 words")
     url: str | None = Field(None, description="Its own page, exactly as in the documents or search results")
     year: str = Field("", description="The year it was published or released, 'YYYY'")
-
-
-class Output(BaseModel):
-    label: str = Field(description="What kind, 1 to 3 plain words in the project's own terms, e.g. 'Datensätze'")
     planned: bool = Field(False, description="True if still planned, not yet achieved")
-    items: list[Item] = Field([], description="Every single result of this kind, one entry each")
 
 
 class Results(BaseModel):
-    outputs: list[Output] = Field([], description="2 to 4 kinds of countable results, achieved or planned")
+    items: list[Item] = Field([], description="Every single result of the project, one entry each")
+
+
+class Paper(BaseModel):
+    title: str = Field(description="The full title exactly as written")
+    url: str | None = Field(None, description="The link given with it to the paper itself, exactly as written")
+    year: str = Field("", description="The year given with it, 'YYYY'")
+
+
+class Listing(BaseModel):
+    papers: list[Paper] = Field([], description="Every entry of the list, one each, in its order")
+
+
+class Output(BaseModel):
+    kind: Kind
+    planned: bool = False
+    items: list[Item] = []
+
+
+class Verdict(BaseModel):
+    number: int = Field(description="The number of the result")
+    own_page: bool = Field(description="True if the page is this very result's own page and shows a result of its kind")
+    by_others: bool = Field(description="True if the page shows that others made it and the project only uses it")
+    reason: str = Field(description="Why, at most 12 words")
+    about: str = Field(
+        "", description="Not for publications: what the page shows the result is and is for, at most 8 words"
+    )
+
+
+class Verdicts(BaseModel):
+    verdicts: list[Verdict] = Field([], description="One per result")
 
 
 class Introduction(BaseModel):
@@ -50,5 +92,7 @@ class Introduction(BaseModel):
     status: str = Field(description="The current state of the project in 1 or 2 short, plain sentences")
     glossary: list[Term] = Field([], description="At most 5 technical terms the texts could not avoid")
     steps: list[Step] = Field([], description="The 2 to 6 most important steps, in the order the project works")
-    beneficiaries: list[Beneficiary] = Field([], description="The 3 groups that profit most")
+    # fields, not a list: a list made the model add groups until it timed out
+    stakeholders: Stakeholders | None = Field(None, description="The 3 groups of stakeholders that profit most")
+    beneficiaries: SkipJsonSchema[list[Beneficiary]] = []
     outputs: SkipJsonSchema[list[Output]] = []

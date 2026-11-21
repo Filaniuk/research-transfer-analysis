@@ -33,7 +33,7 @@ REPORT = Report(
         logic=Logic(problem="p", approach="a", goal="g"),
         status="s",
         steps=[Step(title="Schäden erkennen", text="KI findet Risse.")],
-        beneficiaries=[Beneficiary(group="Bauwerksbetreiber", benefit="Schnellere Prüfung")],
+        beneficiaries=[Beneficiary(group="Bauwerksbetreiber", benefits=["Schnellere Prüfung"])],
     ),
 )
 CONTEXT = Context(id="c1", title="x", files=[], documents=[Document(name="a.pdf", pages=[Page(number=1, text=PAPER)])])
