@@ -15,7 +15,7 @@ HARDWARE = re.compile(r"\b(?:[CGT]PUs?|RTX|GTX)\b", re.IGNORECASE)
 CITATION = re.compile(r"\s*\[?https?://[^\s\]]+\]?")
 MAX_TECHNOLOGIES, MAX_ITEMS = 4, 12
 HOSTS = {"github.com": "software", "gitlab.com": "software", "arxiv.org": "publications"}
-ARXIV = re.compile(r"arxiv\.org/(?:pdf|html)/([^/?#]+?)(?:\.pdf)?$")
+ARXIV = re.compile(r"(?:ar5iv\.labs\.)?arxiv\.org/(?:pdf|html)/([^/?#]+?)(?:\.pdf)?$")
 GENERIC = {"llm", "llms", "ki", "ai", "kamera", "kameras", "sensor", "sensoren", "software", "motioncapture"}
 
 

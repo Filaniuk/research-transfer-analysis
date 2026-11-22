@@ -420,6 +420,10 @@ def test_a_link_given_to_two_results_stays_with_the_one_its_page_names(monkeypat
     ]
 
 
+def test_an_ar5iv_page_is_linked_at_its_arxiv_abstract():
+    assert phase_utils.address("https://ar5iv.labs.arxiv.org/html/1803.10892") == "https://arxiv.org/abs/1803.10892"
+
+
 def test_a_link_glued_onto_another_address_is_read_at_its_own(monkeypatch):
     own_page = "https://leopard.example/receive/77057"
     read = serve(monkeypatch, {own_page: "Seating and motion sickness. Bob Stone"})

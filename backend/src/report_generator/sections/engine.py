@@ -31,7 +31,7 @@ SECTIONS = {
 DEPENDENCIES = {
     "overview": ["profile"],
     "introduction": ["overview"],
-    "relevant_articles": ["overview"],
+    "relevant_articles": ["introduction"],
     "problems": ["introduction"],
     "business_models": ["introduction"],
     "competition": ["business_models"],

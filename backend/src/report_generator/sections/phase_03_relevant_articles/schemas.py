@@ -1,4 +1,5 @@
 from pydantic import BaseModel, Field
+from pydantic.json_schema import SkipJsonSchema
 
 
 class Article(BaseModel):
@@ -10,5 +11,21 @@ class Article(BaseModel):
     url: str = Field(description="Its page at the publisher, the DOI, arXiv or a repository, exactly as found")
 
 
+class Picks(BaseModel):
+    article_1: Article | None = None
+    article_2: Article | None = None
+    article_3: Article | None = None
+    article_4: Article | None = None
+    article_5: Article | None = None
+    article_6: Article | None = None
+    article_7: Article | None = None
+    article_8: Article | None = None
+
+
 class RelevantArticles(BaseModel):
-    articles: list[Article] = Field([], description="The 4 to 6 most relevant articles by others, most relevant first")
+    # fields, not a list: a list made the model write on until it timed out
+    picks: Picks | None = Field(
+        None,
+        description="The 7 or 8 most relevant articles by others, most relevant first, at most 3 on the same topic",
+    )
+    articles: SkipJsonSchema[list[Article]] = []

@@ -41,14 +41,15 @@ def test_sections_that_do_not_depend_on_each_other_are_built_at_the_same_time(mo
         {
             "profile": done(Profile()),
             "overview": done(OVERVIEW),
-            "introduction": meets(INTRODUCTION),
+            "introduction": done(INTRODUCTION),
             "relevant_articles": meets(RelevantArticles()),
+            "problems": meets(Problems()),
         },
     )
 
     report = engine.run(CONTEXT, Report(), lambda report: None)
 
-    assert (report.introduction, report.relevant_articles) == (INTRODUCTION, RelevantArticles())
+    assert (report.relevant_articles, report.problems) == (RelevantArticles(), Problems())
 
 
 def test_a_section_starts_only_once_the_one_it_depends_on_is_saved(monkeypatch):
@@ -104,9 +105,10 @@ def test_a_failed_section_stops_the_ones_after_it_but_not_the_ones_beside_it(mon
         {
             "profile": done(Profile()),
             "overview": done(OVERVIEW),
-            "introduction": fails,
+            "introduction": done(INTRODUCTION),
             "relevant_articles": articles,
-            "problems": lambda context, report: built.append("problems") or Problems(),
+            "business_models": fails,
+            "competition": lambda context, report: built.append("competition"),
         },
     )
 
