@@ -61,7 +61,7 @@
     set text(font: sans, fill: item.ink, hyphenate: true)
     set par(justify: false, leading: 0.4em)
     text(size: 12pt + 1.5pt * item.weight, weight: "bold", item.mark)
-    if r.width * 1pt > 2cm and r.height * 1pt > 1.5cm {
+    if r.width * 1pt > 1.2cm and r.height * 1pt > 1.2cm {
       linebreak()
       text(size: small + 0.5pt * (item.weight - 1), weight: "bold", item.title)
     }
@@ -128,17 +128,28 @@
   align(center + horizon, text(font: sans, size: small, weight: "bold", fill: ink, mark)),
 ))
 
+// The document or page that shows the item
+#let origin(it, text-labels) = if it.origin.starts-with("http") {
+  link(it.origin, text(font: sans, size: small, fill: accent)[#text-labels.found-in: #bare(it.origin).split("/").first() ↗])
+} else if it.origin != "" {
+  text(font: sans, size: small, fill: muted)[#text-labels.found-in: #it.origin]
+}
+
 // One row per item: what and where on the left, status and solution on the right
 #let rows(heading, items, text-labels) = {
+  let column(..parts) = stack(spacing: 0.9em, ..parts.pos().filter(part => part != none))
   let titled(badge, it) = grid(
     columns: (auto, 1fr),
-    column-gutter: 0.5em,
-    row-gutter: 0.5em,
-    badge, text(font: sans, size: 11pt, weight: "bold", it.title),
-    [], label([#text-labels.affects: #if it.affects != "" { it.affects } else { text-labels.whole-project }]),
-    [], text(font: sans, size: 10pt, fill: muted, it.impact),
+    column-gutter: 0.6em,
+    badge,
+    column(
+      text(font: sans, size: 11pt, weight: "bold", it.title),
+      label([#text-labels.affects: #if it.affects != "" { it.affects } else { text-labels.whole-project }]),
+      text(font: sans, size: 10pt, fill: muted, it.impact),
+      origin(it, text-labels),
+    ),
   )
-  let line(name, body) = if body != "" [#label(name) #h(0.2em) #text(font: sans, size: 10pt, body) \ ]
+  let line(name, body) = if body != "" [#label(name) #h(0.3em) #text(font: sans, size: 10pt, body)]
   let chip(approach) = box(fill: tint, radius: 2pt, inset: (x: 0.45em, y: 0.3em), text(
     font: sans,
     size: small,
@@ -150,21 +161,20 @@
   let row((badge, it, state, lines)) = block(
     width: 100%,
     spacing: 0pt,
-    inset: (y: 0.8em),
+    inset: (y: 1.1em),
     stroke: (bottom: 0.4pt + rule),
     grid(
       columns: (1fr, 1.25fr),
-      column-gutter: 1.4em,
+      column-gutter: 1.6em,
       titled(badge, it),
-      [
-        #if state != none [#state \ #v(0.1em)]
-        #lines.map(((name, body)) => line(name, body)).join()
-        #v(0.1em)
-        #if it.approach != "" { chip(it.approach) } #h(0.5em) #source(it)
-      ],
+      column(
+        state,
+        ..lines.map(((name, body)) => line(name, body)),
+        if it.approach != "" or it.url != none [#if it.approach != "" { chip(it.approach) } #h(0.5em) #source(it)],
+      ),
     ),
   )
-  set par(justify: false, leading: 0.65em)
+  set par(justify: false, leading: 0.7em)
   // rows never split; the heading stays with the first row
   block(breakable: false, above: 1.8em, heading + row(items.first()))
   for item in items.slice(1) {

@@ -102,8 +102,18 @@ REPORT = Report(
                 suggestion="Ein gemeinsames Austauschformat für alle Geräte festlegen.",
                 source="BASt 2023",
                 url=DACL,
+                origin="https://ainspect.example/final-report",
             ),
-            Problem(title="Wenige Bilder", impact="i", severity=2, evidence="e", status="solved", reason="r", done="d"),
+            Problem(
+                title="Wenige Bilder",
+                impact="i",
+                severity=2,
+                evidence="e",
+                status="solved",
+                reason="r",
+                done="d",
+                origin="paper.pdf",
+            ),
         ],
         risks=[
             Risk(
@@ -300,13 +310,15 @@ def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
         "Formate passen nicht zusammen",
         "Adapter für Datenformate",
         "BASt 2023 ↗",
+        "Quelle: ainspect.example ↗",
+        "Quelle: paper.pdf",
         "4.2 MÖGLICHE SCHWIERIGKEITEN",
         "BETRIFFT: IM SIMULATOR TESTEN",
         "VORBEUGEN",
         "Stapelverarbeitung",
     )
     assert all(text in fourth for text in problems)
-    assert problem_links == {DACL}
+    assert problem_links == {DACL, "https://ainspect.example/final-report"}
     business = (
         "05",
         "TRANSFER-GESCHÄFTSMODELL",
@@ -391,3 +403,21 @@ def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
     assert not any(text in seventh for text in ("HIER STEHT", "WER GEBRAUCHT", "GELD UND FÖRDERUNG", "BESCHRIEBEN"))
     assert {IESE, FUND, INFINEON} <= market_links
     assert fonts == {"Carlito-Regular", "Carlito-Bold", "LiberationSerif", "LiberationSerif-Italic"}
+
+
+def test_every_narrow_problem_tile_shows_its_title():
+    titles = ["Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta", "Eta"]
+    problems = [
+        Problem(title=title, impact="i", severity=severity, evidence="e", status="partial", reason="r")
+        for title, severity in zip(titles, [5, 5, 4, 4, 3, 3, 3])
+    ]
+    risks = [
+        Risk(title=f"Schwierigkeit {mark}", impact="i", severity=severity, basis="b")
+        for mark, severity in zip("ABCD", [4, 3, 4, 3])
+    ]
+    report = Report(overview=Overview(title="T", subtitle="s"), problems=Problems(problems=problems, risks=risks))
+
+    with pymupdf.open(stream=render(report), filetype="pdf") as pdf:
+        text = "".join(page.get_text() for page in pdf)
+
+    assert {title: text.count(title) for title in titles} == dict.fromkeys(titles, 2)
