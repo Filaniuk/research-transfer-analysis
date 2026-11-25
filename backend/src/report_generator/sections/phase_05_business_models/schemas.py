@@ -1,21 +1,21 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from report_generator.sections.phase_02_introduction.schemas import Term
 
 
 class Asset(BaseModel):
-    name: str = Field(description="The core asset in 2 to 5 plain German words, e.g. 'KI-Bauwerkszwilling'")
+    name: str = Field(description="The core asset in 2 to 5 plain German words, e.g. 'Offene Chiparchitektur'")
     product: str = Field(description="What a customer could buy and in what form, plain German, at most 20 words")
     solution: str = Field(
         description="What work, cost or risk it removes for customers, plain German, at most 20 words"
     )
-    quote: str = Field(description="Words copied verbatim from the documents that show the asset")
+    quote: str = Field(description="A passage copied character by character from the documents that shows the asset")
     access: str = Field(description="'open' (open source or open data), 'protected' or 'unclear'")
     access_quote: str = Field("", description="Words copied verbatim from the documents that show the access")
 
 
 class Category(BaseModel):
-    name: str = Field(description="A way of earning money in this field, 1 to 3 plain German words")
+    name: str = Field(description="A business model, named for this field, 1 to 3 plain German words")
 
 
 class Link(BaseModel):
@@ -24,7 +24,7 @@ class Link(BaseModel):
 
 
 class Rationale(BaseModel):
-    score: int = Field(description="1 (weak) to 3 (strong)")
+    score: int = Field(description="1 (weak) to 5 (strong)")
     why: str = Field(description="One concrete fact that explains the score, plain German, at most 20 words")
     sources: list[Link] = Field([], description="1 to 3 search results that show it")
 
@@ -43,9 +43,28 @@ class Model(BaseModel):
 
 
 class Models(BaseModel):
-    categories: list[Category] = Field([], description="The 6 to 10 ways companies earn money in this field")
-    models: list[Model] = Field([], description="The 3 or 4 categories with the strongest potential")
+    categories: list[Category] = Field(description="The 6 to 10 business models that fit this research, software first")
+    models: list[Model] = Field(description="4 different categories with the strongest potential, always the first")
     glossary: list[Term] = Field([], description="At most 3 terms the texts could not avoid")
+
+    @model_validator(mode="after")
+    def comparable(self) -> "Models":
+        """6 to 10 listed, 4 different rated, software among them."""
+        if not 6 <= len(self.categories) <= 10:
+            raise ValueError(f"name 6 to 10 business models, not {len(self.categories)}")
+        rated = {model.category for model in self.models if 1 <= model.category <= len(self.categories)}
+        if len(rated) < 4 or 1 not in rated:
+            raise ValueError("rate 4 different categories of your list, always the first, software")
+        return self
+
+
+class Support(BaseModel):
+    key: str = Field(description="The key of the reason and its source, e.g. 'S1'")
+    quote: str = Field("", description="A passage of the source that states the reason, copied exactly; else empty")
+
+
+class Supports(BaseModel):
+    items: list[Support] = Field([], description="One per reason and source")
 
 
 class BusinessModels(BaseModel):

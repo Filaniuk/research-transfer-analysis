@@ -11,8 +11,8 @@
   align(center + horizon, text(font: sans, size: 11pt, weight: "bold", fill: ink, code)),
 )
 
-// One to three filled dots
-#let dots(score) = box(stack(dir: ltr, spacing: 3pt, ..range(3).map(index => circle(
+// One to five filled dots
+#let dots(score) = box(stack(dir: ltr, spacing: 3pt, ..range(5).map(index => circle(
   radius: 3.5pt,
   fill: if index < score { accent } else { rule },
 ))))
