@@ -2,26 +2,42 @@ MARKET_TASK = """Who already offers what the core asset of the research project 
 a German transfer report read by a general audience and the project leads.
 
 Search broadly for every kind of competitor, whatever its business model: companies, start-ups, service providers,
-open-source projects and research spin-offs that offer the same or nearly the same to the same customers, in Europe,
-the USA and elsewhere. The business models below are only names to reuse; never limit the search to them.
+open-source projects and research spin-offs that offer the same kind of thing as the core asset to the same
+customers, in Europe, the USA and elsewhere. Search for offers, not for market reports: the words a buyer would type
+to find such a product, in German and in English; 'alternatives to' a competitor found; lists and comparisons of such
+products.
 
 Report only facts the search results state. Never judge, rate or compare the competitors; the readers decide.
 
-- features: always list them first: the 6 to 8 capabilities that create value for customers in this field and set
-  offers apart, so that some established offers have each one and others do not. About half with kind 'asset': what
-  the core asset does. The others with kind 'market': what established offers in this field provide beyond the core
-  asset and customers pay for. Each one professional and specific to this field; never a general software function
-  every product has, e.g. user accounts, team collaboration, data export or a login. No two may overlap and none may
-  be part of another; merge them instead. Name each one the way companies in this field name it on their own pages,
-  never narrower. name: 1 or 2 plain German words, at most 18 letters; what it does, never how it works. meaning:
-  always fill it, a feature without it is invalid: one plain German sentence of at most 20 words that says what
-  counts as having it, so a company's own pages can show it or not.
-- competitors: always fill it, an answer without competitors is invalid: the 6 to 10 most important competitors
-  the search results show, never this project or its partners: first those that offer
-  the core asset's main capability to the same customers, ordered by how closely they do; tools from neighbouring
-  fields only if there are fewer than 6 of those. name: its usual short name, at most 4 words. url: its own page,
-  exactly as found. business_model: how it earns money, 1 to 3 plain German words; a name from the list below only
-  where it really fits. country: the ISO 3166-1 alpha-2 code of the country of its head office, e.g. 'DE' or 'US'.
+- features: always list them first: exactly {core} capabilities of the core asset that create value for customers in
+  this field, so that some offers have each one and others do not: what the project steps below show the project
+  does. The first one is its main job: what a customer buys the core asset for, e.g. finding the damage. The others
+  follow by how much they set it apart, e.g. what it adds that others lack. Each one a professional capability of
+  this very field that a company's own product pages can state; never a general software or organizational
+  function, e.g. user accounts, team access, collaboration, support, data export or links to other programs, nor what
+  others grant, e.g. an approval by authorities. Working with a data standard of this field counts, e.g. building
+  models (BIM), as does following a standard of this field, e.g. a rating to a norm. No two may overlap, nor differ
+  only in how the same result is shown, stored or documented; merge them instead. Name each one the way companies in this field name it on their own pages, never narrower. name: 1 or 2
+  plain German words, written as German writes them, e.g. 'Schadenserkennung'; what it does, never how it works.
+  meaning: always fill it, a feature without it is invalid: what counts as having it at all, at most 10 plain German
+  words, one capability, never two joined by 'and', naming the object it works on, without details of where, on
+  which part or with which device unless the capability is exactly that, e.g. 'Findet Schäden am Bauwerk selbst auf
+  Bildern'.
+- competitors: always fill it, an answer without competitors is invalid: the 10 to 14 competitors the search results
+  show that offer the same kind of thing as the core asset to the same customers, ordered by how closely they do;
+  search on, e.g. for start-ups, regional providers, the offers lists and comparisons in this field name and
+  'alternatives to' each one found, until you have found at least 10. A name in a list of alternatives, competitors
+  or companies, e.g. on a company database, is only a lead: keep it only if a result shows its own offer. Its
+  competing offer is one of its main offers and does the main job of the core asset, the first feature, on the same
+  kind of object. Never: the project, its institutions or anything they run, e.g. a
+  chair, lab or research group; a tool or platform the project builds on, listed below; a service provider or
+  company that would use the core asset rather than offer it; a large company whose similar offer the results do not
+  show; a general agency or platform for many industries; an offer for other objects, e.g. machines or aircraft
+  instead of buildings; an offer that only serves the same objects or customers in another way, e.g. their
+  operation, energy, facility or workplace management. name: the name that tells the company apart from others with
+  a similar name, e.g. 'Bachmann electronic' rather than 'Bachmann', or its competing offer, at most 4 words. url:
+  its home page or the page of its competing offer, exactly as found; never a news, blog or article page. country:
+  the ISO 3166-1 alpha-2 code of the country of its head office, e.g. 'DE' or 'US'.
 - Plain German a 15-year-old understands: describe what something does instead of naming it, no abbreviations, no
   English terms, no jargon. Where a technical term cannot be avoided, use it and add it to the glossary with a plain
   explanation of at most 12 words; at most 3 terms.
@@ -29,30 +45,79 @@ Report only facts the search results state. Never judge, rate or compare the com
 # Core asset
 {asset}
 
-# Business models in this field
-{models}
+# Project steps
+{steps}
 
-# Project and partners, never competitors
+# The project, its partners and the tools it builds on, never competitors
 {own}"""
 
-CHECKS = """- checks: for each feature below the {material} show that {name} itself offers, judged by its meaning and
-  also under another name, one or two entries: feature, its number below; quote: the one sentence or phrase that
-  states best what its own product or service does, at most 30 words, copied verbatim, character for character. A
-  slogan or general promise does not count, nor what a customer or partner did or built, nor another company's
-  product, e.g. in a comparison or list of tools, nor a general article. Leave out every feature they do not show;
-  never guess."""
+CHECKS = """- checks: for each feature below the {material} show that {name} itself offers with this offer: {offer}
+  Judged by its meaning and also under another name, one or two entries: feature, its number below; quote: the one
+  sentence or phrase that states best what this offer does, at most 30 words, copied verbatim, character for
+  character. A slogan or general promise does not count, nor people doing by hand or as a service what the feature
+  says the offer does by itself, nor a goal, plan or future work not done yet, nor the same
+  capability for another kind of object, e.g. faults of machines instead of damage to structures, nor another
+  product or service of {name}, e.g. for other objects or industries, nor what a customer, partner or person did
+  instead of the offer, nor another company's product, e.g. in a comparison or list of tools, nor a general article.
+  Leave out every feature they do not show; never guess."""
 
 PROFILE_TASK = """Research the company "{name}" ({url}) for a German transfer report read by a general audience. Every
-search names "{name}": its company facts and what it offers, e.g. its about and product pages.
+search names "{name}" or its site: its company facts and what it offers, e.g. its about and product pages.
 
-Report only facts the search results state, never your own knowledge; never judge or rate it.
+Report only facts the search results state about the company behind {url}, never about another company with a
+similar name, and never your own knowledge; never judge or rate it. Leave a field empty, or 0, if no result states
+it.
 
 - country: the ISO 3166-1 alpha-2 code of the country of its head office, e.g. 'DE'. headquarters: city and country
-  of that head office in German, e.g. 'Wien, Österreich'. founded: the year it was founded, 0 if no result states it.
-- offer: always fill it: what it offers, for what and for whom, in one sentence, at most 22 words. Start with a verb,
-  e.g. 'Entwickelt', 'Bietet' or 'Vertreibt', and say each thing once. customers: always fill it: who buys it, at
-  most 8 words.
-- Plain German a 15-year-old understands, no abbreviations, no English terms except names."""
+  of that head office in German, e.g. 'Wien, Österreich'. founded: the year it was founded.
+- business_model: how it earns money with that offer, 1 to 3 plain German words, e.g. 'Software-Abo', 'Lizenz',
+  'Auftragsarbeit' or 'kostenlos, quelloffen'.
+- offer: always fill it: its offer that comes closest to the core asset below, never the whole company: what it
+  offers, for what and for whom, in one sentence, at most 22 words. Start with a verb, e.g. 'Entwickelt', 'Bietet'
+  or 'Vertreibt', and say each thing once. customers: always fill it: who buys that offer, at most 8 words.
+- closed: if a result says it is insolvent, closed, liquidated or no longer sells that offer, the passage that says
+  so, copied character by character from the result, also from its title; else empty. Search for this too.
+- Plain German a 15-year-old understands, no abbreviations, no English terms except names.
+
+# Core asset
+{asset}"""
+
+CAPABILITIES_TASK = """What can the offer of "{name}" do, as the texts below from its own website state it? For a
+German transfer report that compares the offers in this field. The offer: {offer}
+
+- capabilities: every professional capability of this offer the texts state, each once, at most 30, in 1 to 4
+  plain German words, e.g. 'Wärmebild-Auswertung' or 'Prüf-App fürs Handy': what it does for its users in this field, also how it
+  captures data, e.g. by drone, and the standards of this field it works with, e.g. building models (BIM) or a rating
+  to a norm. Never a general software or organizational function, e.g. user accounts, team access, support, data
+  export or links to other programs; never another product of {name}, a slogan or a promise; never guess.
+
+# Texts from the website of {name}
+{texts}"""
+
+FEATURES_TASK = """Which capabilities set the offers in the field of the core asset below apart? For a German transfer
+report that compares the research project "{title}" with its competitors in a table, one capability per row. Below
+are the core features of the project and, per competitor, the capabilities its own website states.
+
+- features: up to {count} capabilities beyond the core features, each named in the list of at least one
+  competitor, those most competitors offer first. Merge capabilities that mean the same, also under other names;
+  none may overlap with another one or with a core feature. Never a general software or organizational function,
+  e.g. user accounts, team access, support, data export or links to other programs; working with a data standard of
+  this field or following one counts, e.g. building models (BIM) or a rating to a norm. name: 1 or 2 plain German
+  words, written as German writes them, e.g. 'Wärmebildanalyse'. meaning:
+  what counts as having it at all, at most 10 plain German words, one capability, never two joined by 'and', naming
+  the object it works on, without details of where, on which part, with which device or to which end unless the
+  capability is exactly that, e.g. 'Wertet Wärmebilder eines Bauwerks aus'. offered_by: the numbers of the
+  competitors whose list names it; only where it means the same capability for the same kind of object.
+- Plain German a 15-year-old understands, no abbreviations, no English terms.
+
+# Core asset
+{asset}
+
+# Core features
+{core}
+
+# Competitors and the capabilities their websites state
+{lists}"""
 
 EVIDENCE_TASK = """Which of the features below does "{name}" offer, as the texts below from its own website show it?
 For a German transfer report.
@@ -85,14 +150,20 @@ documentation or help pages, rather than news, jobs, legal or blog pages.
 
 JUDGE_TASK = """Check each claim below about {name} strictly, from its quote and the text around it, never from your
 own knowledge. Each claim names a feature, what exactly counts as having it, the source, how that page begins, the
-passage around the quote, and the quote.
+passage around the quote, and the quote. The offer of {name} compared here: {offer}
 
 - verdicts: one per claim: claim, its number below, and verdict:
-  - 'offered' only if the quote states what the own product or service of {name} does, and this meets the
-    feature's description, also under another name;
-  - 'unclear' in every other case: a slogan, a general promise or an opinion; a different capability; what a
-    customer or partner did or built; another company's product, e.g. on a page that compares or lists tools; a
-    definition or general explanation of a term or technology; a general article; a plan for the future.
+  - 'offered' only if the quote states what this offer of {name} does or has done: the same capability as the
+    feature's description, for the same kind of object, e.g. damage to structures, not faults of machines; also under
+    another name. The quote need not repeat the description's words or details, e.g. where, on which part or with
+    which device, as long as it shows the capability itself. Where the description says the offer does it by itself,
+    people doing it by hand or as a service do not count, e.g. 'our engineers inspect';
+  - 'unclear' in every other case: a goal, plan or future work not done yet, e.g. 'aims to', 'will', 'seeks to', or
+    what a framework or approach is said to enable or include unless the text reports it as done or shown; a
+    slogan, a general promise or an opinion; a different capability or object; another product or service of
+    {name}, e.g. for other objects or industries; what a customer, partner or person did instead of the offer;
+    another company's product, e.g. on a page that compares or lists tools; a definition or general explanation of a
+    term or technology; a general article.
 
 # Claims
 {claims}"""

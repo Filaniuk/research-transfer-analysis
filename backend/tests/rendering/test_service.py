@@ -233,11 +233,15 @@ REPORT = Report(
 
 def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
     with pymupdf.open(stream=render(REPORT)) as pdf:
-        first, second, third, fourth, fifth, sixth, *rest = (page.get_text() for page in pdf)
+        first, second, third, fourth, fifth, sixth, table, *rest, last = (page.get_text() for page in pdf)
         seventh = "".join(rest)
-        market_links = {link["uri"] for pdf_page in pdf[6:] for link in pdf_page.get_links() if "uri" in link}
-        competition_links = {link["uri"] for link in pdf[5].get_links() if "uri" in link}
-        matrix_images = len(pdf[5].get_images())
+        market_links = {link["uri"] for pdf_page in pdf[7:-1] for link in pdf_page.get_links() if "uri" in link}
+        competition_links = {link["uri"] for pdf_page in pdf[5:7] for link in pdf_page.get_links() if "uri" in link}
+        ticks = [link["page"] for link in pdf[6].get_links() if link["kind"] == pymupdf.LINK_GOTO]
+        backs = [link["page"] for link in pdf[-1].get_links() if link["kind"] == pymupdf.LINK_GOTO]
+        evidence_links = {link["uri"] for link in pdf[-1].get_links() if "uri" in link}
+        evidence_page = pdf.page_count - 1
+        matrix_images = len(pdf[6].get_images())
         business_links = {link["uri"] for link in pdf[4].get_links() if "uri" in link}
         problem_links = {link["uri"] for link in pdf[3].get_links() if "uri" in link}
         article_links = {link["uri"] for link in pdf[2].get_links() if "uri" in link}
@@ -246,7 +250,7 @@ def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
         fonts = {font[3].split("+")[-1] for page in pdf for font in page.get_fonts()}
 
     expected = ("FORSCHUNGSBERICHT · 05/2023 – 04/2026", "PROJEKTE", "PROJEKTLEITUNG", "Professorin", "Prof. Bob")
-    assert all(text in first for text in (*expected, "BETEILIGTE INSTITUTIONEN", "Seite 1 von 7"))
+    assert all(text in first for text in (*expected, "BETEILIGTE INSTITUTIONEN", "Seite 1 von 9"))
     contacts = ("ada@hm.edu", "Profil auf hm.edu ↗", "info@bsc.es", "PROJEKTSEITE")
     assert all(text in first for text in contacts)
     assert "linkedin.com/in/ada" not in first
@@ -358,20 +362,27 @@ def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
     assert not any(text in sixth for text in ("OPTION", "STÄRKE", "Preis"))
     matrix = (
         "6.2 FUNKTIONEN IM VERGLEICH",
-        "Anbieter",
+        "Leistung",
         "KERN DES PROJEKTS",
         "WEITERE LEISTUNGEN AM MARKT",
-        "Offener Bauplan",
-        "Support",
+        "Offener Bauplan\nDer Bauplan ist frei.",
+        "Support\nHilfe bei Fragen.",
         "Dieses",
         "Codasip ↗",
-        "angeboten, durch eine Quelle belegt",
+        "durch eine Quelle belegt",
         "keine Angabe gefunden",
     )
-    assert all(text in sixth for text in matrix)
-    assert not any(text in sixth for text in ("6.3", "BELEGE", "Alle Kerne sind offen", "paper.pdf"))
+    assert all(text in table for text in matrix)
+    assert "6.2" not in sixth
+    assert not any(text in table for text in ("6.3", "BELEGE", "Alle Kerne sind offen", "paper.pdf", "angeboten"))
     assert competition_links == {CODASIP, SIFIVE}
     assert matrix_images == 1
+    assert ticks == [evidence_page] * 2
+    evidence = ("BELEGE ZUR TABELLE", "Dieses Projekt ↑", "„Alle Kerne sind offen“", "paper.pdf, Seite 3", "SiFive ↑")
+    assert all(text in last for text in (*evidence, "„Support rund um die Uhr“", "Offener Bauplan"))
+    assert "Codasip" not in last
+    assert set(backs) == {6}
+    assert evidence_links == {SIFIVE}
     path = (
         "07",
         "WEG IN DEN MARKT",
@@ -403,6 +414,33 @@ def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
     assert not any(text in seventh for text in ("HIER STEHT", "WER GEBRAUCHT", "GELD UND FÖRDERUNG", "BESCHRIEBEN"))
     assert {IESE, FUND, INFINEON} <= market_links
     assert fonts == {"Carlito-Regular", "Carlito-Bold", "LiberationSerif", "LiberationSerif-Italic"}
+
+
+def competition_pages(count: int, rows: int = 4) -> list[str]:
+    """The page texts of a report with only a competition section of count competitors and rows features."""
+    competitors = [
+        Competitor(name=f"Firma {n}", url=f"https://firma{n}.example", offer=f"Angebot {n}.", region="europe")
+        for n in range(1, count + 1)
+    ]
+    meaning = "Findet verborgene Schäden am Bauwerk auf Wärmebildern"
+    features = [Feature(name=f"Leistung {n}", meaning=meaning, kind="market") for n in range(1, rows + 1)]
+    report = Report(
+        overview=Overview(title="T", subtitle="s"),
+        competition=Competition(features=features, competitors=competitors),
+    )
+    with pymupdf.open(stream=render(report), filetype="pdf") as pdf:
+        return [page.get_text() for page in pdf]
+
+
+def test_the_feature_table_has_a_page_of_its_own_and_is_never_split():
+    for count, rows in ((2, 4), (9, 4), (12, 15)):
+        texts = competition_pages(count, rows)
+        table = next(number for number, text in enumerate(texts) if "6.2 FUNKTIONEN IM VERGLEICH" in text)
+
+        assert f"Angebot {count}." in texts[table - 1]
+        assert all(f"Firma{n}↗" in "".join(texts[table].split()) for n in range(1, count + 1))
+        assert f"Leistung {rows}\n" in texts[table]
+        assert "keine Angabe gefunden" in texts[table]
 
 
 def test_every_narrow_problem_tile_shows_its_title():

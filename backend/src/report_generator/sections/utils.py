@@ -1,7 +1,10 @@
 import logging
 import re
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from typing import NamedTuple
 
+from report_generator import config
 from report_generator.evidence.service import plain
 from report_generator.llm import service as llm
 from report_generator.llm.utils import shown
@@ -85,6 +88,12 @@ def batches(sources: list[Source], chars: int) -> list[list[Source]]:
         groups[-1].append(source)
         size += len(source.text)
     return groups
+
+
+def in_parallel[T, R](function: Callable[[T], R], items: list[T]) -> list[R]:
+    """function of every item, LLM_WORKERS at a time, in the items' order."""
+    with ThreadPoolExecutor(config.LLM_WORKERS) as pool:
+        return list(pool.map(function, items))
 
 
 def pieces(text: str, chars: int) -> list[str]:

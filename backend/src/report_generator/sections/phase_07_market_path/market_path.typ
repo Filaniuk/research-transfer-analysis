@@ -1,5 +1,7 @@
 #import "/rendering/style.typ": *
-#import "/sections/phase_06_competition/competition.typ": logo, who
+#import "/sections/phase_06_competition/competition.typ": logo, logo-size
+
+#let who(badge, name) = grid(columns: (logo-size, 1fr), column-gutter: 7pt, align: left + horizon, badge, name)
 
 #let node-size = 24pt
 

@@ -1,12 +1,31 @@
+from typing import NamedTuple
+
 from pydantic import BaseModel, Field, field_validator
 
 from report_generator.sections.phase_02_introduction.schemas import Term
 
 
-class Feature(BaseModel):
+class Capability(BaseModel):
     name: str = Field(description="A capability an offer either has or not, 1 or 2 plain German words")
-    meaning: str = Field(description="What exactly counts as having it, one plain German sentence")
-    kind: str = Field(description="'asset' if the core asset does it, 'market' if established offers provide it")
+    meaning: str = Field(description="What counts as having it, one capability, at most 10 plain German words")
+
+
+class Feature(Capability):
+    kind: str = Field("asset", description="'asset' if the core asset does it, 'market' if offers on the market do")
+
+
+class Offered(Capability):
+    offered_by: list[int] = Field([], description="The numbers of the competitors whose list names it")
+
+
+class MarketFeatures(BaseModel):
+    features: list[Offered] = Field(description="The capabilities beyond the core features, most offered first")
+
+
+class Capabilities(BaseModel):
+    capabilities: list[str] = Field(
+        [], max_length=30, description="Every professional capability the texts state, 1 to 4 words each, at most 30"
+    )
 
 
 class Finding(BaseModel):
@@ -29,19 +48,18 @@ class Check(Finding):
 
 class Candidate(BaseModel):
     name: str = Field(description="Its usual short name, at most 4 words")
-    url: str = Field(description="Its own page, exactly as found")
-    business_model: str = Field(description="How it earns money, 1 to 3 plain German words")
+    url: str = Field(description="Its home page or the page of its competing offer, exactly as found")
     country: str = Field("", description="The ISO 3166-1 alpha-2 code of the country of its head office, e.g. 'DE'")
 
 
 class Market(BaseModel):
-    features: list[Feature] = Field(description="The 6 to 8 capabilities customers compare offers in this field on")
-    competitors: list[Candidate] = Field(min_length=1, description="The 6 to 10 most important competitors")
+    features: list[Capability] = Field(description="The 5 capabilities of the core asset")
+    competitors: list[Candidate] = Field(min_length=1, description="The 10 to 14 closest competitors")
     glossary: list[Term] = Field([], description="At most 3 terms the texts could not avoid")
 
     @field_validator("features")
     @classmethod
-    def defined(cls, features: list[Feature]) -> list[Feature]:
+    def defined(cls, features: list[Capability]) -> list[Capability]:
         """A feature without its meaning cannot be checked against a quote."""
         if missing := [feature.name for feature in features if not feature.meaning.strip()]:
             raise ValueError(f"every feature needs its meaning, missing for: {', '.join(missing)}")
@@ -64,16 +82,20 @@ class Verdicts(BaseModel):
 
 class Profile(BaseModel):
     country: str = Field("", description="The ISO 3166-1 alpha-2 code of the country of its head office, e.g. 'DE'")
-    headquarters: str = Field(description="City and country of its head office in German, e.g. 'Wien, Österreich'")
+    headquarters: str = Field(
+        "", description="City and country of its head office in German, e.g. 'Wien, Österreich'; empty if not stated"
+    )
     founded: int = Field(0, description="The year it was founded, 0 if no result states it")
-    offer: str = Field(description="What it offers, for what and for whom, one plain German sentence, at most 22 words")
+    business_model: str = Field("", description="How it earns money with its offer, 1 to 3 plain German words")
+    offer: str = Field(description="Its offer closest to the core asset, one plain German sentence, at most 22 words")
     customers: str = Field(description="Who buys it, plain German, at most 8 words")
+    closed: str = Field("", description="A passage of a result that says it closed or is insolvent, copied exactly")
 
 
 class Competitor(BaseModel):
     name: str
     url: str
-    business_model: str
+    business_model: str = ""
     country: str = ""
     region: str = "other"
     flag: str = ""
@@ -83,6 +105,8 @@ class Competitor(BaseModel):
     offer: str = ""
     customers: str = ""
     pages: int = 0
+    closed: str = Field("", exclude=True)
+    unverified: bool = Field(False, exclude=True)
     checks: list[Check] = []
 
 
@@ -91,3 +115,12 @@ class Competition(BaseModel):
     competitors: list[Competitor] = []
     project: list[Check] = []
     glossary: list[Term] = []
+
+
+class Lead(NamedTuple):
+    """A competitor before the comparison: profile, results, listed pages, stated capabilities."""
+
+    profile: Profile
+    seen: dict[str, dict]
+    listed: list[str]
+    capabilities: list[str]

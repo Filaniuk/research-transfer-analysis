@@ -1,6 +1,7 @@
 import logging
-from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+
+from pydantic import ValidationError
 
 from report_generator import config
 from report_generator.context.schemas import Context
@@ -12,23 +13,31 @@ from report_generator.report.schemas import Report
 from report_generator.sections import logos
 from report_generator.sections.phase_06_competition import prompts
 from report_generator.sections.phase_06_competition.schemas import (
+    Capabilities,
     Check,
     Competition,
     Competitor,
     Feature,
     Finding,
     Findings,
+    Lead,
     Market,
+    MarketFeatures,
     Plan,
     Profile,
     Verdicts,
 )
 from report_generator.sections.phase_06_competition.utils import (
+    CORE_FEATURES,
+    MAX_MARKET_FEATURES,
     MAX_PAGES,
-    REGIONS,
     about,
     arranged,
+    confirmed,
+    displayed,
+    distinct_logos,
     gaps,
+    joined,
     judged,
     located,
     numbered,
@@ -37,15 +46,16 @@ from report_generator.sections.phase_06_competition.utils import (
     picked,
     product_page,
     profiled,
+    ranked,
     readable,
     regrouped,
     settled,
 )
-from report_generator.sections.utils import Source, batches, fit, glossary
+from report_generator.sections.utils import Source, batches, fit, glossary, in_parallel
 
 log = logging.getLogger(__name__)
 
-MARKET_SEARCHES = 20
+MARKET_SEARCHES = 40
 PROFILE_SEARCHES = 3
 RESULTS_PER_SEARCH = 10
 ROUNDS = 3
@@ -66,31 +76,39 @@ def build(context: Context, report: Report) -> Competition:
     if business is None or business.asset is None:
         log.warning("competition: no core asset to compare, the section is left out")
         return Competition()
-    own = [overview.title, *(institution.name for institution in overview.institutions)]
+    tools = dict.fromkeys(tool for step in report.introduction.steps for tool in step.technologies)
+    own = [overview.title, *(institution.name for institution in overview.institutions), *tools]
+    asset = f"{business.asset.name}: {business.asset.product} {business.asset.solution}"
     task = prompts.MARKET_TASK.format(
         title=overview.title,
         subtitle=overview.subtitle,
-        asset=f"{business.asset.name}: {business.asset.product} {business.asset.solution}",
-        models="\n".join(f"- {category.name}" for category in business.categories) or "unknown",
+        core=CORE_FEATURES,
+        asset=asset,
+        steps="\n".join(f"- {step.title}: {step.text}" for step in report.introduction.steps) or "unknown",
         own=", ".join(own),
     )
     market, seen = web.research(task, Market, MARKET_SEARCHES, RESULTS_PER_SEARCH)
-    features = arranged(market.features)
-    if not features:
+    core = arranged([Feature(**it.model_dump()) for it in market.features], CORE_FEATURES)
+    if not core:
         log.warning("competition: no features to compare, the section shows the competitors only")
     competitors = picked(market.competitors, seen, own)
     if not competitors:
         log.warning("competition: none of %d competitors kept, the section is left out", len(market.competitors))
         return Competition()
     with ThreadPoolExecutor(config.LLM_WORKERS) as pool:
-        project = pool.submit(standing, context, report, features)
-        list(pool.map(lambda it: study(it, features, seen), competitors))
+        leads = list(pool.map(lambda it: discovered(it, seen, core, asset), competitors))
         icons = list(pool.map(logos.logo, (it.url for it in competitors)))
     for competitor, icon in zip(competitors, icons):
         competitor.logo = icon
-        if not competitor.offer.strip():
-            log.warning("competition: dropped competitor %r, its research found no offer to describe", competitor.name)
-    competitors = sorted((it for it in competitors if it.offer.strip()), key=lambda it: REGIONS.index(it.region))
+    pairs = [(it, lead) for it, lead in zip(competitors, leads) if not it.unverified]
+    competitors, leads = [it for it, _ in pairs], [lead for _, lead in pairs]
+    more = market_features(competitors, leads, core, asset, overview.title) if core and competitors else []
+    features = arranged([*core, *more])
+    with ThreadPoolExecutor(config.LLM_WORKERS) as pool:
+        project = pool.submit(standing, context, report, features, asset)
+        list(pool.map(lambda pair: study(pair[0], pair[1], features), zip(competitors, leads)))
+    distinct_logos(competitors)
+    competitors = displayed(competitors, features)
     if not competitors:
         return Competition()
     project = project.result()
@@ -99,23 +117,61 @@ def build(context: Context, report: Report) -> Competition:
     return tidy(section, overview.title)
 
 
-def study(competitor: Competitor, features: list[Feature], seen: dict[str, dict]) -> None:
-    """Fills in one competitor: company facts by search, then the evidence of its own website."""
-    task = prompts.PROFILE_TASK.format(name=competitor.name, url=competitor.url)
+def discovered(competitor: Competitor, seen: dict[str, dict], core: list[Feature], asset: str) -> Lead:
+    """Profile research, which also confirms an unlisted competitor, then what its offer pages state."""
+    task = prompts.PROFILE_TASK.format(name=competitor.name, url=competitor.url, asset=asset)
     profile, more = web.research(task, Profile, PROFILE_SEARCHES, RESULTS_PER_SEARCH)
     seen = seen | more
-    checks, read, pages = evidence(competitor, features, seen) if features else ([], [], 0)
-    profiled(competitor, profile, about(competitor, seen) + plain(" ".join(source.text for source in read)))
+    competitor.unverified = not confirmed(competitor, more)
+    if competitor.unverified or not core:
+        return Lead(profile, seen, [], [])
+    listed = readable(web.sitemap_pages(competitor.url) or web.crawled_pages(competitor.url), competitor)
+    listed = listed or own_pages(competitor, seen)
+    urls, _ = planned(competitor, core, gaps(core, []), [], listed, first=True)
+    texts = [Source(text[:PAGE_CHARS], url) for url, text in web.extract_pages(urls).items()]
+    replies = in_parallel(lambda batch: stated(competitor.name, profile.offer, batch), batches(texts, BATCH_CHARS))
+    capabilities = list(dict.fromkeys(name.strip() for reply in replies for name in reply if name.strip()))
+    log.debug("competition: %r states %s", competitor.name, capabilities)
+    return Lead(profile, seen, listed, capabilities)
+
+
+def stated(name: str, offer: str, batch: list[Source]) -> list[str]:
+    """Capabilities the texts state, without thinking; a failure skips this batch only."""
+    task = prompts.CAPABILITIES_TASK.format(name=name, offer=offer, texts=joined(batch))
+    try:
+        return llm.complete([{"role": "user", "content": task}], Capabilities, thinking=False).capabilities
+    except (*llm.FAILED, ValidationError) as error:
+        log.warning("competition: capabilities of %r not listed for %d pages (%r)", name, len(batch), error)
+        return []
+
+
+def market_features(
+    competitors: list[Competitor], leads: list[Lead], core: list[Feature], asset: str, title: str
+) -> list[Feature]:
+    """The capabilities the competitors' pages state beyond the core, merged and ranked by how many offer them."""
+    lists = "\n".join(
+        f"{n}. {it.name}: {'; '.join(lead.capabilities) or 'none'}"
+        for n, (it, lead) in enumerate(zip(competitors, leads), 1)
+    )
+    task = prompts.FEATURES_TASK.format(
+        title=title, count=MAX_MARKET_FEATURES, asset=asset, core=numbered(core), lists=lists
+    )
+    return ranked(llm.complete([{"role": "user", "content": task}], MarketFeatures).features, len(competitors))
+
+
+def study(competitor: Competitor, lead: Lead, features: list[Feature]) -> None:
+    """Fills in one competitor: its company facts, then the evidence of its own website for every feature."""
+    checks, read, pages = evidence(competitor, lead.profile.offer, features, lead.listed) if features else ([], [], 0)
+    texts = about(competitor, lead.seen) + plain(" ".join(source.text for source in read))
+    profiled(competitor, lead.profile, texts)
     competitor.checks, competitor.pages = checks, pages
 
 
 def evidence(
-    competitor: Competitor, features: list[Feature], seen: dict[str, dict]
+    competitor: Competitor, offer: str, features: list[Feature], listed: list[str]
 ) -> tuple[list[Check], list[Source], int]:
-    """Reads the competitor's product pages in rounds, each for the features still unclear, until all are clear or
-    nothing new is read; returns the checks, the texts read and the number of pages read."""
-    listed = readable(web.sitemap_pages(competitor.url) or web.crawled_pages(competitor.url), competitor)
-    listed = listed or own_pages(competitor, seen)
+    """Reads the listed pages in rounds for the unclear features; returns checks, texts and pages read."""
+    listed = list(listed)
     visited: list[str] = []
     read: list[Source] = []
     checks: list[Check] = []
@@ -139,14 +195,14 @@ def evidence(
             break
         read += new
         parts = batches(new, BATCH_CHARS)
-        assessments = in_parallel(lambda batch: assessed(competitor, features, unclear, batch), parts)
+        assessments = in_parallel(lambda batch: assessed(competitor.name, offer, features, unclear, batch), parts)
         found = [
             check
             for batch, findings in zip(parts, assessments)
             for check in located(findings, batch, len(features))
             if check.feature in unclear
         ]
-        checks = settled(checks + review(competitor.name, found, features))
+        checks = settled(checks + review(competitor.name, offer, found, features))
     log.info(
         "competition: %r: %d of %d features clear after %d pages and %d site searches",
         competitor.name,
@@ -181,25 +237,27 @@ def planned(
         unread="\n".join(unread) or "none",
     )
     plan = llm.complete([{"role": "user", "content": task}], Plan, thinking=False)
+    if unlisted := [url for url in plan.urls if url not in unread]:
+        log.debug("competition: %r: left out planned pages not in the list: %s", competitor.name, unlisted)
     urls = [url for url in dict.fromkeys(plan.urls) if url in unread]
     if first:
         urls = list(dict.fromkeys([competitor.url, *urls]))
     return urls[:limit], [query for query in dict.fromkeys(plan.queries) if query.strip()][:queries]
 
 
-def assessed(competitor: Competitor, features: list[Feature], unclear: list[int], batch: list[Source]) -> list[Finding]:
-    """What the texts show about the unclear features."""
+def assessed(name: str, offer: str, features: list[Feature], unclear: list[int], batch: list[Source]) -> list[Finding]:
+    """What the texts show about the unclear features of the offer."""
     task = prompts.EVIDENCE_TASK.format(
-        name=competitor.name,
-        checks=prompts.CHECKS.format(material="texts", name=competitor.name),
+        name=name,
+        checks=prompts.CHECKS.format(material="texts", name=name, offer=offer),
         features=numbered(features, unclear),
-        texts="\n\n".join(f"[{source.url}]\n{source.text}" for source in batch),
+        texts=joined(batch),
     )
     return llm.complete([{"role": "user", "content": task}], Findings).checks
 
 
-def standing(context: Context, report: Report, features: list[Feature]) -> list[Check]:
-    """What the project's documents show about each feature: read in batches, then again for the unclear ones."""
+def standing(context: Context, report: Report, features: list[Feature], asset: str) -> list[Check]:
+    """What the project's documents show as done, per feature; a second pass for the unclear ones."""
     sources = [page_source(document, page) for document in context.documents for page in document.pages]
     checks: list[Check] = []
     for _ in range(PROJECT_PASSES):
@@ -211,7 +269,7 @@ def standing(context: Context, report: Report, features: list[Feature]) -> list[
             prompts.STANDING_TASK.format(
                 title=report.overview.title,
                 subtitle=report.overview.subtitle,
-                checks=prompts.CHECKS.format(material="documents", name="the project"),
+                checks=prompts.CHECKS.format(material="documents", name="the project", offer=asset),
                 features=numbered(features, unclear),
                 documents="\n\n".join(source.text for source in batch),
             )
@@ -224,11 +282,11 @@ def standing(context: Context, report: Report, features: list[Feature]) -> list[
             for check in located(findings, batch, len(features))
             if check.feature in unclear
         ]
-        checks = settled(checks + review("the project", found, features))
+        checks = settled(checks + review("the project", asset, found, features))
     return checks
 
 
-def review(name: str, checks: list[Check], features: list[Feature]) -> list[Check]:
+def review(name: str, offer: str, checks: list[Check], features: list[Feature]) -> list[Check]:
     """A strict second reading of every quote in its context, a few at a time: a long list gets weak ones through."""
 
     def judge(group: list[Check]) -> list[Check]:
@@ -238,17 +296,11 @@ def review(name: str, checks: list[Check], features: list[Feature]) -> list[Chec
             f'   Quote: "{check.quote}"'
             for n, check in enumerate(group, 1)
         )
-        task = prompts.JUDGE_TASK.format(name=name, claims=claims)
+        task = prompts.JUDGE_TASK.format(name=name, offer=offer, claims=claims)
         return judged(group, llm.complete([{"role": "user", "content": task}], Verdicts).verdicts)
 
     groups = [checks[start : start + REVIEW_SIZE] for start in range(0, len(checks), REVIEW_SIZE)]
     return [check for upheld in in_parallel(judge, groups) for check in upheld]
-
-
-def in_parallel[T, R](function: Callable[[T], R], items: list[T]) -> list[R]:
-    """function of every item, LLM_WORKERS at a time at most, in the order of the items."""
-    with ThreadPoolExecutor(config.LLM_WORKERS) as pool:
-        return list(pool.map(function, items))
 
 
 def tidy(section: Competition, title: str) -> Competition:
@@ -258,12 +310,13 @@ def tidy(section: Competition, title: str) -> Competition:
         [
             *[(it, name, words) for it in competitors for name, words in WORDS.items() if getattr(it, name)],
             *[(feature, "name", 2) for feature in section.features],
+            *[(feature, "meaning", 10) for feature in section.features],
         ]
     )
     used = " ".join(
         [
             *(f"{it.business_model} {it.offer} {it.customers}" for it in competitors),
-            *(feature.name for feature in section.features),
+            *(f"{feature.name} {feature.meaning}" for feature in section.features),
         ]
     )
     names = " ".join(f"{it.name} {it.headquarters}" for it in competitors)

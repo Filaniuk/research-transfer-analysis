@@ -16,6 +16,9 @@
   place(line(start: (3.5pt, 6.3pt), end: (8.4pt, 0.8pt), stroke: stroke))
 })
 
+// Where a tick of a matrix row (0 is the project) leads to its quote
+#let proof-key(row, number) = std.label("proof-" + str(row) + "-" + str(number))
+
 #let mark(..args) = box(width: mark-size, height: mark-size, radius: mark-size / 2, ..args)
 #let found-mark = mark(fill: accent, align(center + horizon, tick(white)))
 #let unclear-mark = mark(
@@ -53,8 +56,10 @@
     link(it.url, text(size: 12pt, weight: "bold")[#it.name #text(size: small, fill: accent)[↗]]),
     if it.founded > 0 [#label(text-labels.founded) #h(0.2em) #text(weight: "bold", str(it.founded))],
   )
-  v(0.1em)
-  label(it.business_model, fill: accent)
+  if it.business_model != "" {
+    v(0.1em)
+    label(it.business_model, fill: accent)
+  }
   if it.headquarters != "" {
     v(0.3em)
     [#label(text-labels.headquarters) #h(0.3em) #flag(it.flag) #h(0.15em) #it.headquarters]
@@ -76,44 +81,52 @@
   text(size: small, fill: muted)[(#count)]
 })
 
-#let who(badge, name) = grid(columns: (logo-size, 1fr), column-gutter: 7pt, align: left + horizon, badge, name)
+// Features as rows, companies as columns; a tick links to its quote
 
-// Rows: project, then competitors. Columns: the project's core features, then the market's. Tick: shown by a source.
 #let matrix(it, title, text-labels) = {
-  let count = it.features.len()
-  let own = it.features.filter(feature => feature.kind == "asset").len()
-  let groups = (("asset", own), ("market", count - own)).filter(((kind, span)) => span > 0)
-  let divided(x) = 0 < own and own < count and x == own + 1
-  let marks(checks) = range(1, count + 1).map(number => {
-    if checks.any(check => check.feature == number) { found-mark } else { unclear-mark }
-  })
-  let head(body) = text(size: 8pt, fill: white, hyphenate: true, body)
+  let companies = (
+    (
+      badge: logo-box(text(size: 9pt, weight: "bold", fill: white, initials(title)), fill: accent),
+      name: text-labels.this-project,
+      checks: it.project,
+    ),
+    ..it.competitors.map(competitor => (
+      badge: logo(competitor),
+      name: link(competitor.url)[#competitor.name ↗],
+      checks: competitor.checks,
+    )),
+  )
+  let mark-of(checks, row, number) = if checks.any(check => check.feature == number) {
+    link(proof-key(row, number), found-mark)
+  } else { unclear-mark }
+  let rows(kind) = it.features.enumerate().filter(((index, feature)) => feature.kind == kind)
   block(width: 100%, breakable: false, radius: 5pt, clip: true, stroke: 0.6pt + rule, table(
-    columns: (3.1cm,) + (1fr,) * count,
-    inset: (x: 3pt, y: 5pt),
-    align: (x, y) => (if x == 0 { left } else { center }) + horizon,
-    stroke: (x, y) => (
-      top: if y > 2 { 0.4pt + rule },
-      left: if divided(x) { 1.2pt + if y < 2 { white } else { rule } },
-    ),
-    fill: (x, y) => if y == 0 { accent.darken(30%) } else if y == 1 { accent } else if y == 2 {
-      accent.lighten(88%)
-    } else if calc.even(y) { tint },
+    columns: (5cm,) + (1fr,) * companies.len(),
+    inset: (x: 3pt, y: 4.5pt),
+    align: (x, y) => (if x == 0 { left } else { center }) + (if y == 0 { top } else { horizon }),
+    stroke: (x, y) => (top: if y > 1 { 0.4pt + rule }),
+    fill: (x, y) => if y == 0 { accent.darken(30%) } else if x == 1 { accent.lighten(88%) },
     table.header(
-      table.cell(rowspan: 2, align: left + bottom, head(text-labels.provider)),
-      ..groups.map(((kind, span)) => table.cell(colspan: span, label(text-labels.feature-groups.at(kind), fill: white))),
-      ..it.features.map(feature => head(feature.name)),
+      table.cell(align: center + horizon, text(size: 10pt, weight: "bold", fill: white, text-labels.capability)),
+      // Narrow columns: long names may break
+      ..companies.map(company => stack(spacing: 3pt, align(center, company.badge), text(
+        size: 7pt,
+        weight: "bold",
+        fill: white,
+        hyphenate: true,
+        company.name,
+      ))),
     ),
-    who(
-      logo-box(text(size: 9pt, weight: "bold", fill: white, initials(title)), fill: accent),
-      text(weight: "bold", text-labels.this-project),
-    ),
-    ..marks(it.project),
-    ..it
-      .competitors
-      .map(competitor => (
-        who(logo(competitor), link(competitor.url, text(weight: "bold")[#competitor.name #text(size: small, fill: accent)[↗]])),
-        ..marks(competitor.checks),
+    ..("asset", "market")
+      .filter(kind => rows(kind).len() > 0)
+      .map(kind => (
+        table.cell(colspan: companies.len() + 1, fill: accent, align: center, label(text-labels.feature-groups.at(kind), fill: white)),
+        ..rows(kind)
+          .map(((index, feature)) => (
+            [#text(size: 8.5pt, weight: "bold", feature.name)\ #text(size: 7.5pt, fill: muted, feature.meaning)],
+            ..companies.enumerate().map(((row, company)) => mark-of(company.checks, row, index + 1)),
+          ))
+          .flatten(),
       ))
       .flatten(),
   ))
@@ -135,11 +148,11 @@
   text(fill: muted)[#check.document, #text-labels.page #check.page]
 }
 
-// Evidence of one matrix row: quote and source per tick. Not placed yet: kept for the list of sources.
-#let proof(name, note, checks, features, text-labels) = {
-  block(width: 100%, above: 1.1em, below: 0.5em, sticky: true)[
-    #text(weight: "bold", name) #h(0.4em) #text(size: small, fill: muted, note)
-  ]
+// Evidence of one matrix row: quote and source per tick, each where its tick links to; the name leads back
+#let proof(name, row, checks, features, text-labels) = {
+  block(width: 100%, above: 1.1em, below: 0.5em, sticky: true, link(<competition-table>, text(weight: "bold")[
+    #name #text(size: small, fill: accent)[↑]
+  ]))
   grid(
     columns: (auto, 3.3cm, 1fr),
     column-gutter: 0.6em,
@@ -147,7 +160,7 @@
     align: left + top,
     ..checks
       .map(check => (
-        scale(60%, reflow: true, found-mark),
+        [#metadata(none)#proof-key(row, check.feature)#scale(60%, reflow: true, found-mark)],
         text(size: small, weight: "bold", features.at(check.feature - 1).name),
         text(size: small)[„#check.quote“ #h(0.2em) #origin(check, text-labels)],
       ))
@@ -155,7 +168,22 @@
   )
 }
 
-// Competitors by region, then the matrix, never split across pages
+// Every tick of the matrix with its quote and source, row by row; placed at the end of the report
+#let evidence(it, text-labels) = {
+  set text(font: sans, size: 10pt)
+  set par(justify: false)
+  block(width: 100%, below: 0.6em, inset: (bottom: 0.45em), stroke: (bottom: 0.8pt + accent), label(
+    text-labels.evidence,
+    fill: accent,
+  ))
+  text(size: small, fill: muted, text-labels.evidence-note)
+  if it.project.len() > 0 { proof(text-labels.this-project, 0, it.project, it.features, text-labels) }
+  for (index, competitor) in it.competitors.enumerate() {
+    if competitor.checks.len() > 0 { proof(competitor.name, index + 1, competitor.checks, it.features, text-labels) }
+  }
+}
+
+// Competitors by region, then the matrix on its own page
 #let competition(it, title, text-labels) = {
   section-header(6, text-labels.competition, text-labels.competition-subtitle)
   explain(it.glossary, {
@@ -170,7 +198,9 @@
       }
     }
     if it.features.len() > 0 {
+      pagebreak(weak: true)
       block(breakable: false, {
+        [#metadata(none)<competition-table>]
         subsection-title(6, text-labels.features)
         matrix(it, title, text-labels)
       })
