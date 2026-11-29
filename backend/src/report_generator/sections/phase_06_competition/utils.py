@@ -20,10 +20,10 @@ from report_generator.sections.utils import EUROPE, Source, continued, surroundi
 
 log = logging.getLogger(__name__)
 
-MAX_COMPETITORS = 14
-MAX_SHOWN = 12
+MAX_COMPETITORS = 6
+MIN_QUOTE_WORDS = 3
 CORE_FEATURES = 5
-MAX_MARKET_FEATURES = 10
+MAX_MARKET_FEATURES = 6
 MIN_MARKET_FEATURES = 3
 MAX_PAGES = 12
 MAX_LISTED = 200
@@ -49,13 +49,13 @@ def arranged(features: list[Feature], limit: int | None = None) -> list[Feature]
         feature.kind = feature.kind if feature.kind in KINDS else "asset"
         if unique.setdefault(feature.name.casefold(), feature) is not feature:
             log.debug("competition: dropped feature %r, its name is taken", feature.name)
-    for feature in list(unique.values())[limit:]:
+    for feature in list(unique.values())[limit:] if limit is not None else []:
         log.debug("competition: dropped feature %r, more than %d", feature.name, limit)
     return sorted(list(unique.values())[:limit], key=lambda feature: KINDS.index(feature.kind))
 
 
 def ranked(found: list[Offered], competitors: int) -> list[Feature]:
-    """The market features at least one of the listed competitors offers, those most offer first, at most 10."""
+    """The market features at least one of the listed competitors offers, those most offer first, at most 6."""
     counted = [(len({n for n in it.offered_by if 1 <= n <= competitors}), it) for it in found]
     for count, it in counted:
         if not count:
@@ -66,10 +66,9 @@ def ranked(found: list[Offered], competitors: int) -> list[Feature]:
     return [Feature(name=it.name, meaning=it.meaning, kind="market") for _, it in kept[:MAX_MARKET_FEATURES]]
 
 
-def numbered(features: list[Feature], only: list[int] | None = None) -> str:
-    """The features with their numbers and meanings, all or only the given numbers."""
-    listed = enumerate(features, 1)
-    return "\n".join(f"{n}. {feature.name}: {feature.meaning}" for n, feature in listed if only is None or n in only)
+def numbered(features: list[Feature]) -> str:
+    """The features with their numbers and meanings."""
+    return "\n".join(f"{n}. {feature.name}: {feature.meaning}" for n, feature in enumerate(features, 1))
 
 
 def page_source(document: Document, page: Page) -> Source:
@@ -78,12 +77,6 @@ def page_source(document: Document, page: Page) -> Source:
     if document.name.startswith("http"):
         return Source(text, url=document.name, body=page.text)
     return Source(text, document=document.name, page=page.number, body=page.text)
-
-
-def gaps(features: list[Feature], checks: list[Check]) -> list[int]:
-    """The numbers of the features without a check."""
-    shown = {check.feature for check in checks}
-    return [number for number in range(1, len(features) + 1) if number not in shown]
 
 
 def judged(checks: list[Check], verdicts: list[Verdict]) -> list[Check]:
@@ -136,31 +129,23 @@ def picked(candidates: list[Candidate], seen: dict[str, dict], own: list[str]) -
     return list(kept.values())[:MAX_COMPETITORS]
 
 
-def comparable(competitor: Competitor, features: list[Feature]) -> bool:
-    """In business, with an offer and, given features, a quote for the main job (feature 1)."""
+def comparable(competitor: Competitor) -> bool:
+    """In business and with an offer."""
     if competitor.closed:
         log.info("competition: dropped competitor %r, a result says it closed: %r", competitor.name, competitor.closed)
         return False
     if not competitor.offer.strip():
         log.warning("competition: dropped competitor %r, its research found no offer to describe", competitor.name)
         return False
-    if features and not any(check.feature == 1 for check in competitor.checks):
-        log.info(
-            "competition: dropped competitor %r, its pages show no quote for the main job %r (%d pages read)",
-            competitor.name,
-            features[0].name,
-            competitor.pages,
-        )
-        return False
     return True
 
 
-def displayed(competitors: list[Competitor], features: list[Feature]) -> list[Competitor]:
-    """The closest comparable competitors, at most 12, by region."""
-    kept = [it for it in competitors if comparable(it, features)]
-    for it in kept[MAX_SHOWN:]:
-        log.info("competition: left out competitor %r, more than %d to show", it.name, MAX_SHOWN)
-    return sorted(kept[:MAX_SHOWN], key=lambda it: REGIONS.index(it.region))
+def displayed(competitors: list[Competitor], limit: int) -> list[Competitor]:
+    """The comparable competitors with the most ticks, the closest first on a tie, at most limit, by region."""
+    kept = sorted((it for it in competitors if comparable(it)), key=lambda it: -len(it.checks))
+    for it in kept[limit:]:
+        log.info("competition: left out competitor %r (%d ticks), more than %d to show", it.name, len(it.checks), limit)
+    return sorted(kept[:limit], key=lambda it: REGIONS.index(it.region))
 
 
 def distinct_logos(competitors: list[Competitor]) -> None:
@@ -242,11 +227,15 @@ def own_pages(competitor: Competitor, seen: dict[str, dict]) -> list[str]:
 
 def located(findings: list[Finding], sources: list[Source], features: int) -> list[Check]:
     """Each finding with the first source that holds its quote verbatim, on one page or running onto the next page
-    of the same document; a finding quoted from no source is dropped."""
+    of the same document; a finding quoted from no source is dropped, as is a placeholder like 'N/A', which plain()
+    finds in almost any text."""
     texts = [plain(source.text) for source in sources]
     bodies = [plain(source.body) for source in sources]
     kept = []
     for finding in findings:
+        if len(finding.quote.split()) < MIN_QUOTE_WORDS:
+            log.info("competition: dropped finding on feature %d, %r is too short", finding.feature, finding.quote)
+            continue
         quote = plain(finding.quote)
         source = next((source for source, text in zip(sources, texts) if quote and quote in text), None)
         source = source or next(

@@ -11,18 +11,23 @@ Report only facts the search results state. Never judge, rate or compare the com
 
 - features: always list them first: exactly {core} capabilities of the core asset that create value for customers in
   this field, so that some offers have each one and others do not: what the project steps below show the project
-  does. The first one is its main job: what a customer buys the core asset for, e.g. finding the damage. The others
+  does. The first one is its main job: what a customer buys the core asset for, e.g. finding the damage, named as
+  broadly as the competitors' offers do it: never the project's special case, stage or target group, e.g.
+  'Prüft Bauwerke auf Schäden', not 'Prüft Spannbetonbrücken vor der Abnahme auf Risse'. The others
   follow by how much they set it apart, e.g. what it adds that others lack. Each one a professional capability of
   this very field that a company's own product pages can state; never a general software or organizational
   function, e.g. user accounts, team access, collaboration, support, data export or links to other programs, nor what
   others grant, e.g. an approval by authorities. Working with a data standard of this field counts, e.g. building
   models (BIM), as does following a standard of this field, e.g. a rating to a norm. No two may overlap, nor differ
-  only in how the same result is shown, stored or documented; merge them instead. Name each one the way companies in this field name it on their own pages, never narrower. name: 1 or 2
+  only in how the same result is shown, stored or documented; merge them instead. Name each one the way companies in
+  this field name it on their own pages, never narrowed to the project's own focus, e.g. the special kind of object,
+  person or data it studies: 'Findet Schäden am Bauwerk', not 'Findet Risse an Spannbetonbrücken'; each one a
+  capability that competitors you list can state too. name: 1 or 2
   plain German words, written as German writes them, e.g. 'Schadenserkennung'; what it does, never how it works.
   meaning: always fill it, a feature without it is invalid: what counts as having it at all, at most 10 plain German
   words, one capability, never two joined by 'and', naming the object it works on, without details of where, on
-  which part or with which device unless the capability is exactly that, e.g. 'Findet Schäden am Bauwerk selbst auf
-  Bildern'.
+  which part or with which device unless the capability is exactly that, nor when or for whom it is done, e.g. 'vor
+  der Serienreife'; e.g. 'Findet Schäden am Bauwerk selbst auf Bildern'.
 - competitors: always fill it, an answer without competitors is invalid: the 10 to 14 competitors the search results
   show that offer the same kind of thing as the core asset to the same customers, ordered by how closely they do;
   search on, e.g. for start-ups, regional providers, the offers lists and comparisons in this field name and
@@ -100,7 +105,10 @@ are the core features of the project and, per competitor, the capabilities its o
 
 - features: up to {count} capabilities beyond the core features, each named in the list of at least one
   competitor, those most competitors offer first. Merge capabilities that mean the same, also under other names;
-  none may overlap with another one or with a core feature. Never a general software or organizational function,
+  none may overlap with another one or with a core feature: before you list one, check it against each core feature,
+  and leave it out if it is that capability under another name or a part or kind of it. Each a broad capability buyers compare offers by, never
+  a detail of one sensor, effect or signal, e.g. 'Sensorsimulation' rather than 'Radar-Mehrwegeausbreitung' or
+  'Linsenverschmutzung'. Never a general software or organizational function,
   e.g. user accounts, team access, support, data export or links to other programs; working with a data standard of
   this field or following one counts, e.g. building models (BIM) or a rating to a norm. name: 1 or 2 plain German
   words, written as German writes them, e.g. 'Wärmebildanalyse'. meaning:
@@ -130,23 +138,18 @@ For a German transfer report.
 # Texts from the website of {name}
 {texts}"""
 
-PLAN_TASK = """Plan the next reading of the website of "{name}", to find out whether it offers each feature below.
+PLAN_TASK = """Plan the reading of the website of "{name}", to find out whether it offers each feature below.
 Think about which of its pages would name each feature: product, solution, feature, service, use-case, pricing,
 documentation or help pages, rather than news, jobs, legal or blog pages.
 
-- urls: at most {pages} pages to read next, best first, copied exactly from the pages not read yet; fewer or none
-  if no other page there could show a feature.
-- queries: at most {queries} searches of its site, each for one feature that no page in the list seems to cover:
-  2 to 5 words a page of this company would use for it, in the language of the site.
+- urls: at most {pages} pages to read, best first, copied exactly from the pages below; fewer or none if no page
+  there could show a feature.
 
-# Features still to find
+# Features
 {features}
 
-# Pages already read
-{read}
-
-# Pages not read yet
-{unread}"""
+# Pages
+{listed}"""
 
 JUDGE_TASK = """Check each claim below about {name} strictly, from its quote and the text around it, never from your
 own knowledge. Each claim names a feature, what exactly counts as having it, the source, how that page begins, the
@@ -156,7 +159,8 @@ passage around the quote, and the quote. The offer of {name} compared here: {off
   - 'offered' only if the quote states what this offer of {name} does or has done: the same capability as the
     feature's description, for the same kind of object, e.g. damage to structures, not faults of machines; also under
     another name. The quote need not repeat the description's words or details, e.g. where, on which part or with
-    which device, as long as it shows the capability itself. Where the description says the offer does it by itself,
+    which device, nor what the description says about when, at which stage or for whom, e.g. 'before series
+    production', as long as it shows the capability itself. Where the description says the offer does it by itself,
     people doing it by hand or as a service do not count, e.g. 'our engineers inspect';
   - 'unclear' in every other case: a goal, plan or future work not done yet, e.g. 'aims to', 'will', 'seeks to', or
     what a framework or approach is said to enable or include unless the text reports it as done or shown; a

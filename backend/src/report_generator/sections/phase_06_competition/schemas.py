@@ -51,6 +51,13 @@ class Candidate(BaseModel):
     url: str = Field(description="Its home page or the page of its competing offer, exactly as found")
     country: str = Field("", description="The ISO 3166-1 alpha-2 code of the country of its head office, e.g. 'DE'")
 
+    @field_validator("url")
+    @classmethod
+    def absolute(cls, url: str) -> str:
+        """The model sometimes gives a bare site, e.g. 'h3zoom.ai'; the check against the results needs a scheme."""
+        url = url.strip()
+        return url if not url or url.startswith(("http://", "https://")) else f"https://{url}"
+
 
 class Market(BaseModel):
     features: list[Capability] = Field(description="The 5 capabilities of the core asset")
@@ -67,8 +74,7 @@ class Market(BaseModel):
 
 
 class Plan(BaseModel):
-    urls: list[str] = Field([], description="The pages to read next, best first, copied exactly from the list")
-    queries: list[str] = Field([], description="Searches of its site, 2 to 5 words each, for single features")
+    urls: list[str] = Field([], description="The pages to read, best first, copied exactly from the list")
 
 
 class Verdict(BaseModel):
