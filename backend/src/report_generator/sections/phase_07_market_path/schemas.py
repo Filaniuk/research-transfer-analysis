@@ -3,31 +3,42 @@ from pydantic import BaseModel, Field
 from report_generator.sections.phase_02_introduction.schemas import Term
 
 
+class Help(BaseModel):
+    step: int = Field(description="The number of the step it helps with")
+    quote: str = Field(description="The sentence of the results that shows this help, at most 30 words, verbatim")
+
+
 class Pick(BaseModel):
-    name: str = Field(description="Its usual short name, at most 4 words")
-    url: str = Field(description="Its own page, exactly as found")
+    name: str = Field(description="Its usual short name as the results write it, at most 4 words")
+    url: str = Field(description="The home page of its own website, exactly as found")
     country: str = Field(
         description="The ISO 3166-1 alpha-2 code of the country of its head office, 'EU' for an EU body"
     )
     kind: str = Field("organisation", description="'organisation' or 'programme'")
-    steps: list[int] = Field([], description="The numbers of the steps it helps with")
+    steps: list[Help] = Field([], description="At most 3 steps it helps with most, the most important first")
     does: str = Field(description="What it does or offers here, one plain German sentence, at most 20 words")
     quote: str = Field(description="The sentence or phrase of the results that shows it, at most 30 words, verbatim")
 
 
 class Bodies(BaseModel):
-    entries: list[Pick] = Field(min_length=1, description="The 5 to 10 most important, the most important first")
+    entries: list[Pick] = Field(min_length=1, description="The 8 to 10 most important, the most important first")
     glossary: list[Term] = Field([], description="At most 3 terms the texts could not avoid")
 
 
 class Firms(BaseModel):
-    entries: list[Pick] = Field(min_length=1, description="The 10 to 16 companies most likely to use the product")
+    entries: list[Pick] = Field(min_length=1, description="The 12 to 16 large companies most likely to use the product")
     glossary: list[Term] = Field([], description="At most 3 terms the texts could not avoid")
 
 
+class Requote(BaseModel):
+    quote: str = Field(
+        "", description="The sentence of the page that shows it, at most 30 words, verbatim; empty if none"
+    )
+
+
 class Standing(BaseModel):
-    stage: int = Field(description="The number of the step the project is in, 0 if no fact shows it")
-    fact: int = Field(description="The number of the fact that shows it, 0 if none")
+    stage: int = Field(description="The number of the step the project is in, 0 if nothing shows it")
+    quote: str = Field("", description="The sentence of the facts or results that shows it, at most 30 words, verbatim")
 
 
 class Entry(BaseModel):
@@ -36,6 +47,7 @@ class Entry(BaseModel):
     kind: str
     country: str
     logo: str = ""
+    own: bool = Field(True, description="Whether url is on its own site, whose logo it may show")
     steps: list[int] = []
     does: str
     quote: str

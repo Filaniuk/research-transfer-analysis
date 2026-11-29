@@ -236,6 +236,7 @@ def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
         first, second, third, fourth, fifth, sixth, table, *rest, last = (page.get_text() for page in pdf)
         seventh = "".join(rest)
         market_links = {link["uri"] for pdf_page in pdf[7:-1] for link in pdf_page.get_links() if "uri" in link}
+        market_areas = [link["from"] for pdf_page in pdf[7:-1] for link in pdf_page.get_links() if "uri" in link]
         competition_links = {link["uri"] for pdf_page in pdf[5:7] for link in pdf_page.get_links() if "uri" in link}
         ticks = [link["page"] for link in pdf[6].get_links() if link["kind"] == pymupdf.LINK_GOTO]
         backs = [link["page"] for link in pdf[-1].get_links() if link["kind"] == pymupdf.LINK_GOTO]
@@ -391,28 +392,30 @@ def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
         "7.2 VON DER FORSCHUNG ZUM MARKT",
         "Rechte und Reife klären",
         "Technik prüfen und vorführen",
-        "AUS DEN PROJEKTUNTERLAGEN",
+        "BELEG",
         "Ein Prototyp läuft auf FPGA.",
+        "Die Symbole zeigen die Schritte oben",
         "7.3 ÖFFENTLICHE FÖRDERER UND PROGRAMME",
         "ORGANISATION",
         "ANGEBOT",
         "SCHRITTE",
-        "Fraunhofer IESE ↗",
+        "Fraunhofer IESE ↗",
         "ORGANISATION · DE",
         "7.4 PRIVATE GELDGEBER",
-        "Wagnisfonds ↗",
+        "Wagnisfonds ↗",
         "GELDGEBER · NL",
         "7.5 UNTERNEHMEN, DIE DAS PRODUKT POTENZIELL NUTZEN WÜRDEN",
         "WAS DAS UNTERNEHMEN TUT",
-        "Infineon ↗",
+        "Infineon ↗",
         "UNTERNEHMEN · DE",
         "Stellt Testchips für erste Prototypen bereit.",
         "Verkauf und Wachstum",
     )
     assert all(text in seventh for text in path)
-    assert seventh.count("AUS DEN PROJEKTUNTERLAGEN") == 1
+    assert seventh.count("BELEG") == 1
     assert not any(text in seventh for text in ("HIER STEHT", "WER GEBRAUCHT", "GELD UND FÖRDERUNG", "BESCHRIEBEN"))
     assert {IESE, FUND, INFINEON} <= market_links
+    assert all(area.width > 100 and area.height > 20 for area in market_areas)
     assert fonts == {"Carlito-Regular", "Carlito-Bold", "LiberationSerif", "LiberationSerif-Italic"}
 
 
@@ -459,3 +462,25 @@ def test_every_narrow_problem_tile_shows_its_title():
         text = "".join(page.get_text() for page in pdf)
 
     assert {title: text.count(title) for title in titles} == dict.fromkeys(titles, 2)
+
+
+def test_a_company_row_never_breaks_across_pages():
+    companies = [
+        Entry(
+            name=f"Ferrovie dello Stato Italiane {n}",
+            url=f"https://firma{n}.example/",
+            kind="company",
+            country="IT",
+            does=f"Wartet das Netz Nummer {n} mit über 16.700 Kilometern Gleisen und vielen Brücken.",
+            quote="q",
+            source=f"https://firma{n}.example/",
+        )
+        for n in range(1, 31)
+    ]
+    report = Report(overview=Overview(title="T", subtitle="s"), market_path=MarketPath(companies=companies))
+
+    with pymupdf.open(stream=render(report), filetype="pdf") as pdf:
+        pages = [" ".join(page.get_text().split()) for page in pdf]
+
+    for n in range(1, 31):
+        assert any(f"Italiane {n} " in page and f"Nummer {n} mit" in page for page in pages), n

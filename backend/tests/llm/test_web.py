@@ -2,6 +2,7 @@ import io
 import json
 import logging
 import re
+import ssl
 import threading
 import time
 from urllib.error import HTTPError, URLError
@@ -391,3 +392,25 @@ def test_shown_accepts_a_link_only_if_the_material_contains_it():
     assert utils.shown("https://www.hm.edu/ainspect2twin", text)
     assert not utils.shown("https://hm.edu/other", text)
     assert not utils.shown(None, text)
+
+
+@pytest.mark.parametrize(
+    ("error", "page"),
+    [
+        (HTTPError("https://site.example", 403, "Forbidden", {}, None), ""),
+        (HTTPError("https://site.example", 404, "Not Found", {}, None), None),
+        (URLError(ssl.SSLCertVerificationError("unable to get local issuer certificate")), ""),
+        (URLError(ssl.SSLError("tlsv1 unrecognized name")), None),
+        (URLError("Name or service not known"), None),
+        (ValueError("larger than allowed"), ""),
+    ],
+)
+def test_a_page_refusing_scripts_or_with_an_unverifiable_certificate_is_there_a_dead_one_is_not(
+    monkeypatch, error, page
+):
+    def fetched(url):
+        raise error
+
+    monkeypatch.setattr(web, "fetched", fetched)
+
+    assert web.opened("https://site.example") == page

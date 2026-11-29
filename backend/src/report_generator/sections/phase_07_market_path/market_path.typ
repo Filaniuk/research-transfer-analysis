@@ -14,6 +14,18 @@
   align(center + horizon, text(size: calc.max(small, size * 0.42), weight: "bold", fill: accent)[#number]),
 )
 
+#let step-icons = ("shield", "flask", "handshake", "signpost", "euro", "growth")
+
+#let step-icon(number, height) = image("/rendering/icons/" + step-icons.at(number - 1) + ".svg", height: height)
+
+#let step-badge(number) = box(
+  width: 18pt,
+  height: 18pt,
+  radius: 9pt,
+  stroke: 1pt + accent,
+  align(center + horizon, step-icon(number, 10pt)),
+)
+
 // key and head are the label names of the title and of the first column
 #let listing(key, head, list, text-labels, steps: false) = if list.len() > 0 {
   let note = text-labels.at(key + "-note", default: none)
@@ -31,18 +43,18 @@
     grid.header(..heads.map(title => label(title))),
     ..list
       .map(it => (
-        who(logo(it), [
-          #link(it.url, text(weight: "bold")[#it.name #text(size: small, fill: accent)[↗]]) \
+        link(it.url, who(logo(it), [
+          #text(weight: "bold")[#it.name~#text(size: small, fill: accent)[↗]] \
           #label(text-labels.entry-kinds.at(it.kind) + " · " + it.country)
-        ]),
+        ])),
         it.does,
-        ..if steps { (it.steps.map(n => node(n, size: 16pt)).join(h(0.25em)),) },
-      ))
+        ..if steps { (it.steps.map(step-badge).join(h(0.3em)),) },
+      ).map(content => grid.cell(breakable: false, content)))
       .flatten(),
   )
 }
 
-#let from-project(here, text-labels) = block(
+#let here-proof(here, text-labels) = block(
   width: 100%,
   above: 0.8em,
   below: 0em,
@@ -51,7 +63,7 @@
   stroke: (left: 2.5pt + accent),
   inset: (x: 0.9em, y: 0.7em),
   {
-    label(text-labels.from-project)
+    label(text-labels.here-proof)
     v(0.35em)
     text(size: small + 0.5pt, fill: ink)[„#here.quote“]
     v(0.25em)
@@ -78,9 +90,11 @@
             breakable: false,
             inset: (left: 1.6em, bottom: 1.1em),
             {
-              block(below: 0.4em, text(size: 11.5pt, weight: "bold", fill: accent, info.title))
+              block(below: 0.4em, text(size: 11.5pt, weight: "bold", fill: accent)[
+                #box(baseline: 15%, step-icon(index + 1, 1em)) #h(0.2em) #info.title
+              ])
               info.goal
-              if it.here.stage == index + 1 { from-project(it.here, text-labels) }
+              if it.here.stage == index + 1 { here-proof(it.here, text-labels) }
             },
           ),
         ),

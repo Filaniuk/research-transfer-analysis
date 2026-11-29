@@ -5,6 +5,7 @@ import json
 import logging
 import re
 import shutil
+import ssl
 import time
 import urllib.request
 from collections.abc import Callable
@@ -38,6 +39,7 @@ MAP_TIMEOUT = 50
 MAX_SITEMAPS = 6
 FETCH_TIMEOUT = 10
 MAX_FETCH_BYTES = 2_000_000
+REFUSED = {401, 403, 429}
 LOCATION = re.compile(r"<loc>\s*([^<\s]+)\s*</loc>")
 DECLARED = re.compile(r"^\s*sitemap:\s*(\S+)", re.IGNORECASE | re.MULTILINE)
 LINK = re.compile(r"\]\((https?://[^\s)]+)")
@@ -237,6 +239,20 @@ def fetched(url: str) -> bytes:
     if len(data) > MAX_FETCH_BYTES:
         raise ValueError("larger than allowed")
     return data
+
+
+def opened(url: str) -> str | None:
+    """Page text; '' if refused, too large or certificate unverifiable (browsers open those); None if unreachable."""
+    try:
+        return fetched(url).decode("utf-8", "replace")
+    except HTTPError as error:
+        return "" if error.code in REFUSED else None
+    except URLError as error:
+        return "" if isinstance(error.reason, ssl.SSLCertVerificationError) else None
+    except ValueError:
+        return ""
+    except OSError:
+        return None
 
 
 def extract_pages(urls: list[str]) -> dict[str, str]:

@@ -9,7 +9,7 @@ STEPS = (
         "customers are interviewed and pilot projects run to learn who needs and pays for the product",
     ),
     ("Route to market", "a licence to an existing company or a spin-out company is chosen and set up"),
-    ("Financing", "grants, private investors and funds are won"),
+    ("Financing", "grants for founders, private investors and funds are won for the product or the company"),
     (
         "Distribution and growth",
         "sales are built up, the product is built into others' offers and standards or certificates are met",
@@ -19,6 +19,14 @@ STEPS_LISTED = "\n".join(f"{n}. {name}: {means}" for n, (name, means) in enumera
 
 PROJECT = """The research project is "{title}" ({subtitle}); its core asset: {asset}
 Its institutions: {institutions}"""
+
+ENTRY = """name (its usual short name as the results write it, at most 4 words), url (the home page of its own
+  website, exactly as found; never a page of another site such as a news site, a supplier, a directory or a
+  consultancy; leave the entry out if the results show no page of its own site)"""
+
+STEPS_RULE = """steps (at most 3 steps above it helps with most, the most important first, each with step (its
+  number) and quote (the one sentence of its own pages or the results about it that shows this help, at most 30 words,
+  copied verbatim, character for character); only steps such a sentence shows)"""
 
 RULES = """- Report only facts the search results state.
 - Plain German a 15-year-old understands; where a technical term cannot be avoided, add it to the glossary with a
@@ -36,18 +44,29 @@ support organisations? For a German transfer report read by a general audience.
 The steps from research to market:
 {steps}
 
-Choose the strongest ones: established, well funded, made for turning research into products or companies, ideally
-helping in several steps. Skip minor, regional or narrow ones. Never investors or funds that work for profit (they are
-listed elsewhere). Germany is the default country: search Germany first, then bodies and programmes of the whole
-European Union. Never a national body or programme of another member state (they serve their own citizens) and never
-one outside the Union.
+Choose the strongest ones: established, well funded, currently open, made for turning research into products or
+companies, that research teams or their spin-outs can apply to. Never a programme for existing companies that adopt or
+digitise a technology, and never one that only funds research itself (it pays for the research, not for the way to
+market). One entry per organisation: an organisation that runs several fitting programmes is one entry (kind
+'organisation', url its own site) whose does names those programmes; a programme is an entry of its own (kind
+'programme') only when no entry covers its organisation; never two entries of one organisation. Name the organisation
+that runs the programmes, never an agency that only administers others' programmes (such as a project management
+agency) and never an information or wiki page about them. Name each the way it calls itself. Never leave out the major national and EU programmes for research spin-outs the results show (for example
+EXIST or the EIC programmes). Include the transfer or start-up centre of
+the project's institutions and the start-up programmes of their federal state when the results show them; skip other
+minor, regional or narrow ones. Never the project's own institutions or funders, and never investors or funds that work
+for profit (they are listed elsewhere). Germany is the default country: search Germany first, then bodies and
+programmes of the whole European Union. Never a national body or programme of another member state (they serve their
+own citizens) and never one outside the Union.
 
-- entries: at least 5 and at most 10, the most important first, each with name (its usual short name, at most 4 words),
-  url (its own page, exactly as found), country ('DE' or 'EU' for a body or programme of the whole Union), kind
-  ('organisation' or 'programme'), steps (the numbers of the steps above it helps with, according to the results),
-  does (what it offers research teams, one sentence, at most 20 words, starting with a verb) and quote (the one
-  sentence or phrase of the results that shows it, at most 30 words, copied verbatim, character for character; a
-  slogan does not count).
+- entries: at least 8 and at most 10, the most important first, each with """
+    + ENTRY
+    + """, country ('DE' or 'EU'
+  for a body or programme of the whole Union), kind ('organisation' or 'programme'), """
+    + STEPS_RULE
+    + """, does (what it
+  offers research teams, in German, one sentence, at most 20 words, starting with a verb) and quote (the one sentence or phrase of
+  the results that shows it, at most 30 words, copied verbatim, character for character; a slogan does not count).
 """
     + RULES
 )
@@ -64,48 +83,81 @@ capital arms, business angel networks, growth and seed funds? For a German trans
 The steps from research to market:
 {steps}
 
-Prefer investors that invest in the project's field or in deep tech from research. Only investors that take shares in
-return; never grants, public programmes or public bodies (they are listed elsewhere). Germany is the default country:
-search Germany first, then the rest of the Union. Never one outside the Union.
+Prefer investors that invest in the project's field or in deep tech from research. Include the seed funds that back
+research spin-outs, also public-private ones, and the venture arms of large companies in the project's field. Only
+investors that take shares in return; never grants, public programmes or public bodies (they are listed elsewhere).
+Germany is the default country: search Germany first, then the rest of the Union. Never one outside the Union.
 
-- entries: at least 5 and at most 10, the best fit first, each with name (its usual short name, at most 4 words), url
-  (its own page, exactly as found), country (the ISO 3166-1 alpha-2 code of its head office), steps (the numbers of the
-  steps above it helps with, usually the financing and growth steps), does (what it invests in or offers, one sentence,
-  at most 20 words, starting with a verb) and quote (the one sentence or phrase of the results that shows it, at most
-  30 words, copied verbatim, character for character; a slogan does not count).
+- entries: at least 8 and at most 10, the best fit first, each with """
+    + ENTRY
+    + """, country (the ISO 3166-1 alpha-2
+  code of its head office), """
+    + STEPS_RULE
+    + """, does (what it invests in or offers, one sentence, at most 20 words,
+  starting with a verb) and quote (the one sentence or phrase of the results that shows it, at most 30 words, copied
+  verbatim, character for character; a slogan does not count).
 """
     + RULES
 )
 
 COMPANY_TASK = (
-    """Which are the companies in the European Union that would be most interested in using this research
+    """Which are the large companies in the European Union that would be most interested in using this research
 product? For a German transfer report read by a general audience.
 
 """
     + PROJECT
     + """
 
-Think of the companies that would use the product in their own work or business, as customers or pilot partners: those
-that own or operate what it is applied to, and those whose services it would improve. Cover different kinds, not only
-large corporations: state-owned and municipal companies (for example a railway, motorway, port or utility company), private
-owners and operators, engineering, inspection and testing firms, contractors, and mid-sized companies. Only real
-companies with a clear need that the results state. Never a company that offers a similar product itself (these are its
-competitors: {rivals}), and never law firms, consultancies, investors, funds, authorities or ministries. Germany is the
-default country: search Germany first, then the rest of the Union. Never one outside the Union.
+Think of the large, well-known companies that would use the product in their own work or business, as customers or pilot
+partners of a university spin-out: those that own, maintain or build what it is applied to (e.g. many buildings, plants,
+sites, networks or structures), and those whose services it would improve; not those that only use it, e.g. run trains
+on a network others own. Prefer the biggest and best-known ones: groups in the leading stock indices of their country
+and the largest state-owned and municipal companies. One entry per corporate group, named as
+the parent group (e.g. 'Deutsche Bahn', not 'DB Systemtechnik' or 'DB Regio'); never a subsidiary, business unit or
+regional company of a group, and never two entries of one group. Only companies whose own pages or the
+results state that they do the work the product serves (e.g. inspecting, maintaining or planning what it is applied
+to). Give a mix of state-owned or municipal companies (for example a railway, motorway, port, city or utility company)
+and large private corporations (for example a construction, real-estate, energy, telecom, automotive or industrial group
+that owns many such sites); at most 3 of the same kind of business (for example 3 railway companies). Never small firms
+or start-ups. Never a company
+that offers a similar product or service itself, whether listed here or not (known competitors: {rivals}), and never
+law firms, consultancies, investors, funds, authorities or ministries. Germany is the default country: search first
+for the largest German owners in each fitting kind of business (for example the national railway, a city's utility
+company, a telecom, automotive or energy group) and list them first; at least 7 entries from Germany, then the rest of
+the Union. Never one outside the Union.
 
-- entries: at least 10 and at most 16, the best fit first, each with name (its usual short name, at most 4 words), url
-  (its own page, exactly as found), country (the ISO 3166-1 alpha-2 code of its head office), does (what the company
-  does that the product would serve, one sentence, at most 20 words, starting with a verb) and quote (the one sentence
-  or phrase of the results that shows it, at most 30 words, copied verbatim, character for character; a slogan does not
-  count).
+- entries: at least 12 and at most 16, the best fit first, each with """
+    + ENTRY
+    + """, country (the ISO 3166-1
+  alpha-2 code of its head office), does (what the company does that the product would serve, one sentence, at most 20
+  words, starting with a verb in the third person singular, e.g. 'Betreibt …' or 'Hält … instand') and quote (the one sentence or phrase
+  of the results that shows it, at most 30 words, copied verbatim, character for character; a slogan does not count;
+  never written from memory, since a quote the results do not hold drops the company).
 """
     + RULES
 )
 
-STANDING_TASK = """Below are the steps on the way from research to market and the checked facts about the research
-project "{title}". In which step is the project now? Choose the latest step whose work a fact states the project has
-done or is doing. Give the step's number and the number of the one fact that shows it; 0 and 0 if no fact shows it.
-Never guess.
+REQUOTE_TASK = """Below is the web page of "{name}". Copy the one sentence of this page that best shows what it does
+here: {does}
+
+- quote: that sentence, at most 30 words, copied verbatim, character for character, in the language of the page; empty
+  if no sentence of the page shows it. Never translate, shorten, reword or write a sentence yourself.
+
+# Page
+{page}"""
+
+STANDING_TASK = """In which step on the way from research to market is the research project "{title}" ({subtitle})
+now? Below are the steps and the checked facts about the project. Search the web for its current state: a prototype
+used outside the lab, pilots with customers, patents, a licence or spin-out company, investors, sales.
+
+A step counts only when a fact or a search result states that this project itself has done or is doing that step's
+work. The funding of the research itself (a research grant, its budget or duration, a funded research project) shows no
+step: it pays for the research, not for the way to market. Goals and plans show no step either. Choose the latest step
+shown this way; never guess.
+
+- stage: the step's number, 0 if nothing shows one.
+- quote: the one sentence of the facts or the search results that shows it, at most 30 words, copied verbatim,
+  character for character; empty if stage is 0.
 
 # Steps
 {steps}

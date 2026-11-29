@@ -17,7 +17,9 @@ log = logging.getLogger(__name__)
 
 # abbreviations (IFC), joined-up names (SuperGlue) and names with digits (YOLOv11)
 JARGON = re.compile(r"\b(?:[A-ZÄÖÜ]{2,}s?|[A-Za-z]*[a-z][A-Z]\w*|[A-Za-z]+\d\w*)\b")
-EVERYDAY = {"ki", "eu", "usa", "gps", "pdf", "it", "tv", "co2", "gmbh", "ag", "kg", "se"}
+EVERYDAY = set(
+    "ki eu usa gps pdf it tv co2 gmbh ag kg se deep-tech deeptech spin-off spin-offs start-up start-ups startup startups".split()
+) | {"deep tech"}
 EU = set("AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE".split())
 EUROPE = EU | set("AD AL BA BY CH GB IS LI MC MD ME MK NO RS SM UA VA".split())
 MIN_PART = 6
@@ -117,6 +119,7 @@ def glossary(entries: list[Term], texts: str, skip: str = "", limit: int = 5, pr
     """The terms the texts use, each once; jargon in the prose (default: texts) no entry covers is explained by the
     model, names in skip are not."""
     prose = prose or texts
+    entries = [entry for entry in entries if entry.term.casefold() not in EVERYDAY]
     known = {entry.term.casefold() for entry in entries} | set(re.findall(r"\w+", skip.casefold()))
     missing = [word for word in dict.fromkeys(JARGON.findall(prose)) if word.casefold() not in known | EVERYDAY]
     if missing:
