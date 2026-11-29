@@ -23,13 +23,16 @@ recorded as a gap (won't be invented).
 
 - [uv](https://docs.astral.sh/uv/) (installs Python 3.12+ and all packages)
 - [Task](https://taskfile.dev)
-- API keys for the NHR@FAU LLM gateway and for [Tavily](https://tavily.com) (web search)
+- An API key for the NHR@FAU LLM gateway
+- [Docker](https://docs.docker.com/get-docker/) for the web search: [Siftdog](https://github.com/khsarvar/siftdog) on
+  [SearXNG](https://github.com/searxng/searxng), self-hosted, no key or credits
 
 ## Quick start
 
 ```bash
 task install
 cp backend/.env.example backend/.env
+task search                            # web search on 127.0.0.1:8100; stop with task search-down
 task dev                               
 ```
 
@@ -73,7 +76,8 @@ Set in `backend/.env`:
 | `LLM_BASE_MODEL` | `Qwen/Qwen3.6-35B-A3B-FP8` | Model for text; planning, shortening and glossary calls run with thinking off |
 | `VISION_MODEL` | `Qwen/Qwen3.6-35B-A3B-FP8` | Model for images and figures; must read images |
 | `LLM_WORKERS` | `16` | Parallel gateway requests |
-| `TAVILY_API_KEY` | – | Key for web search |
+| `SEARCH_URL` | `http://127.0.0.1:8100` | Web search (Siftdog) |
+| `TAVILY_API_KEY` | – | Optional: [Tavily](https://tavily.com) answers the searches Siftdog cannot, e.g. when search engines block it |
 | `DATA_DIR` | `data` | Database, uploads and reports |
 | `LOG_LEVEL` | `INFO` | Log detail |
 

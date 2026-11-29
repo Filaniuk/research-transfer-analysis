@@ -22,4 +22,5 @@ LLM_BASE_URL = os.environ.get("LLM_BASE_URL", "https://hub.nhr.fau.de/api/llmgw/
 LLM_BASE_MODEL = os.environ.get("LLM_BASE_MODEL", "Qwen/Qwen3.6-35B-A3B-FP8")
 VISION_MODEL = os.environ.get("VISION_MODEL", "Qwen/Qwen3.6-35B-A3B-FP8")
 LLM_WORKERS = int(os.environ.get("LLM_WORKERS", "16"))
+SEARCH_URL = os.environ.get("SEARCH_URL", "http://127.0.0.1:8100")
 TAVILY_API_KEY = os.environ.get("TAVILY_API_KEY", "")

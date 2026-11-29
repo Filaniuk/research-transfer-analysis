@@ -45,3 +45,13 @@ tasks:
     desc: Run the API with reload
     cmds:
       - task: backend:dev
+
+  search:
+    desc: Start the web search container on 127.0.0.1:8100
+    cmds:
+      - docker compose up -d --build
+
+  search-down:
+    desc: Stop the web search
+    cmds:
+      - docker compose down

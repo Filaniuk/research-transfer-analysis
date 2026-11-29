@@ -8,6 +8,7 @@ import time
 from urllib.error import HTTPError, URLError
 
 import openai
+import pymupdf
 import pytest
 from pydantic import BaseModel
 
@@ -25,6 +26,7 @@ class Answer(BaseModel):
 @pytest.fixture(autouse=True)
 def data_dir(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "LOCAL_DATA_DIR", tmp_path)
+    monkeypatch.setattr(config, "TAVILY_API_KEY", "")
     monkeypatch.setattr(web, "pages_read", {})
 
 
@@ -121,7 +123,7 @@ def test_a_round_may_read_links_inside_the_results_to_pages_and_documents_but_no
 
 
 def test_a_search_batch_waits_no_longer_than_its_deadline_and_keeps_what_came_in(monkeypatch, caplog):
-    monkeypatch.setattr(web, "WAIT_SECONDS", 0.2)
+    monkeypatch.setattr(web, "TIMEOUT", 0.2)
     answered, released = threading.Event(), threading.Event()
 
     def search(query, results, domains):
@@ -145,8 +147,7 @@ def test_a_search_batch_waits_no_longer_than_its_deadline_and_keeps_what_came_in
 
 
 def test_reading_pages_waits_no_longer_than_its_deadline_and_keeps_what_came_in(monkeypatch, caplog):
-    monkeypatch.setattr(config, "TAVILY_API_KEY", "test")
-    monkeypatch.setattr(web, "WAIT_SECONDS", 0.2)
+    monkeypatch.setattr(web, "TIMEOUT", 0.2)
     answered, released = threading.Event(), threading.Event()
 
     def urlopen(request, timeout):
@@ -237,14 +238,16 @@ def raise_timeout():
     raise openai.APITimeoutError(request=None)
 
 
-def test_search_asks_for_the_given_number_of_results_and_keeps_only_relevant_ones(monkeypatch):
-    monkeypatch.setattr(config, "TAVILY_API_KEY", "test")
+def test_search_asks_siftdog_for_the_given_number_of_full_snippets_and_keeps_only_relevant_ones(monkeypatch):
+    monkeypatch.setattr(config, "SEARCH_URL", "http://search.example")
     junk = {"url": "https://www.merriam-webster.com/dictionary/open", "score": 0.05}
     asked = []
 
     def urlopen(request, timeout):
         body = json.loads(request.data)
-        asked.append((body["max_results"], body.get("include_domains"), timeout))
+        asked.append(
+            (request.full_url, body["max_results"], body["search_depth"], body.get("include_domains"), timeout)
+        )
         return io.BytesIO(json.dumps({"results": [{**RISCV, "score": 0.9}, junk]}).encode())
 
     monkeypatch.setattr(web.urllib.request, "urlopen", urlopen)
@@ -252,58 +255,59 @@ def test_search_asks_for_the_given_number_of_results_and_keeps_only_relevant_one
 
     assert [result["url"] for result in web.search("open ISA")] == [RISCV["url"]]
     web.search("open ISA", 10, ("riscv.org",))
-    assert asked == [(web.MAX_RESULTS, None, web.SEARCH_TIMEOUT), (10, ["riscv.org"], web.SEARCH_TIMEOUT)]
-    assert web.SEARCH_TIMEOUT < web.TAVILY_TIMEOUT
+    assert asked == [
+        ("http://search.example/search", web.MAX_RESULTS, "advanced", None, web.TIMEOUT),
+        ("http://search.example/search", 10, "advanced", ["riscv.org"], web.TIMEOUT),
+    ]
 
 
-def tavily_answering(monkeypatch, answers):
-    """Tavily answering with answers in turn, an exception raised; returns the waits between attempts."""
-    monkeypatch.setattr(config, "TAVILY_API_KEY", "test")
-    slept = []
-    monkeypatch.setattr(web.time, "sleep", slept.append)
+def answering(monkeypatch, answers):
+    """Each request gets the next of answers, an exception raised; returns the requests as (url, body, key)."""
+    asked = []
 
     def urlopen(request, timeout):
+        asked.append((request.full_url, json.loads(request.data), request.get_header("Authorization")))
         answer = answers.pop(0)
         if isinstance(answer, Exception):
             raise answer
         return io.BytesIO(json.dumps(answer).encode())
 
     monkeypatch.setattr(web.urllib.request, "urlopen", urlopen)
-    return slept
+    monkeypatch.setattr(config, "SEARCH_URL", "http://search.example")
+    web.search.cache_clear()
+    return asked
 
 
-def test_tavily_asks_again_when_it_is_busy_or_down_waiting_as_told(monkeypatch):
-    busy = HTTPError("https://api.tavily.com/search", 429, "Too Many Requests", {"Retry-After": "3"}, None)
-    down = HTTPError("https://api.tavily.com/search", 502, "Bad Gateway", {}, None)
-    slept = tavily_answering(monkeypatch, [busy, down, {"results": []}])
+def test_a_search_that_is_not_running_stops_the_run_at_once_instead_of_finding_nothing(monkeypatch):
+    monkeypatch.setattr(config, "TAVILY_API_KEY", "")
+    asked = answering(monkeypatch, [URLError(ConnectionRefusedError(61, "Connection refused"))])
 
-    assert web.tavily("search", {"query": "q"}) == {"results": []}
-    assert slept == [3, 4]
+    with pytest.raises(RuntimeError, match="task search"):
+        web.search("open ISA")
+    assert len(asked) == 1
 
 
-def test_tavily_does_not_ask_again_when_the_request_is_wrong_or_attempts_are_used_up(monkeypatch):
-    wrong = HTTPError("https://api.tavily.com/search", 400, "Bad Request", {}, None)
-    slept = tavily_answering(monkeypatch, [wrong])
-    with pytest.raises(HTTPError):
-        web.tavily("search", {"query": "q"})
-    assert slept == []
+def test_with_a_tavily_key_a_search_asks_only_tavily_whose_engines_do_not_block_a_burst(monkeypatch):
+    monkeypatch.setattr(config, "TAVILY_API_KEY", "k3y")
+    junk = {"url": "https://www.merriam-webster.com/dictionary/open", "score": 0.05}
+    asked = answering(monkeypatch, [{"results": [{**RISCV, "score": 0.9}, junk]}])
 
-    down = [
-        HTTPError("https://api.tavily.com/search", 503, "Unavailable", {}, None) for _ in range(web.TAVILY_ATTEMPTS)
+    assert [it["url"] for it in web.search("open ISA", 10, ("riscv.org",))] == [RISCV["url"]]
+    assert [(url, body["query"], body["max_results"], body["include_domains"], key) for url, body, key in asked] == [
+        ("https://api.tavily.com/search", "open ISA", 10, ["riscv.org"], "Bearer k3y"),
     ]
-    slept = tavily_answering(monkeypatch, down)
-    with pytest.raises(HTTPError):
-        web.tavily("search", {"query": "q"})
-    assert len(slept) == web.TAVILY_ATTEMPTS - 1
 
-    slept = tavily_answering(monkeypatch, [URLError(TimeoutError("timed out"))])
-    with pytest.raises(URLError):
-        web.tavily("search", {"query": "q"})
-    assert slept == []
+
+def test_without_a_tavily_key_a_search_siftdog_cannot_answer_is_asked_once_and_finds_nothing(monkeypatch):
+    monkeypatch.setattr(config, "TAVILY_API_KEY", "")
+    refused = HTTPError("http://search.example/search", 502, "Bad Gateway", {}, None)
+    asked = answering(monkeypatch, [refused, {"results": [RISCV]}])
+
+    assert web.searched("open ISA") == []
+    assert len(asked) == 1
 
 
 def test_read_pages_lose_their_images_and_each_address_is_read_once(monkeypatch):
-    monkeypatch.setattr(config, "TAVILY_API_KEY", "test")
     page = {"url": "https://acme.example/a", "raw_content": 'Intro ![Logo](https://acme.example/logo.png "Logo") text'}
     asked = []
 
@@ -319,20 +323,18 @@ def test_read_pages_lose_their_images_and_each_address_is_read_once(monkeypatch)
     assert asked == [["https://acme.example/a"], ["https://acme.example/a"]]
 
 
-def test_crawled_pages_and_extract_pages_return_nothing_when_tavily_fails(monkeypatch):
-    monkeypatch.setattr(config, "TAVILY_API_KEY", "test")
+def test_crawled_pages_and_extract_pages_return_nothing_when_siftdog_fails(monkeypatch):
     pages = {"results": [{"url": "https://acme.example/a", "raw_content": "x" * 40_000}], "failed_results": []}
     responses = {"map": {"results": ["https://acme.example/a"]}, "extract": pages}
 
     def urlopen(request, timeout):
         endpoint = request.full_url.rsplit("/", 1)[1]
         if endpoint == "map":
-            assert json.loads(request.data) | {"timeout": 0, "limit": 0, "max_depth": 0} == {
+            assert json.loads(request.data) == {
                 "url": "https://acme.example/",
                 "allow_external": False,
-                "timeout": 0,
-                "limit": 0,
-                "max_depth": 0,
+                "limit": web.MAP_LIMIT,
+                "max_depth": 2,
             }
         return io.BytesIO(json.dumps(responses[endpoint]).encode())
 
@@ -371,20 +373,64 @@ def test_sitemap_pages_follow_robots_and_sitemap_indexes(monkeypatch):
 
 
 def test_extract_returns_the_page_text_or_nothing_when_the_page_cannot_be_read(monkeypatch):
-    monkeypatch.setattr(config, "TAVILY_API_KEY", "test")
+    monkeypatch.setattr(config, "SEARCH_URL", "http://search.example")
     responses = {
         "https://hm.edu/project": {"results": [{"url": "https://hm.edu/project", "raw_content": "x" * 40_000}]},
-        "https://hm.edu/gone": {"results": [], "failed_results": [{"error": "404 page not found"}]},
+        "https://hm.edu/gone": {"results": [], "failed_results": [{"error": "HTTP 404"}]},
     }
 
     def urlopen(request, timeout):
-        assert request.full_url == "https://api.tavily.com/extract"
+        assert request.full_url == "http://search.example/extract"
         return io.BytesIO(json.dumps(responses[json.loads(request.data)["urls"][0]]).encode())
 
     monkeypatch.setattr(web.urllib.request, "urlopen", urlopen)
 
     assert web.extract("https://hm.edu/project") == "x" * web.MAX_PAGE_CHARS
     assert web.extract("https://hm.edu/gone") == ""
+
+
+@pytest.mark.parametrize("url", ["none", "", "/relative/page", "mailto:info@hm.edu"])
+def test_something_that_is_no_web_address_is_not_sent_to_siftdog(monkeypatch, url):
+    monkeypatch.setattr(web.urllib.request, "urlopen", lambda *args, **kwargs: pytest.fail("asked Siftdog"))
+
+    assert web.extract(url) == ""
+
+
+def test_a_page_siftdog_cannot_read_is_read_by_tavily(monkeypatch):
+    monkeypatch.setattr(config, "TAVILY_API_KEY", "k3y")
+    blocked = {"results": [], "failed_results": [{"url": "https://g2.example/a", "error": "HTTP 403"}]}
+    asked = answering(monkeypatch, [blocked, {"results": [{"url": "https://g2.example/a", "raw_content": "Text"}]}])
+
+    assert web.extract("https://g2.example/a") == "Text"
+    assert [(url, body["urls"], key) for url, body, key in asked] == [
+        ("http://search.example/extract", ["https://g2.example/a"], None),
+        ("https://api.tavily.com/extract", ["https://g2.example/a"], "Bearer k3y"),
+    ]
+
+
+def test_a_site_siftdog_cannot_crawl_is_crawled_by_tavily(monkeypatch):
+    monkeypatch.setattr(config, "TAVILY_API_KEY", "k3y")
+    down = HTTPError("http://search.example/map", 502, "Bad Gateway", {}, None)
+    asked = answering(monkeypatch, [down, {"results": ["https://acme.example/a"]}])
+
+    assert web.crawled_pages("https://acme.example/products") == ["https://acme.example/a"]
+    assert [(url, body["url"], key) for url, body, key in asked] == [
+        ("http://search.example/map", "https://acme.example/", None),
+        ("https://api.tavily.com/map", "https://acme.example/", "Bearer k3y"),
+    ]
+
+
+def test_a_pdf_siftdog_cannot_read_is_read_directly_and_costs_no_tavily_credit(monkeypatch):
+    monkeypatch.setattr(config, "TAVILY_API_KEY", "k3y")
+    document = pymupdf.open()
+    document.new_page().insert_text((72, 72), "Jahresbericht 2025: 33.000 km Gleise.")
+    files = {"https://bahn.example/bericht.pdf": document.tobytes()}
+    failed = {"url": "https://bahn.example/bericht.pdf", "error": "unsupported content type: application/pdf"}
+    asked = answering(monkeypatch, [{"results": [], "failed_results": [failed]}])
+    monkeypatch.setattr(web, "fetched", lambda url, limit=web.MAX_FETCH_BYTES: files[url])
+
+    assert "Jahresbericht 2025: 33.000 km Gleise." in web.extract("https://bahn.example/bericht.pdf")
+    assert [url for url, _, _ in asked] == ["http://search.example/extract"]
 
 
 def test_shown_accepts_a_link_only_if_the_material_contains_it():

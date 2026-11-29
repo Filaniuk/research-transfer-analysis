@@ -1,0 +1,23 @@
+name: report-search
+
+services:
+  siftdog:
+    build: https://github.com/khsarvar/siftdog.git#3454d52b79a8ba883140782f8300d8e0ef27c554
+    ports:
+      - "127.0.0.1:8100:8000"
+    environment:
+      SEARXNG_URL: http://searxng:8080
+      ANSWER_ENABLED: "false"
+      FETCH_CONCURRENCY: "40"
+      FETCH_TIMEOUT: "8"
+    depends_on:
+      - searxng
+    restart: unless-stopped
+
+  searxng:
+    image: searxng/searxng:2026.11.29-254cb8159
+    volumes:
+      - ./docker/searxng/settings.yml:/etc/searxng/settings.yml:ro
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET:-completely-random-123}
+    restart: unless-stopped

@@ -1,0 +1,35 @@
+# SearXNG for Siftdog, based on github.com/khsarvar/siftdog (MIT). The secret comes from SEARXNG_SECRET
+# (docker-compose.yml).
+use_default_settings: true
+
+server:
+  limiter: false  # its bot protection would throttle Siftdog, the only client
+
+outgoing:
+  request_timeout: 6.0  # default 2 s: slower engines counted as failed
+  max_request_timeout: 10.0
+
+search:
+  safe_search: 0
+  formats:
+    - html
+    - json
+
+# Engines block an IP that searches a lot; with more of them a search fails only when all block at once.
+engines:
+  - name: google
+    disabled: false
+  - name: startpage
+    disabled: false
+    inactive: false
+  - name: yahoo
+    disabled: false
+  - name: duckduckgo web
+    disabled: false
+  - name: mojeek
+    disabled: false
+    inactive: false
+  - name: brave
+    disabled: false
+  - name: yandex
+    disabled: false

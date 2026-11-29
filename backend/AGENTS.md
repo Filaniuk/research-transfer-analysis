@@ -8,7 +8,7 @@
 - `sections/` : the report; `engine.py` runs the sections as soon as the ones in its `DEPENDENCIES` are built (independent
   ones at the same time), each `phase_NN_<name>/` has `schemas`, `prompts`, `service` (`build(context, report)`),
   `utils` and its `.typ` block; a new section that reads another one's result needs its entry in `DEPENDENCIES`
-- `llm/` : `complete()` and `web.research()`, the only ways to call a model or Tavily
+- `llm/` : `complete()` and `web.research()`, the only ways to call a model or the web search (Siftdog)
 - `rendering/` : Typst PDF, bundled fonts only
 - `db.py` : SQLite; a new column needs a `MIGRATIONS` step and a `SCHEMA_VERSION` bump
 
@@ -18,6 +18,8 @@
 - `task dev` : API with reload, docs at http://127.0.0.1:8000/docs
 - `task qa` : ruff format + check
 - `task test` : pytest
+- `task search` / `task search-down` (repo root) : start / stop the web search in Docker on 127.0.0.1:8100; a report
+  run stops with an error if it is not running
 - `uv run python -m report_generator.report --id=<context id> [--fresh] [--phase=N [--rerun-last-phase]]` (in `backend/`) :
   build `data/report.pdf`; `--phase=N` stops after phase N (0 is the profile) and writes the PDF with what exists;
   `--rerun-last-phase` builds phase N again (the later ones are dropped, the earlier ones kept)
@@ -30,7 +32,7 @@
   gateway may drop them); a failing field is dropped and logged, never the whole run.
 - Text over its word limit goes through `fit()` / `llm.condense()`, never cut with '…'.
 - Layout lives in the `.typ` blocks; the model fills short fields only, never numbering or layout.
-- Add or adjust a test for new logic; tests stay offline (no real model or Tavily calls) and deterministic.
+- Add or adjust a test for new logic; tests stay offline (no real model or search calls) and deterministic.
 
 ## LLM gateway
 
@@ -41,4 +43,13 @@
 ## Environment
 
 Copy `.env.example` to `.env`: `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_BASE_MODEL`, `VISION_MODEL`, `LLM_WORKERS`
-(parallel gateway requests, default 16), `TAVILY_API_KEY`, `LOG_LEVEL`.
+(parallel gateway requests, default 16), `SEARCH_URL` (default `http://127.0.0.1:8100`),
+`TAVILY_API_KEY` (optional fallback), `LOG_LEVEL`.
+
+## Web search
+
+Siftdog (Tavily-style `/search`, `/extract`, `/map`) on SearXNG, both in Docker (`docker-compose.yml`, `task search`). It
+reads web pages only; `web.extract()` reads PDFs itself with PyMuPDF. SearXNG queries Google, Startpage, Yahoo,
+DuckDuckGo, Mojeek, Brave and Yandex (`docker/searxng/settings.yml`); engines block an IP that searches a lot, and
+Siftdog answers 502 when all of them do. Each request is sent once, never retried: such a search goes to Tavily if
+`TAVILY_API_KEY` is set, otherwise it finds nothing.
