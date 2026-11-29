@@ -5,9 +5,9 @@
 `src/report_generator/`, one package per domain; `tests/` mirrors it.
 
 - `context/` : uploads (files, URLs) → documents
-- `sections/` : the report; `engine.py` runs the sections as soon as the ones in its `DEPENDENCIES` are built (independent
-  ones at the same time), each `phase_NN_<name>/` has `schemas`, `prompts`, `service` (`build(context, report)`),
-  `utils` and its `.typ` block; a new section that reads another one's result needs its entry in `DEPENDENCIES`
+- `sections/` : the report; `engine.py` runs the sections one after another in `SECTIONS` order, so each sees all
+  earlier ones; each `phase_NN_<name>/` has `schemas`, `prompts`, `service` (`build(context, report)`), `utils` and its
+  `.typ` block
 - `llm/` : `complete()` and `web.research()`, the only ways to call a model or the web search (Siftdog)
 - `rendering/` : Typst PDF, bundled fonts only
 - `db.py` : SQLite; a new column needs a `MIGRATIONS` step and a `SCHEMA_VERSION` bump

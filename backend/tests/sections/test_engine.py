@@ -1,4 +1,3 @@
-import threading
 import time
 from types import SimpleNamespace
 
@@ -26,12 +25,14 @@ def done(section):
     return lambda context, report: section
 
 
-def test_sections_that_do_not_depend_on_each_other_are_built_at_the_same_time(monkeypatch):
-    meeting = threading.Barrier(2, timeout=2)
+def test_sections_are_built_one_after_another_in_phase_order_each_saved_before_the_next_starts(monkeypatch):
+    events = []
 
-    def meets(section):
+    def slow(name, section):
         def build(context, report):
-            meeting.wait()
+            events.append(f"{name} starts")
+            time.sleep(0.05)
+            events.append(f"{name} ends")
             return section
 
         return build
@@ -42,37 +43,8 @@ def test_sections_that_do_not_depend_on_each_other_are_built_at_the_same_time(mo
             "profile": done(Profile()),
             "overview": done(OVERVIEW),
             "introduction": done(INTRODUCTION),
-            "relevant_articles": meets(RelevantArticles()),
-            "problems": meets(Problems()),
-        },
-    )
-
-    report = engine.run(CONTEXT, Report(), lambda report: None)
-
-    assert (report.relevant_articles, report.problems) == (RelevantArticles(), Problems())
-
-
-def test_a_section_starts_only_once_the_one_it_depends_on_is_saved(monkeypatch):
-    events = []
-
-    def introduction(context, report):
-        events.append("introduction starts")
-        time.sleep(0.1)
-        events.append("introduction ends")
-        return INTRODUCTION
-
-    def problems(context, report):
-        events.append("problems starts")
-        assert report.introduction == INTRODUCTION
-        return Problems()
-
-    install(
-        monkeypatch,
-        {
-            "profile": done(Profile()),
-            "overview": done(OVERVIEW),
-            "introduction": introduction,
-            "problems": problems,
+            "relevant_articles": slow("relevant_articles", RelevantArticles()),
+            "problems": slow("problems", Problems()),
         },
     )
 
@@ -81,24 +53,21 @@ def test_a_section_starts_only_once_the_one_it_depends_on_is_saved(monkeypatch):
     assert events == [
         "saved",
         "saved",
-        "introduction starts",
-        "introduction ends",
+        "saved",
+        "relevant_articles starts",
+        "relevant_articles ends",
         "saved",
         "problems starts",
+        "problems ends",
         "saved",
     ]
 
 
-def test_a_failed_section_stops_the_ones_after_it_but_not_the_ones_beside_it(monkeypatch):
+def test_a_failed_section_stops_the_ones_after_it_and_keeps_the_saved_ones(monkeypatch):
     built, saved = [], []
 
     def fails(context, report):
         raise ValueError("gateway down")
-
-    def articles(context, report):
-        time.sleep(0.1)
-        built.append("relevant_articles")
-        return RelevantArticles()
 
     install(
         monkeypatch,
@@ -106,7 +75,7 @@ def test_a_failed_section_stops_the_ones_after_it_but_not_the_ones_beside_it(mon
             "profile": done(Profile()),
             "overview": done(OVERVIEW),
             "introduction": done(INTRODUCTION),
-            "relevant_articles": articles,
+            "relevant_articles": done(RelevantArticles()),
             "business_models": fails,
             "competition": lambda context, report: built.append("competition"),
         },
@@ -115,5 +84,5 @@ def test_a_failed_section_stops_the_ones_after_it_but_not_the_ones_beside_it(mon
     with pytest.raises(ValueError, match="gateway down"):
         engine.run(CONTEXT, Report(), lambda report: saved.append(report.relevant_articles))
 
-    assert built == ["relevant_articles"]
+    assert built == []
     assert saved[-1] == RelevantArticles()
