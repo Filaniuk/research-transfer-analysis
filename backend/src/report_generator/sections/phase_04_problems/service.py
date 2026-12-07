@@ -4,7 +4,6 @@ from concurrent.futures import ThreadPoolExecutor
 from pydantic import ValidationError
 
 from report_generator.context.schemas import Context
-from report_generator.evidence.service import plain, separate_pages
 from report_generator.llm import service as llm
 from report_generator.llm import web
 from report_generator.report.schemas import Report
@@ -27,24 +26,28 @@ from report_generator.sections.phase_04_problems.utils import (
     grounded_problems,
     grounded_risks,
     listed,
+    merged,
     quote_of,
     quoted,
     reviewed,
     sources,
     under_review,
 )
-from report_generator.sections.utils import fit, glossary, sheet
+from report_generator.sections.utils import fit, glossary, own_documents, plain, sheet, within_budget
 
 log = logging.getLogger(__name__)
 
-PROBLEM_SEARCHES, RISK_SEARCHES, ADVICE_SEARCHES, MAX_PAGES, PAGE_CHARS = 20, 8, 12, 12, 6000
+TOPIC = (
+    "limitation problem challenge difficulty risk error failure future work open issue "
+    "Grenzen Einschränkung Problem Herausforderung Schwierigkeit Risiko Fehler Ausblick offen"
+)
+PROBLEM_SEARCHES, RISK_SEARCHES, ADVICE_SEARCHES, MAX_PAGES, PAGE_CHARS = 30, 13, 15, 12, 6000
 GLOSSARY_LIMIT = 8
 WORDS = {"title": 6, "impact": 20, "reason": 15, "done": 20, "suggestion": 25, "approach": 4, "source": 5}
 
 
 def build(context: Context, report: Report) -> Problems:
-    """Problems from documents, result pages and the web, reviewed for being partly solved; difficulties from their
-    own search; a web-backed solution for each one not solved."""
+    """Finds the problems and risks in the sources and a solution for each open one."""
     overview, introduction, past = report.overview, report.introduction, ended(report.overview.period)
     items = [item for output in introduction.outputs for item in output.items]
     project = {
@@ -64,7 +67,7 @@ def build(context: Context, report: Report) -> Problems:
         tense=prompts.PAST if past else prompts.PRESENT,
         outputs="\n".join(f"- {it.kind}: {it.name}" + (f" – {it.about}" if it.about else "") for it in items)
         or "None.",
-        documents=separate_pages(context.documents),
+        documents=within_budget(own_documents(context, report.profile), TOPIC),
     )
     found, seen = web.research(task, Findings, PROBLEM_SEARCHES)
     raw = sources(context.documents, pages, seen)
@@ -72,7 +75,7 @@ def build(context: Context, report: Report) -> Problems:
     originals(found.problems, raw)
     texts = {name: plain(text) for name, text in raw.items()}
     problems = grounded_problems(found.problems, texts, steps)
-    review(problems, raw, texts, [*(it.origin for it in problems), *pages], overview.title)
+    problems = review(problems, raw, texts, [*(it.origin for it in problems), *pages], overview.title)
 
     task = prompts.RISKS_TASK.format(
         **project,
@@ -115,7 +118,7 @@ def build(context: Context, report: Report) -> Problems:
 
 
 def originals(items: list[Problem | Risk], raw: dict[str, str]) -> None:
-    """Swaps a quote missing from its named source, e.g. a translated one, for the model's copy of the original."""
+    """Replaces a quote missing from its source with the original."""
     lost = [it for it in items if it.found_in in raw and not quoted(quote_of(it), plain(raw[it.found_in]))]
 
     def original(item: Problem | Risk) -> str:
@@ -133,10 +136,12 @@ def originals(items: list[Problem | Risk], raw: dict[str, str]) -> None:
                 setattr(item, "evidence" if isinstance(item, Problem) else "basis", passage)
 
 
-def review(problems: list[Problem], raw: dict[str, str], texts: dict[str, str], names: list[str], title: str) -> None:
-    """The model checks each problem for being partly solved against its sources (names); skipped if the call fails."""
+def review(
+    problems: list[Problem], raw: dict[str, str], texts: dict[str, str], names: list[str], title: str
+) -> list[Problem]:
+    """Has the model mark problems as partly solved or as duplicates."""
     if not problems:
-        return
+        return problems
     keyed = {f"P{n}": it for n, it in enumerate(problems, 1)}
     task = prompts.REVIEW_TASK.format(
         title=title,
@@ -147,8 +152,9 @@ def review(problems: list[Problem], raw: dict[str, str], texts: dict[str, str], 
         items = llm.complete([{"role": "user", "content": task}], Review).items
     except (*llm.FAILED, ValidationError) as error:
         log.warning("problems: not checked for being partly solved (%r)", error)
-        return
+        return problems
     reviewed(keyed, items, texts)
+    return merged(problems, items)
 
 
 def tidy(section: Problems, title: str) -> Problems:

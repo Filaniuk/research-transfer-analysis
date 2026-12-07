@@ -2,7 +2,7 @@ PROBLEMS_TASK = """Find the real problems of the research project "{title}" ({su
 obstacles it met in its own work, how it overcame them and what is still open, for a German report read by a general
 audience and the project leads. {tense} Be fair: a problem the project solved counts as much as an open one.
 
-- problems: the problems of this project's work that the sources state, at most 8, the most important first. Only
+- problems: the problems of this project's work that the sources state, at most 13, the most important first. Only
   what a source states as a difficulty of this project or of one of its results: an obstacle its publications or
   reports name and say how they overcame it, e.g. no data on how cyclists cross junctions, so the project recorded
   its own; a limitation, failure or unsolved point they report, e.g. a method that works only with a standing camera.
@@ -14,7 +14,9 @@ audience and the project leads. {tense} Be fair: a problem the project solved co
   matters, never budget, schedule, staff, funding or project management, never computing power, training time or
   hardware. Never what the project found out about others' systems, never general challenges of the research field
   that no source ties to this project's work, never your own guess of what could be hard. Problems with the same
-  cause are one problem. At most 3 per project step and at most 2 open or partly
+  cause are one problem, also when the sources describe the cause and its consequence apart, e.g. scanner and camera
+  without hardware synchronisation and a time offset that can only be corrected afterwards are one problem; each
+  problem has a cause of its own. At most 4 per project step and at most 3 open or partly
   solved ones from one source. Fewer is fine; list none if the sources state none.
   - title: 2 to 5 everyday German words, e.g. 'Keine Daten zu Radfahrern'.
   - impact: why it is a problem and what it affects in the project, one plain sentence of at most 20 words.
@@ -64,7 +66,9 @@ Goal: {goal}
 
 PAST = """The project has ended: write in the past tense. An ended project has solved the obstacles its results
 overcame, so most of its problems are usually solved; list each one its results and reports show. 'open' means a
-source states it stayed unsolved when the project ended."""
+source states it stayed unsolved when the project ended. Be fair: also an ended project leaves some problems only
+partly solved or open, e.g. a limitation, a method that works only under some conditions or future work its reports
+name; list those too as 'partial' or 'open'."""
 PRESENT = """The project is running: write in the present tense. A running project has usually solved some obstacles
 and still has more open ones; list both as the sources show them."""
 PAST_RISKS = "The project has ended: the difficulties are those its methods and results still have after it."
@@ -89,7 +93,11 @@ source states it plainly; most problems keep theirs, and when in doubt, partial 
 - an open problem is partly solved only if a source states that the project already solved a named part of this
   very problem, e.g. it works with standing cameras but not yet with moving ones. The project's method itself,
   training or implementing a model, naming, measuring or analysing the problem do not count.
-- items: one per problem; key: its key, e.g. 'P1'; partial: true only then, else false and the rest empty.
+- items: one per problem; key: its key, e.g. 'P1'; partial: true only then, else false and reason, done, approach and
+  quote empty.
+  - same_as: the key of an earlier problem in the list with the same cause, e.g. 'P2' for a P5 'Zeitversatz nur
+    nachträglich korrigierbar' when P2 is 'Keine Hardware-Synchronisation': one is the consequence of the other;
+    else empty. Problems that only share a step or a topic are not the same.
   - reason: what still remains, at most 15 words in plain German.
   - done and approach: for an open problem only, what the project already did, at most 20 words, and that approach in
     1 to 4 plain German words.
@@ -106,7 +114,7 @@ source states it plainly; most problems keep theirs, and when in doubt, partial 
 RISKS_TASK = """Find the possible difficulties that remain for the research project "{title}" ({subtitle}, duration
 {period}) and its results, for a German report read by a general audience and the project leads. {tense}
 
-- risks: at most 2, only the most likely and most important; one or none is fine when the sources show no more.
+- risks: at most 4, only the most likely and most important; fewer or none is fine when the sources show no more.
   Technical difficulties a source names for one of the project's own methods, systems or results
   when it is developed further or used, with the concrete technical cause the source gives, e.g. drivers misread
   the display when the vehicle switches between automated and manual driving, or a pose method trained on daylight

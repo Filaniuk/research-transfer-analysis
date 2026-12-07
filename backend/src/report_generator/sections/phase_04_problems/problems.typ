@@ -48,25 +48,33 @@
   rects + lay-row(row, x, y, w, h).first()
 }
 
-// One tile; small tiles show only the mark
-#let tile(r, item) = place(dx: r.x * 1pt, dy: r.y * 1pt, box(
-  width: r.width * 1pt - 3pt,
-  height: r.height * 1pt - 3pt,
-  fill: item.fill,
-  stroke: item.stroke,
-  radius: 3pt,
-  inset: 0.55em,
-  clip: true,
-  {
+// One tile, its title as large as fits; small tiles show only the mark
+#let tile(r, item) = {
+  let (width, height, inset) = (r.width * 1pt - 3pt, r.height * 1pt - 3pt, 5pt)
+  let titled(size) = {
     set text(font: sans, fill: item.ink, hyphenate: true)
     set par(justify: false, leading: 0.4em)
-    text(size: 12pt + 1.5pt * item.weight, weight: "bold", item.mark)
-    if r.width * 1pt > 1.2cm and r.height * 1pt > 1.2cm {
-      linebreak()
-      text(size: small + 0.5pt * (item.weight - 1), weight: "bold", item.title)
-    }
-  },
-))
+    text(size: calc.min(12pt + 1.5pt * item.weight, 2 * size), weight: "bold", item.mark)
+    linebreak()
+    text(size: size, weight: "bold", item.title)
+  }
+  let fits(size) = measure(block(width: width - 2 * inset, titled(size))).height <= height - 2 * inset
+  let largest = small + 0.5pt * (item.weight - 1)
+  let sizes = (largest, 9pt, 8.5pt, 8pt, 7.5pt, 7pt, 6.5pt, 6pt, 5.5pt).filter(size => size <= largest)
+  let size = sizes.find(fits)
+  place(dx: r.x * 1pt, dy: r.y * 1pt, box(
+    width: width,
+    height: height,
+    fill: item.fill,
+    stroke: item.stroke,
+    radius: 3pt,
+    inset: inset,
+    clip: true,
+    if size != none and r.width * 1pt > 1.2cm and r.height * 1pt > 1.2cm { titled(size) } else {
+      text(font: sans, fill: item.ink, size: 12pt + 1.5pt * item.weight, weight: "bold", item.mark)
+    },
+  ))
+}
 
 // Problems and risks in two zones, each as wide as its total weight
 #let problem-map(it, text-labels) = layout(size => {
@@ -132,7 +140,8 @@
 #let origin(it, text-labels) = if it.origin.starts-with("http") {
   link(it.origin, text(font: sans, size: small, fill: accent)[#text-labels.found-in: #bare(it.origin).split("/").first() ↗])
 } else if it.origin != "" {
-  text(font: sans, size: small, fill: muted)[#text-labels.found-in: #it.origin]
+  // a file name has no spaces: it may break after each underscore
+  text(font: sans, size: small, fill: muted)[#text-labels.found-in: #it.origin.replace("_", "_\u{200b}")]
 }
 
 // One row per item: what and where on the left, status and solution on the right

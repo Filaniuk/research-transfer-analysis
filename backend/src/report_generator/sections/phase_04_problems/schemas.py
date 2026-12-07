@@ -45,12 +45,12 @@ class Problems(BaseModel):
 
 
 class Findings(BaseModel):
-    problems: list[Problem] = Field([], description="At most 8 real problems the sources show, most important first")
+    problems: list[Problem] = Field([], description="At most 13 real problems the sources show, most important first")
     glossary: list[Term] = Field([], description="At most 3 terms the texts could not avoid")
 
 
 class Difficulties(BaseModel):
-    risks: list[Risk] = Field([], description="At most 2, the most likely difficulties the sources point to")
+    risks: list[Risk] = Field([], description="At most 4, the most likely difficulties the sources point to")
     glossary: list[Term] = Field([], description="At most 3 terms the texts could not avoid")
 
 
@@ -61,6 +61,7 @@ class Remaining(BaseModel):
     done: str = Field("", description="For an open problem: what the project already did, at most 20 words")
     approach: str = Field("", description="For an open problem: that approach in 1 to 4 words")
     quote: str = Field("", description="One passage that shows the other half, copied exactly, never translated")
+    same_as: str = Field("", description="The key of an earlier problem with the same cause, e.g. 'P1'; else empty")
 
 
 class Original(BaseModel):

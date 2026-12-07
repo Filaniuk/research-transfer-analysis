@@ -474,6 +474,41 @@ def test_every_narrow_problem_tile_shows_its_title():
     assert {title: text.count(title) for title in titles} == dict.fromkeys(titles, 2)
 
 
+LONG_FILE = "13_An_Overview_of_Critical_Architectural_and_Systemic_Considerations_for_Modern_RISC-V_Development.pdf"
+LONG_TITLES = [
+    "Mangelnde Software-Ökosystem-Reife im Hochleistungsrechnen",
+    "Fehlende Erfahrung bei fortgeschrittenen Fertigungsknoten",
+    "Fragmentierte Vektorerweiterungen in der Hardware",
+    "Stille Datenkorruption in KI-Beschleunigern",
+    "Skalierung der formalen Verifikation bei Chiplet-Kombinationen",
+    "Unsichere Chiplet-Lieferketten und Angriffsflächen",
+    "Speicherdurchsatz begrenzt KI-Inferenz auf RISC-V",
+    "Komplexität der Simulation beschleunigerreicher Systeme",
+    "Portabilität bei dünnbesetzten Tensor-Berechnungen",
+]
+
+
+def test_a_long_source_name_stays_in_its_column_and_every_tile_shows_its_whole_title():
+    problems = [
+        Problem(title=title, impact="i", severity=3, evidence="e", status="open", reason="r", origin=LONG_FILE)
+        for title in LONG_TITLES
+    ]
+    risks = [Risk(title=f"Compiler-Optimierungslücken {n}", impact="i", severity=3, basis="b") for n in range(4)]
+    report = REPORT.model_copy(update={"problems": Problems(problems=problems, risks=risks)})
+
+    with pymupdf.open(stream=render(report)) as pdf:
+        page = next(it for it in pdf if "PROBLEME UND LÖSUNGEN" in it.get_text())
+        parts = [word for word in page.get_text("words") if word[4].startswith(("Quelle", "13_", "Architectural"))]
+        column = next(word[0] for word in page.get_text("words") if word[4] == "OFFEN")
+        legend = next(word[1] for word in page.get_text("words") if word[4] == "offen")
+        tiles = page.get_text("text", clip=pymupdf.Rect(0, 0, page.rect.width, legend)).replace("­", "")
+
+    assert len(parts) > 2
+    assert all(word[2] < column for word in parts)
+    letters = "".join(tiles.replace("-\n", "").replace("-", "").split())
+    assert [it for it in LONG_TITLES if "".join(it.replace("-", "").split()) not in letters] == []
+
+
 def test_a_company_row_never_breaks_across_pages():
     companies = [
         Entry(

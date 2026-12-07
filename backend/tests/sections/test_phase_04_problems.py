@@ -107,7 +107,9 @@ def risk(title, severity, basis, step=None):
 
 @pytest.fixture(autouse=True)
 def condense(monkeypatch):
-    monkeypatch.setattr(utils.llm, "condense", lambda texts: [" ".join(text.split()[:words]) for text, words in texts])
+    monkeypatch.setattr(
+        service.llm, "condense", lambda texts: [" ".join(text.split()[:words]) for text, words in texts]
+    )
 
 
 def test_problems_come_from_the_sources_and_suggestions_from_the_web(monkeypatch):
@@ -248,9 +250,8 @@ def test_problems_come_from_the_sources_and_suggestions_from_the_web(monkeypatch
         )
         assert "P4. Wenige Bilder: i\n" in task
         assert "Keine Labels" not in task
-        assert "Rost und Schmutz" not in task
-        assert "R1. Viele Brücken: i\nR2. Andere Städte: i" in task
-        assert "Kleine Gefahr" not in task
+        assert "Rost und Schmutz" in task
+        assert "R1. Viele Brücken: i\nR2. Andere Städte: i\nR3. Kleine Gefahr: i" in task
         advice = [
             Advice(
                 key="P1",
@@ -285,7 +286,7 @@ def test_problems_come_from_the_sources_and_suggestions_from_the_web(monkeypatch
         return Advices(advice=advice, glossary=[Term(term="Umwandler", explanation="e2")]), SEEN
 
     read = []
-    monkeypatch.setattr(utils.llm, "complete", complete)
+    monkeypatch.setattr(service.llm, "complete", complete)
     monkeypatch.setattr(service.web, "research", research)
     monkeypatch.setattr(service.web, "extract", lambda url: read.append(url) or PAGES[url])
 
@@ -298,10 +299,11 @@ def test_problems_come_from_the_sources_and_suggestions_from_the_web(monkeypatch
         "Keine Rissbilder",
         "Wenige Bilder",
         "Scanner",
+        "Rost und Schmutz",
         "Keine Rissbreiten",
         "Keine Labels",
     ]
-    first, second, third, fourth, fifth, sixth, seventh = section.problems
+    first, second, third, fourth, fifth, _, sixth, seventh = section.problems
     assert [(it.status, it.reason, it.done) for it in (fourth, fifth)] == [("open", "", ""), ("open", "r", "")]
     assert (first.title, first.severity, first.status, first.affects, first.approach, first.url, first.origin) == (
         "Formate passen nicht",
@@ -348,6 +350,21 @@ def test_problems_come_from_the_sources_and_suggestions_from_the_web(monkeypatch
     assert [entry.term for entry in section.glossary] == ["Umwandler", "IFC", "SuperGlue"]
 
 
+def test_at_most_thirteen_problems_and_four_risks_are_kept():
+    texts = {f"source{n}.pdf": utils.plain(f"Obstacle number {n} slowed the work.") for n in range(15)}
+    problems = [
+        problem(f"Problem {n}", 3, f"Obstacle number {n} slowed the work.", step=n % 4 + 1, source=f"source{n}.pdf")
+        for n in range(15)
+    ]
+    risks = [risk(f"Risk {n}", 3, f"Obstacle number {n} slowed the work.") for n in range(6)]
+    for it in risks:
+        it.found_in = "source0.pdf"
+    steps = ["a", "b", "c", "d"]
+
+    assert len(phase_utils.grounded_problems(problems, texts, steps)) == 13
+    assert len(phase_utils.grounded_risks(risks, texts, steps, [])) == 4
+
+
 def test_problems_skip_the_review_and_advice_when_the_sources_show_nothing(monkeypatch):
     def research(task, schema, max_searches):
         assert schema in (Findings, Difficulties), "nothing to search a solution for"
@@ -358,6 +375,24 @@ def test_problems_skip_the_review_and_advice_when_the_sources_show_nothing(monke
     monkeypatch.setattr(service.web, "extract", lambda url: "")
 
     assert service.build(CONTEXT, REPORT) == Problems()
+
+
+def test_a_problem_the_review_finds_to_have_the_cause_of_an_earlier_one_is_dropped():
+    first, second, third = (
+        problem(title, 4, "e") for title in ("Keine Hardware-Synchronisation", "Sync nur danach", "Schatten")
+    )
+    items = [
+        Remaining(key="P2", partial=False, same_as="p1"),
+        Remaining(key="P1", partial=False, same_as="P3"),
+        Remaining(key="P3", partial=False, same_as="P3"),
+    ]
+
+    assert phase_utils.merged([first, second, third], items) == [first, third]
+
+
+def test_the_review_asks_for_problems_with_the_same_cause():
+    assert "same_as" in prompts.REVIEW_TASK
+    assert "the cause and its consequence apart" in " ".join(prompts.PROBLEMS_TASK.split())
 
 
 def test_advice_takes_a_link_written_into_its_source():
