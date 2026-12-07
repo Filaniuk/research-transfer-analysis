@@ -2,17 +2,14 @@
 
 #let relevance-colors = (very_high: accent, high: palette.at(0), medium: muted)
 
-// One row per article: relevance, title and year, why it helps the project, main authors and link
+// One row per article: relevance, title and year, why it helps the project and link
 #let relevant-articles(it, text-labels) = {
   section-header(3, text-labels.relevant-articles, text-labels.relevant-articles-subtitle)
   let relevance(level) = [#box(circle(radius: 0.3em, fill: relevance-colors.at(level))) #h(0.3em) #label(
       text-labels.relevance-levels.at(level),
       fill: relevance-colors.at(level),
     )]
-  let source(article) = [
-    #text(fill: muted, article.authors.join(", ")) \
-    #link(article.url, box(text(fill: accent)[#bare(article.url).split("/").first() ↗]))
-  ]
+  let source(article) = link(article.url, box(text(fill: accent)[#bare(article.url).split("/").first() ↗]))
   set par(justify: false)
   set text(font: sans, size: 10pt)
   table(

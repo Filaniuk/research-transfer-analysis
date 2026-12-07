@@ -40,7 +40,6 @@ ARTICLE = Article(
     title="dacl10k: Benchmark for Bridge Damage",
     year="2024",
     why="Größter offener Datensatz zu Brückenschäden.",
-    authors=["J. Flotzinger", "T. Braml"],
     url=DACL,
 )
 REPORT = Report(
@@ -301,7 +300,6 @@ def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
         "SEHR HOCH",
         "dacl10k",
         "2024",
-        "J. Flotzinger, T. Braml",
     )
     assert all(text in third for text in relevant_articles)
     assert article_links == {DACL}
