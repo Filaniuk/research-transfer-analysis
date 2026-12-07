@@ -15,13 +15,22 @@ LOGIC = Logic(problem="a", approach="b", goal="c")
 INTRODUCTION = Introduction(summary="s", logic=LOGIC, status="t")
 
 
-def stored_context(tmp_path, monkeypatch):
+SITE = "https://isolde-project.eu"
+
+
+def stored_context(tmp_path, monkeypatch, read=None):
     monkeypatch.setattr(config, "LOCAL_DATA_DIR", tmp_path)
+    monkeypatch.setattr(
+        service.contexts.retrieval.web, "extract", lambda url: (read if read is not None else []).append(url) or "neu"
+    )
     context = Context(
         id="c1",
         title="ISOLDE",
         files=["antrag.pdf"],
-        documents=[Document(name="antrag.pdf", pages=[Page(number=1, text="x")])],
+        documents=[
+            Document(name="antrag.pdf", pages=[Page(number=1, text="x")]),
+            Document(name=SITE, pages=[Page(number=1, text="alt")]),
+        ],
     )
     with db.transaction() as connection:
         connection.execute(
@@ -55,6 +64,30 @@ def test_build_runs_missing_phases_saves_after_each_and_resumes(tmp_path, monkey
     service.build("c1")
     service.build("c1", fresh=True)
     assert runs == [0, 1, 2, 0, 1, 2]
+
+
+def test_the_project_page_is_read_again_when_none_is_stored_and_on_a_fresh_run(tmp_path, monkeypatch):
+    read, seen = [], []
+    stored_context(tmp_path, monkeypatch, read)
+    runs = []
+    three_sections(monkeypatch, runs)
+    monkeypatch.setitem(
+        service.engine.SECTIONS,
+        "profile",
+        SimpleNamespace(
+            build=lambda context, report: seen.append((context.project_page, context.documents)) or PROFILE
+        ),
+    )
+
+    service.build("c1")
+    service.build("c1", phase=2, rerun=True)
+    service.build("c1", fresh=True)
+
+    assert read == [SITE, SITE]
+    page, documents = seen[0]
+    assert page == "neu"
+    assert [(it.name, it.pages[0].text) for it in documents] == [("antrag.pdf", "x"), (SITE, "neu")]
+    assert service.contexts.get_context("c1").project_page == "neu"
 
 
 def test_build_with_a_phase_stops_after_it_and_a_later_run_builds_the_rest(tmp_path, monkeypatch):

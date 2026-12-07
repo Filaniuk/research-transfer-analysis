@@ -9,6 +9,7 @@ from fastapi import UploadFile
 from report_generator import config, db
 from report_generator.context.schemas import Context
 from report_generator.retrieval import service as retrieval
+from report_generator.retrieval.schemas import Document
 
 log = logging.getLogger(__name__)
 
@@ -45,7 +46,9 @@ def process_context(context_id: str) -> None:
     try:
         context = get_context(context_id)
         documents, jobs = retrieval.read_files([folder(context_id) / name for name in context.files])
-        documents += [retrieval.read_url(url) for url in context.context_urls]
+        pages = web_documents(context)
+        documents += pages
+        context.project_page = project_page(context, pages)
         texts = [
             document.model_dump(exclude={"pages": {"__all__": {"visuals", "vision_error"}}}) for document in documents
         ]
@@ -61,12 +64,44 @@ def process_context(context_id: str) -> None:
         update(context_id, user_visuals_json=json.dumps(visuals, ensure_ascii=False))
 
         context.documents = documents
-        update(context_id, user_context_json=context.model_dump_json(exclude={"status", "error"}), status="done")
+        update(
+            context_id,
+            user_context_json=context.model_dump_json(exclude={"status", "error"}),
+            project_page=context.project_page,
+            status="done",
+        )
+        log.info("processing done for context %s", context_id)
     except Exception as error:
         log.exception("processing failed for context %s", context_id)
         update(context_id, status="failed", error=str(error))
     finally:
         shutil.rmtree(folder(context_id), ignore_errors=True)
+
+
+def web_documents(context: Context) -> list[Document]:
+    """Reads the project page and the context URLs as documents."""
+    return [
+        retrieval.read_url(url) for url in dict.fromkeys(filter(None, [context.project_url, *context.context_urls]))
+    ]
+
+
+def project_page(context: Context, documents: list[Document]) -> str | None:
+    """The project page's text, or None if it was not read."""
+    page = next((it for it in documents if it.name == context.project_url and it.pages), None)
+    return "\n".join(it.text for it in page.pages) if page else None
+
+
+def read_pages(context: Context) -> None:
+    """Reads the project page and the context URLs again and stores them."""
+    pages = web_documents(context)
+    names = {it.name for it in pages}
+    context.documents = [it for it in context.documents or [] if it.name not in names] + pages
+    context.project_page = project_page(context, pages)
+    update(
+        context.id,
+        user_context_json=context.model_dump_json(exclude={"status", "error"}),
+        project_page=context.project_page,
+    )
 
 
 def get_context(context_id: str) -> Context | None:
@@ -79,11 +114,12 @@ def get_context(context_id: str) -> Context | None:
     else:
         context = Context(id=row["id"], title=row["title"], files=json.loads(row["files"]))
     context.project_url, context.context_urls = row["project_url"], json.loads(row["context_urls"] or "[]")
+    context.project_page = row["project_page"]
     context.status, context.error = row["status"], row["error"]
     return context
 
 
-def update(context_id: str, **columns: str) -> None:
+def update(context_id: str, **columns: str | None) -> None:
     assignments = ", ".join(f"{column} = ?" for column in columns)
     with db.transaction() as connection:
         connection.execute(f"UPDATE contexts SET {assignments} WHERE id = ?", (*columns.values(), context_id))

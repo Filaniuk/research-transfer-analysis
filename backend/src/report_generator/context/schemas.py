@@ -9,6 +9,7 @@ class Context(BaseModel):
     id: str
     title: str
     project_url: str | None = None
+    project_page: str | None = None
     context_urls: list[str] = []
     files: list[str]
     status: Literal["processing", "done", "failed"] = "processing"

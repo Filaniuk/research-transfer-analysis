@@ -19,6 +19,8 @@ def build(context_id: str, fresh: bool = False, phase: int | None = None, rerun:
         raise ValueError(f"context {context_id} has no processed documents")
     if fresh:
         web.forget()
+    if fresh or context.project_url and context.project_page is None:
+        contexts.read_pages(context)
     if rerun and phase is not None:
         drop(context_id, list(engine.SECTIONS)[phase:])
     report = (None if fresh else saved(context_id)) or Report()
@@ -40,7 +42,7 @@ def saved(context_id: str) -> Report | None:
 
 
 def drop(context_id: str, fields: list[str]) -> None:
-    """Removes these sections from the saved state; an outdated one would fail it whole."""
+    """Removes these sections from the saved state."""
     with db.transaction() as connection:
         row = connection.execute("SELECT report_state_json FROM contexts WHERE id = ?", (context_id,)).fetchone()
     if row and row["report_state_json"]:

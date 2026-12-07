@@ -4,12 +4,13 @@ from contextlib import contextmanager
 
 from report_generator import config
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 10
 SCHEMA = """
 CREATE TABLE contexts (
     id TEXT PRIMARY KEY,
     title TEXT NOT NULL,
     project_url TEXT,
+    project_page TEXT,
     context_urls TEXT,
     files TEXT NOT NULL,
     status TEXT NOT NULL,
@@ -17,7 +18,6 @@ CREATE TABLE contexts (
     user_text_json TEXT,
     user_visuals_json TEXT,
     user_context_json TEXT,
-    claims_json TEXT,
     report_state_json TEXT,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -28,6 +28,8 @@ MIGRATIONS = {
     5: "ALTER TABLE contexts ADD COLUMN url TEXT",
     6: "ALTER TABLE contexts RENAME COLUMN url TO project_url",
     7: "ALTER TABLE contexts ADD COLUMN context_urls TEXT",
+    8: "ALTER TABLE contexts DROP COLUMN claims_json",
+    9: "ALTER TABLE contexts ADD COLUMN project_page TEXT",
 }
 
 
