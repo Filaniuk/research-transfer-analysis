@@ -7,6 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import NamedTuple
 
 from report_generator import config
+from report_generator.context.schemas import Context
 from report_generator.evidence.service import plain, separate_pages
 from report_generator.llm import service as llm
 from report_generator.llm.utils import shown
@@ -39,6 +40,16 @@ class Source(NamedTuple):
     document: str = ""
     page: int = 0
     body: str = ""
+
+
+def own_documents(context: Context, profile: Profile | None) -> list[Document]:
+    """The documents about the project itself, always with the project page."""
+    documents = context.documents or []
+    if profile is None:
+        return documents
+    own, background = ({plain(it.name) for it in profile.documents if it.own is marked} for marked in (True, False))
+    mine = [it for it in documents if it.name == context.project_url or plain(it.name) in own]
+    return mine or [it for it in documents if plain(it.name) not in background] or documents
 
 
 def sheet(profile: Profile) -> str:
@@ -103,11 +114,10 @@ def continued(quote: str, page: str, after: str) -> bool:
 
 
 def surroundings(text: str, quote: str) -> str:
-    """How the text begins and the passage around the quote, for a review of what the quote is about."""
+    """The passage around the quote."""
     flat = " ".join(text.split())
     at = flat.casefold().find(" ".join(quote.split()).casefold())
-    passage = flat[max(0, at - CONTEXT_CHARS) : at + len(quote) + CONTEXT_CHARS] if at >= 0 else ""
-    return f'Page begins: "{flat[:200]}"\n   Passage: "{passage}"'
+    return flat[max(0, at - CONTEXT_CHARS) : at + len(quote) + CONTEXT_CHARS] if at >= 0 else ""
 
 
 def sourced(name: str, url: str, found: str, own: list[str]) -> bool:

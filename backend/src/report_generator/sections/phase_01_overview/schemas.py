@@ -38,8 +38,19 @@ class Institution(BaseModel):
     page: SkipJsonSchema[str | None] = None
 
 
+class Contact(BaseModel):
+    email: str | None = Field(None, description="Exactly as written on a page read; null if no page shows it")
+    source: str | None = Field(None, description="The address of the page that shows the email")
+    page: str | None = Field(None, description="The address of the page asked for; null if none")
+    institution: str | None = Field(None, description="Only if asked for, exactly as listed; null if no page says it")
+
+
 class Team(BaseModel):
     people: list[Person] = Field([], description="Each person once; an empty list if there is none")
+
+
+class Rejected(BaseModel):
+    numbers: list[int] = Field([], description="The numbers of the entries to leave out; empty if all stay")
 
 
 class Partners(BaseModel):
@@ -60,6 +71,12 @@ class Overview(Participants):
     period: str | None = Field(None, description="Project duration as 'MM/YYYY – MM/YYYY'")
     title: str = Field(description="The project's short name or acronym as written, e.g. 'AInspect2Twin'")
     subtitle: str = Field(description="The essence of the project in 5 to 7 words, a phrase, not a sentence")
+    host: str | None = Field(
+        None,
+        exclude=True,
+        description="The institution on whose website the project page is, e.g. 'Hochschule München' for hm.edu; null "
+        "if the project has a website of its own",
+    )
     kpis: list[Kpi] = Field([], description="At most 2 organisational figures of the project, numbers only")
     website: SkipJsonSchema[str | None] = None
     partners: SkipJsonSchema[list[str]] = []

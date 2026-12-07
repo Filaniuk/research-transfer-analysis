@@ -8,19 +8,25 @@ from urllib.parse import quote, unquote, urljoin, urlsplit
 
 from report_generator.llm import web
 from report_generator.sections.phase_01_overview.schemas import Institution, Kpi, Person
+from report_generator.sections.utils import surroundings
 
 log = logging.getLogger(__name__)
 
 ROLES = ("coordinator", "partner", "funder")
 TITLES = {"dr", "prof", "ing", "habil", "dipl", "phd", "msc"}
+DEGREE = re.compile(r",\s*(?:[MB]\.?\s?(?:Sc|Eng|A)\b\.?|Ph\.?\s?D\b\.?)")
 PARTICLES = {"von", "van", "de", "der", "den", "zu", "da", "di", "del", "la", "le"}
 UMLAUTS = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss"})
+GENERIC = set(
+    "university universität universidad università université hochschule technische technical institute institut "
+    "center centre centrum zentrum national research forschung science sciences college school gmbh".split()
+)
 PERSON_PAGE = re.compile(r"kontakt|contact|phonebook|person|profil|team|mitarbeit|staff|people", re.IGNORECASE)
 OWN_PAGE = re.compile(r"detail|profil|/person/|/people/|/staff/|/~", re.IGNORECASE)
 ANCHOR = re.compile(r"<a\s[^>]*?href=[\"']([^\"']+)[\"'][^>]*>(.*?)</a>", re.IGNORECASE | re.DOTALL)
 TAG = re.compile(r"<[^>]+>")
 MAILTO = re.compile(r"mailto:([^\"'?\s>]+@[^\"'?\s>]+)")
-MAX_UNITS, MAX_ROWS = 6, 8
+MAX_UNITS, MAX_ROWS, MAX_PASSAGES = 6, 8, 3
 KPI_VALUE = re.compile(
     r"[0-9][0-9.,]*\+?( ?(%|€|EUR|Euro|Mio\.?|Mrd\.?|Tsd\.?|Millionen|Milliarden|millions?|billions?))*", re.IGNORECASE
 )
@@ -29,7 +35,6 @@ PERIOD = re.compile(r"\d{2}/\d{4} – \d{2}/\d{4}")
 DATE = re.compile(r"(?:\b\d{1,2}\.)?(\d{1,2})[./](\d{4})")
 RANGE = re.compile(r"(?:\b\d{1,2}\.)?\d{1,2}[./]\d{4}\s*(?:-|–|bis)\s*(?:\d{1,2}\.)?\d{1,2}[./]\d{4}")
 EMAIL = re.compile(r"[^@\s/]+@[^@\s/]+\.[a-z]{2,}", re.IGNORECASE)
-EMAIL_IN_TEXT = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}", re.IGNORECASE)
 PLACEHOLDERS = {"none", "null", "n/a", "keine", "unknown", "-"}
 NUMBERS = dict(
     zip("ein eins eine zwei drei vier fünf sechs sieben acht neun zehn elf zwölf".split(), [1, 1, 1, *range(2, 13)])
@@ -42,6 +47,7 @@ REFERENCES = re.compile(
 )
 CONTACT = re.compile(r"\b(?:presse|press ?)?(?:kontakt|contact)\b\W{0,3}:[^\n]{0,40}", re.IGNORECASE)
 ROLE_UNIT = re.compile(r"koordin|coordinat|projektträger|förder|funding|programm", re.IGNORECASE)
+EU_FUNDED = re.compile(r"horizon europe|horizon 2020|drittmittelart:?\s*eu\b", re.IGNORECASE)
 MILLIONS = re.compile(r"(\d{1,3}(?:([.,])\d{3})(?:\2\d{3})+)((?: .*)?)$")
 SHORT = (
     (re.compile(r"\bMillionen\b|\bmillions?\b|\bMio\b\.?", re.IGNORECASE), "Mio."),
@@ -51,7 +57,7 @@ SHORT = (
 
 
 def checked(kpis: list[Kpi], material: str) -> list[Kpi]:
-    """Sourced numbers, no dates, each once, written short ('2 Mio. €')."""
+    """Keeps sourced figures, each once, written short."""
     kept, folded = [], material.casefold()
     for kpi in kpis:
         label = kpi.label.casefold().split()
@@ -97,23 +103,37 @@ def named(name: str, text: str) -> bool:
 
 
 def untitled(name: str) -> str:
-    """'Prof. Dr.-Ing. Ada Muster' as 'Ada Muster'."""
+    """The name without academic titles."""
     return " ".join(part for part in name.split() if not set(re.findall(r"[^\W\d_]+", part.casefold())) <= TITLES)
 
 
 def natural(name: str) -> bool:
-    """A name, not a sentence: 1–5 capitalized words, no digits, the surname not abbreviated like 'R. Ch.'."""
+    """Whether the text is a person's name, not a sentence."""
     parts = untitled(name).split()
     capitalized = all(part[0].isupper() or part in PARTICLES for part in parts)
     whole = bool(parts) and not parts[-1].endswith(".")
     return 0 < len(parts) <= 5 and capitalized and whole and not any(character.isdigit() for character in name)
 
 
+def separated(people: list[Person]) -> list[Person]:
+    """Splits entries that name several people."""
+    kept = []
+    for person in people:
+        person = person.model_copy(update={"name": DEGREE.sub("", person.name)})
+        names = [name.strip() for name in person.name.split(",")]
+        if len(names) < 2 or any(len(name.split()) < 2 for name in names):
+            kept.append(person)
+            continue
+        place = None if " / " in (person.institution or "") else person.institution
+        kept += [Person(name=name, institution=place, position=person.position) for name in names]
+    return kept
+
+
 def known_people(people: list[Person], text: str) -> list[Person]:
-    """Each sourced person once, merged, 'Li, P.' as 'P. Li'; invented first names back to initials."""
+    """Each sourced person once, duplicates merged."""
     kept: list[Person] = []
     folded = ascii_folded(text)
-    for person in people:
+    for person in separated(people):
         surname, comma, given = person.name.partition(",")
         if comma:
             person = person.model_copy(update={"name": f"{given.strip()} {surname.strip()}"})
@@ -144,11 +164,16 @@ def known_people(people: list[Person], text: str) -> list[Person]:
 
 
 def known_institutions(
-    institutions: list[Institution], text: str, leads: list[Person] | None = None
+    institutions: list[Institution], text: str, leads: list[Person] | None = None, own: str | None = None
 ) -> list[Institution]:
-    """Each sourced institution once, faculties as units of the leads' one; coordinator first, funders last."""
+    """Each sourced institution once, coordinator first, funders last."""
+    eu = bool(EU_FUNDED.search(text if own is None else own))
     unique: list[Institution] = []
     for it in institutions:
+        head, _, unit = it.name.partition(", ")
+        if UNIT.match(unit):
+            # else the shorter faculty name wins and the university is lost
+            it.name, it.units = head, [unit, *it.units]
         if not named(it.name, text):
             log.info("overview: dropped %s, not in the sources", it.name)
             continue
@@ -172,8 +197,13 @@ def known_institutions(
         first.units += [unit for unit in it.units if unit not in first.units]
         first.role = "coordinator" if "coordinator" in (first.role, it.role) else first.role
         first.name = min(first.name, it.name, key=len)
+        first.description = first.description or it.description
+    for it in unique:
+        if it.role == "coordinator" and not coordinates(it.name, text, eu):
+            log.info("overview: %s is no coordinator, no source states it", it.name)
+            it.role = "partner"
     if not any(it.role == "coordinator" for it in unique):
-        if stated := next((it for it in unique if coordinates(it.name, text)), None):
+        if stated := next((it for it in unique if coordinates(it.name, text, eu)), None):
             stated.role = "coordinator"
     host = home_of([it for it in unique if not UNIT.match(it.name)], leads or [])
     if host:
@@ -185,15 +215,20 @@ def known_institutions(
     return sorted(unique, key=lambda it: ROLES.index(it.role))
 
 
-def coordinates(name: str, text: str) -> bool:
-    """'Projektkoordination: Robert Bosch GmbH', 'coordinated by Robert Bosch GmbH', 'Robert Bosch GmbH (Koordinator)'."""
-    it = re.escape(name.casefold())
-    pattern = rf"(?:koordin|coordinat)\w*(?:\s+(?:by|von|durch))?[\s:]*{it}|{it}\s*\(\w*(?:koordin|coordinat)"
-    return bool(re.search(pattern, text))
+def coordinates(name: str, text: str, eu: bool) -> bool:
+    """Whether the text names the institution as coordinator."""
+    heads = {name, name.partition(" (")[0], name.partition(" - ")[0]}
+    words = "koordin|coordinat|projektträger" if eu else "koordin|coordinat"
+    for it in (re.escape(head.strip().casefold()) for head in heads if head.strip()):
+        before = rf"(?:{words})\w*(?:\s+(?:by|von|durch)(?:\s+(?:the|der|dem))?)?[\s:]*{it}"
+        after = rf"{it}\s*\(\w*(?:koordin|coordinat)|{it}\s+(?:koordiniert|coordinates)"
+        if re.search(f"{before}|{after}", text):
+            return True
+    return False
 
 
 def home_of(institutions: list[Institution], leads: list[Person]) -> Institution | None:
-    """The first lead's institution, else the coordinator, else the first that does not only fund."""
+    """The lead's institution, else the coordinator, else the first partner."""
     hosts = [it for it in institutions if it.role != "funder"]
     theirs = [mine for lead in leads if (mine := words(lead.institution or ""))]
     return (
@@ -209,18 +244,39 @@ def works_at(mine: set[str], institution: Institution) -> bool:
     return bool(mine) and any(place and place <= mine for place in places)
 
 
+def works_there(person: Person, institution: Institution) -> bool:
+    """works_at(), also when their institution is named shorter."""
+    mine = words(person.institution or "")
+    return works_at(mine, institution) or bool(mine) and mine <= words(institution.name)
+
+
 def institution_by_email(person: Person, institutions: list[Institution]) -> str | None:
-    """The listed institution on whose web domain their email is, unless their institution is listed as written."""
+    """The listed institution whose web domain their email is on."""
     if not person.email or any(person.institution == it.name for it in institutions):
         return None
     domain = domain_of(f"https://{person.email.rpartition('@')[2]}")
     return next((it.name for it in institutions if it.page and domain_of(it.page) == domain), None)
 
 
-def shown(institutions: list[Institution], home: Institution | None) -> tuple[list[Institution], list[str]]:
-    """Up to MAX_ROWS rows: the leads' institution, coordinator and funders, then the partners with the most units
-    named; further partners as names only."""
-    first = [it for it in institutions if it is home or it.role != "partner"]
+def corrected(person: Person, place: str | None, seen: dict[str, dict], institutions: list[Institution]) -> str | None:
+    """The person's institution as the search results name it."""
+    if not person.institution or place == person.institution or all(it.name != place for it in institutions):
+        return None
+    texts = [f"{hit.get('title', '')} {hit['content']}".casefold() for hit in seen.values()]
+    alone = (text for text in texts if mentions(text, person.name) and person.institution.casefold() not in text)
+    return place if any(place.casefold() in text for text in alone) else None
+
+
+def hosting(name: str | None, website: str | None, page: str) -> bool:
+    """Whether the project page's address or text shows that it is the institution's."""
+    return bool(name) and (bool(website) and on_site(name, website) or named(name, page.casefold()))
+
+
+def shown(
+    institutions: list[Institution], home: Institution | None, host: Institution | None = None
+) -> tuple[list[Institution], list[str]]:
+    """The institutions shown as rows; the rest as names only."""
+    first = [it for it in institutions if it is home or it is host or it.role != "partner"]
     others = [it for it in institutions if all(it is not chosen for chosen in first)]
     others.sort(key=lambda it: -len(it.units))
     room = max(0, MAX_ROWS - len(first))
@@ -234,14 +290,15 @@ def uncited(material: str) -> str:
 
 
 def full_name(name: str, documents: str) -> str | None:
-    """'L. Krefft' as 'Lorenz Krefft' if the documents write it."""
+    """The full first name if the documents write it."""
     parts = untitled(name).split()
     if len(parts) < 2 or len(parts[0].rstrip(".")) > 2:
         return None
     surname = "(?:" + "|".join(map(re.escape, spellings(parts[-1]))) + r")(?![^\W\d_])"
     pattern = rf"\b{re.escape(parts[0][0])}[^\W\d_]{{2,}}(?:[ \t]+[^\W\d_]{{2,}})?[ \t]+{surname}"
-    found = re.search(pattern, documents, re.IGNORECASE)
-    return " ".join(found.group().split()) if found else None
+    # 'Supported by Keshri' is running text, no 'S. Keshri'
+    found = (" ".join(it.group().split()) for it in re.finditer(pattern, documents, re.IGNORECASE))
+    return next(filter(natural, found), None)
 
 
 def spelled_as(title: str, documents: str) -> str:
@@ -251,50 +308,62 @@ def spelled_as(title: str, documents: str) -> str:
 
 
 def period_of(text: str | None, material: str) -> str | None:
-    """As '09/2024 – 08/2028', if its years are sourced."""
+    """The period as 'MM/YYYY – MM/YYYY' if its years are sourced."""
     period = " – ".join(f"{int(month):02}/{year}" for month, year in DATE.findall(text or ""))
     in_material = all(year in material for year in re.findall(r"\d{4}", period))
     return period if PERIOD.fullmatch(period) and in_material else None
 
 
-def related(person: Person, own: str, results: dict[str, dict], project: str, home: Institution | None) -> bool:
-    """Named in own material, or working at the leads' institution and on a web page together with the project;
-    never only as a contact."""
+def related(person: Person, own: str, results: dict[str, dict], project: str, places: list[Institution]) -> bool:
+    """Whether the person takes part in the project."""
     if named(person.name, CONTACT.sub("", own)):
         return True
-    mine = words(person.institution or "")
-    if not home or not (works_at(mine, home) or (mine and mine <= words(home.name))):
-        log.info("overview: dropped %s, not at the leads' institution (%s)", person.name, person.institution)
+    if not any(works_there(person, it) for it in places):
+        log.info("overview: dropped %s, not at a listed institution (%s)", person.name, person.institution)
         return False
     pages = (CONTACT.sub("", f"{hit.get('title', '')} {hit['content']}".casefold()) for hit in results.values())
-    if any(named(person.name, page) and project.casefold() in page for page in pages):
+    name = ascii_folded(person.name)
+    if any(project.casefold() in page and named(name, ascii_folded(page)) for page in pages):
         return True
     log.info("overview: dropped %s, no source ties them to the project", person.name)
     return False
 
 
+def passages(name: str, project: str, texts: list[str]) -> list[str]:
+    """Passages that name the person, project texts first."""
+    parts = untitled(name).split()
+    given, surname = re.escape(parts[0]), rf"{re.escape(parts[-1])}(?![^\W\d_])"
+    pattern = re.compile(rf"\b{given}\b[^\n]{{0,30}}?\b{surname}|\b{re.escape(parts[0][0])}\.\s*{surname}")
+    found = [(text, match) for text in texts if (match := pattern.search(text))]
+    found.sort(key=lambda it: project.casefold() not in it[0].casefold())
+    return [surroundings(text, match.group()) for text, match in found[:MAX_PASSAGES]]
+
+
 def ascii_folded(text: str) -> str:
-    """'André' as 'Andre'."""
+    """Removes accents from letters."""
     return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
 
 
 def spellings(word: str) -> set[str]:
-    """'dürr', 'duerr', 'durr'."""
+    """The ways to write a name with umlauts."""
     return {word, word.translate(UMLAUTS), ascii_folded(word)}
 
 
 def carries(text: str, name: str) -> bool:
-    """named(), in any spelling."""
+    """Whether the text names it in any spelling."""
     return bool(words(name)) and all(any(it in text for it in spellings(word)) for word in words(name))
 
 
 def profile_of(url: str, name: str) -> bool:
-    """Whether the LinkedIn address carries the name; the page itself refuses programs."""
-    return carries(unquote(urlsplit(url).path).casefold(), name)
+    """Whether the LinkedIn address carries the person's full name."""
+    first = untitled(name).split()[0] if untitled(name).split() else ""
+    initial = len(name.split()) > 1 and len(first.replace(".", "")) <= 2 and "." in first
+    path = unquote(urlsplit(url).path).casefold()
+    return not initial and (carries(path, name) or carries(ascii_folded(path), name))
 
 
 def mentions(text: str, name: str) -> bool:
-    """First name and surname; for 'D. Fröhlich' a 'D…' first name next to it."""
+    """Whether the text names the person."""
     parts = untitled(name).split()
     if len(parts) < 2 or len(parts[0].rstrip(".")) > 2:
         return carries(text, " ".join(parts[:1] + parts[-1:]))
@@ -302,7 +371,7 @@ def mentions(text: str, name: str) -> bool:
 
 
 def name_pattern(name: str) -> re.Pattern:
-    """'First Surname' or 'Surname, First'; an initial matches any first name."""
+    """A pattern for the person's name; an initial matches any first name."""
     parts = untitled(name).split()
     # allows 'Krefft1'
     surname = "(?:" + "|".join(map(re.escape, spellings(parts[-1].casefold()))) + r")(?![^\W\d_])"
@@ -329,6 +398,12 @@ def domain_of(url: str) -> str:
     return ".".join((urlsplit(url).hostname or "").split(".")[-2:])
 
 
+def institutional(email: str, domain: str) -> bool:
+    """Whether the email is on the domain or a subdomain."""
+    host = email.rpartition("@")[2].casefold()
+    return bool(domain) and (host == domain or host.endswith(f".{domain}"))
+
+
 def person_page(url: str) -> bool:
     return bool(PERSON_PAGE.search(urlsplit(url).path))
 
@@ -338,7 +413,7 @@ def own_page(url: str) -> bool:
 
 
 def staff_page(name: str, urls: list[str], read: Callable[[str], str]) -> str | None:
-    """The person's own page, or the one a page links next to their name."""
+    """The person's own page, or the one linked next to their name."""
     for url in urls:
         body = read(url)
         if not mentions(plain_text(body), name):
@@ -357,7 +432,7 @@ def staff_page(name: str, urls: list[str], read: Callable[[str], str]) -> str | 
 
 
 def page_html(url: str) -> str:
-    """Empty if it does not load."""
+    """The page's HTML; empty if it does not load."""
     try:
         return web.fetched(encoded(url)).decode("utf-8", "replace")
     except (OSError, ValueError) as error:
@@ -374,7 +449,7 @@ def plain_text(page: str) -> str:
 
 
 def loads(url: str, name: str | None = None) -> bool:
-    """Loads now and, if a name is given, names them."""
+    """Whether the page loads and, if a name is given, names them."""
     body = plain_text(page_html(url))
     if not body:
         return False
@@ -384,48 +459,53 @@ def loads(url: str, name: str | None = None) -> bool:
     return True
 
 
-def email_in(hits: list[dict], name: str) -> str | None:
-    """The first address carrying the person's name."""
-    found = (email for hit in hits for email in EMAIL_IN_TEXT.findall(hit["content"]))
-    return next((email for email in found if verified_email(email.casefold(), email, name=name)), None)
-
-
-def linkedin_in(hits: list[dict], name: str) -> str | None:
-    """The first LinkedIn profile carrying the person's name."""
-    profiles = (hit["url"] for hit in hits if "linkedin.com/in/" in hit["url"])
-    return next((unquote(url) for url in profiles if profile_of(url, name)), None)
-
-
-def site_words(name: str) -> set[str]:
-    """Name words its own web address would carry, e.g. 'nemetschek', and 'bmwk' from '(BMWK)'; never the topic after
-    'für', since klimaschutz.de is not the 'Bundesministerium für Wirtschaft und Klimaschutz'."""
-    head = re.split(r"\s(?:für|for|of)\s", name, maxsplit=1)[0]
-    brackets = (it.casefold() for group in re.findall(r"\(([^)]*)\)", name) for it in re.split(r"[/,\s]+", group))
-    return {it for word in words(head) if len(word) >= 5 for it in spellings(word)} | {
-        it for it in brackets if len(it) >= 3
-    }
-
-
-def website_in(hits: list[dict], name: str) -> str | None:
-    """The home page of the first result on its own domain; 'webshop.tu-chemnitz.de' gives 'www.tu-chemnitz.de'."""
+def linkedin_in(hits: list[dict], name: str, institution: str | None) -> str | None:
+    """The first LinkedIn profile that names the person and their institution."""
+    if not institution:
+        return None
+    marks = institution_marks(institution)
     for hit in hits:
-        host, domain = urlsplit(hit["url"]).hostname or "", domain_of(hit["url"])
-        if any(word in domain for word in site_words(name)):
-            site = host if host in (domain, f"www.{domain}") else f"www.{domain}"
-            return f"{urlsplit(hit['url']).scheme}://{site}/"
+        shown = ascii_folded(f"{hit.get('title', '')} {hit['content']}".casefold())
+        found = set(re.findall(r"[a-z0-9]+", shown))
+        if "linkedin.com/in/" in hit["url"] and profile_of(hit["url"], name) and marks & found:
+            return unquote(hit["url"])
     return None
 
 
-def domain_email(hits: list[dict], name: str) -> str | None:
-    """The first address on its own domain."""
-    found = (email for hit in hits for email in EMAIL_IN_TEXT.findall(hit["content"]))
-    return next(
-        (email for email in found if any(it in email.split("@")[1].casefold() for it in site_words(name))), None
-    )
+def institution_marks(name: str) -> set[str]:
+    """Words that name the institution: name words, short form and initials."""
+    head, _, rest = name.partition("(")
+    own = {word for word in words(head) if len(word) >= 4 and word not in GENERIC}
+    brackets = set(re.findall(r"[^\W\d_]{2,}", rest.casefold()))
+    return {ascii_folded(it) for it in own | brackets | ({initials(head)} if len(initials(head)) >= 2 else set())}
+
+
+def initials(name: str) -> str:
+    """The initials of a name, small words skipped."""
+    return "".join(word[0] for word in re.findall(r"[^\W\d_]+", name) if word[0].isupper()).casefold()
+
+
+def on_site(name: str, url: str) -> bool:
+    """Whether the address is on the institution's own domain."""
+    domain = domain_of(url)
+    return any(word in domain for word in site_words(name)) or domain.split(".")[0] == initials(name.partition("(")[0])
+
+
+def site_words(name: str) -> set[str]:
+    """Name words the institution's own web address would carry."""
+    head = re.split(r"\s(?:für|for|of)\s", name, maxsplit=1)[0]
+    brackets = (it.casefold() for group in re.findall(r"\(([^)]*)\)", name) for it in re.split(r"[/,\s]+", group))
+    own = (word for word in words(head) if len(word) >= 5 and word not in GENERIC)
+    return {it for word in own for it in spellings(word)} | {it for it in brackets if len(it) >= 3}
+
+
+def stands_on(email: str, page: str) -> bool:
+    """Whether the address is written on the page, as text or in a mailto link."""
+    return email.casefold() in html.unescape(page).casefold()
 
 
 def verified_email(text: str, *candidates: str | None, name: str | None = None) -> str | None:
-    """The first sourced address; for a person, one carrying their name, not on a domain named like them."""
+    """The first sourced email; for a person, one with their name."""
     names = {it for word in words(name or "") for it in spellings(word)}
     surname = spellings(untitled(name).split()[-1].casefold()) if name else set()
     for it in filter(None, candidates):

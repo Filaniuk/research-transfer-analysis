@@ -1,38 +1,44 @@
+import ssl
+from urllib.error import URLError
+
 import pytest
 
 from report_generator.context.schemas import Context
 from report_generator.report.schemas import Report
 from report_generator.retrieval.schemas import Document, Page
-from report_generator.sections import utils
-from report_generator.sections.phase_00_profile.schemas import Fact, Profile
+from report_generator.sections.phase_00_profile.schemas import Fact, Profile, Source
 from report_generator.sections.phase_01_overview import service
 from report_generator.sections.phase_01_overview.schemas import (
+    Contact,
     Institution,
     Kpi,
     Overview,
     Participants,
     Partners,
     Person,
+    Rejected,
     Team,
 )
 from report_generator.sections.phase_01_overview.utils import (
     card_email,
     checked,
-    domain_email,
-    email_in,
     full_name,
+    hosting,
     institution_by_email,
     known_institutions,
     known_people,
     linkedin_in,
     mentions,
+    on_site,
+    passages,
     profile_of,
     related,
+    separated,
     shown,
     staff_page,
     uncited,
     verified_email,
-    website_in,
+    works_there,
 )
 
 TEXT = (
@@ -52,13 +58,16 @@ GROUP = "https://hm.edu/ada/team"
 OTHER = "https://hm.edu/werkstoffe/team"
 PARTNER = "https://silicon.example/news"
 FAY = "https://www.isolde-project.eu/kontakte/phonebook_detail_fay"
-PAGE = "Laufzeit: 01.05.2023 - 30.04.2026. Dr. Eve forscht mit. Die Stiftung Beispiel fördert das Projekt."
+PAGE = "Laufzeit: 01.05.2023 - 30.04.2026. Dr. Eve forscht mit. Die Stiftung Beispiel fördert das Projekt. "
+PAGE += "Forschungsprojekte der Hochschule Musterstadt."
 
 
 @pytest.fixture(autouse=True)
 def condense(monkeypatch):
     """Offline stand-in for the model's rewrite: the first words that fit."""
-    monkeypatch.setattr(utils.llm, "condense", lambda texts: [" ".join(text.split()[:words]) for text, words in texts])
+    monkeypatch.setattr(
+        service.llm, "condense", lambda texts: [" ".join(text.split()[:words]) for text, words in texts]
+    )
 
 
 def institution(name, role="partner", units=()):
@@ -71,7 +80,7 @@ def hit(url, content):
     return {"url": url, "title": "", "content": content}
 
 
-def test_overview_reads_the_documents_once_and_finds_the_contacts_four_at_a_time(monkeypatch):
+def test_overview_reads_the_documents_once_and_finds_each_contact_with_two_searches(monkeypatch):
     post = "https://www.linkedin.com/posts/bob-activity-1"
     searched = {
         STAFF: hit(STAFF, "Dan: dan@hm.edu"),
@@ -80,17 +89,24 @@ def test_overview_reads_the_documents_once_and_finds_the_contacts_four_at_a_time
         post: hit(post, "Bob posted"),
         BOB: hit(BOB, "Prof. Bob, Hochschule München"),
     }
-    calls, queries = [], []
+    contacts = {
+        "Dan": Contact(email="dan@hm.edu", source=STAFF),
+        "Infineon": Contact(email="info@infineon.com", source=IMPRINT, page=INFINEON),
+    }
+    calls, looked_up = [], []
 
     def complete(messages, schema, model=None, thinking=True):
         [prompt] = messages
         calls.append(schema)
+        assert "Rival GmbH" not in prompt["content"]
         if schema is Overview:
             assert "Projekt ISOLDE an 40 Pilotstandorten" in prompt["content"]
             assert PAGE in prompt["content"]
             return Overview(
                 title="Isolde",
+                host="Hochschule Musterstadt",
                 subtitle="Das Projekt entwickelt sichere RISC-V-Systeme für die Industrie, um Europas Autonomie zu stärken.",
+                period="06/2023 – 05/2026",
                 kpis=[
                     Kpi(label="Förderung", value="38.7 Millionen Euro", source=CORDIS),
                     Kpi(label="Patente", value="12", source="https://invented.example/isolde"),
@@ -119,13 +135,26 @@ def test_overview_reads_the_documents_once_and_finds_the_contacts_four_at_a_time
             assert not thinking
             long = "Wissenschaftlicher Mitarbeiter am Institut für Material- und Bauforschung der Hochschule"
             return Team(people=[Person(name="Dr. Dan", position=long), Person(name="Keine weiteren Mitarbeitenden")])
+        if schema is Rejected:
+            assert all(it in prompt["content"] for it in ("Dr. Dan", "Dr. Eve", "Fay Fink"))
+            return Rejected()
         raise AssertionError(f"no model call for {schema.__name__}")
 
     def research(task, schema, max_searches, results=5, rounds=3):
+        if schema is Contact:
+            assert max_searches == 2
+            name = next(
+                name
+                for name in ("Ada", "Bob", "Dan", "Eve", "Infineon", "Silicon", "Stiftung", "Musterstadt")
+                if name in task
+            )
+            looked_up.append(name)
+            return contacts.get(name, Contact()), searched
         if schema is Team:
-            assert max_searches == 4 + 2 * 2
-            assert all(it in task for it in ("Infineon", "Power Systems", "Prof. Ada", "Prof. Bob"))
-            people = [Person(name="Fay Fink"), Person(name="Gil Grün")]
+            assert max_searches == 4 + 2 * 4
+            listed = ("Infineon", "Power Systems", "Silicon Partner", "Stiftung Beispiel", "Prof. Ada", "Prof. Bob")
+            assert all(it in task for it in listed)
+            people = [Person(name="Fay Fink", institution="Infineon"), Person(name="Gil Grün", institution="Infineon")]
             seen = {
                 GROUP: hit(GROUP, "Projekt ISOLDE, Team von Prof. Ada: Fay Fink"),
                 OTHER: hit(OTHER, "Gil Grün, Institut für Werkstoffe"),
@@ -149,10 +178,6 @@ def test_overview_reads_the_documents_once_and_finds_the_contacts_four_at_a_time
         seen = {CORDIS: hit(CORDIS, "EU contribution 38,7 Mio."), "https://isolde-project.eu": hit("x", "Dr. Eve")}
         return found, seen
 
-    def gather(asked, results):
-        queries.extend(asked)
-        return searched
-
     def fetched(url):
         pages = {BOB: b"<h1>Prof. Bob</h1>", INFINEON: b"Infineon Technologies", FAY: b"<h1>Fay Fink</h1> Kontakt"}
         if url not in pages:
@@ -168,15 +193,16 @@ def test_overview_reads_the_documents_once_and_finds_the_contacts_four_at_a_time
     monkeypatch.setattr(service.web, "fetched", fetched)
     monkeypatch.setattr(service.llm, "complete", complete)
     monkeypatch.setattr(service.web, "research", research)
-    monkeypatch.setattr(service.web, "gather", gather)
     monkeypatch.setattr(service.web, "extract", lambda url: PAGE)
 
-    context = Context(id="c1", title="ISOLDE", files=[], documents=DOCUMENTS)
-    overview = service.build(context, Report(profile=PROFILE))
+    canvas = Document(name="canvas.pdf", pages=[Page(number=1, text="Rival GmbH verkauft Chips.")])
+    context = Context(id="c1", title="ISOLDE", files=[], documents=[*DOCUMENTS, canvas])
+    background = Source(name="canvas.pdf", kind="other", about="Wettbewerber", own=False)
+    overview = service.build(context, Report(profile=PROFILE.model_copy(update={"documents": [background]})))
 
-    assert sorted(it.__name__ for it in calls) == ["Overview", "Team"]
-    assert {"Ada Hochschule München E-Mail", "Dan ISOLDE E-Mail", "Infineon Kontakt Impressum"} <= set(queries)
-    assert not any(query.startswith("Fay Fink") for query in queries)
+    assert sorted(it.__name__ for it in calls) == ["Overview", "Rejected", "Team"]
+    assert {"Ada", "Dan", "Infineon"} <= set(looked_up)
+    assert "Fay" not in looked_up
     assert [(kpi.label, kpi.value) for kpi in overview.kpis] == [("Förderung", "38.7 Mio. €"), ("Pilotstandorte", "40")]
     assert (overview.title, overview.period) == ("ISOLDE", "05/2023 – 04/2026")
     assert overview.subtitle == "Das Projekt entwickelt sichere RISC-V-Systeme für die"
@@ -184,7 +210,7 @@ def test_overview_reads_the_documents_once_and_finds_the_contacts_four_at_a_time
     ada, bob = overview.leads
     assert (ada.institution, ada.email, ada.linkedin, ada.page) == ("Hochschule München", "ada@hm.edu", LINKEDIN, None)
     assert (bob.institution, bob.email, bob.linkedin, bob.page) == (None, None, None, None)
-    dan, eve, fay = overview.researchers
+    fay, dan, eve = overview.researchers
     assert (dan.name, dan.email, dan.page, eve.name, eve.email, fay.name, fay.page) == (
         "Dr. Dan",
         "dan@hm.edu",
@@ -194,8 +220,8 @@ def test_overview_reads_the_documents_once_and_finds_the_contacts_four_at_a_time
         "Fay Fink",
         FAY,
     )
-    infineon, partner, foundation = overview.institutions
-    assert partner.name == "Silicon Partner"
+    infineon, host, partner, foundation = overview.institutions
+    assert (host.name, partner.name) == ("Hochschule Musterstadt", "Silicon Partner")
     assert (infineon.role, infineon.units, foundation.name, foundation.role) == (
         "coordinator",
         ["Power Systems"],
@@ -207,18 +233,157 @@ def test_overview_reads_the_documents_once_and_finds_the_contacts_four_at_a_time
     assert foundation.email is None
 
 
+def without_pages(monkeypatch, answers=None):
+    """Fakes the contact research by name, without page loads."""
+    tasks = []
+
+    def research(task, schema, max_searches, results=5, rounds=3):
+        assert (schema, max_searches) == (Contact, 2)
+        tasks.append(task)
+        return next((it for name, it in (answers or {}).items() if f'"{name}"' in task), (Contact(), {}))
+
+    monkeypatch.setattr(service.web, "research", research)
+    monkeypatch.setattr(service.web, "searched", lambda *args, **kwargs: [])
+    monkeypatch.setattr(service.web, "fetched", lambda url: (_ for _ in ()).throw(OSError("404")))
+    return tasks
+
+
 def test_without_search_results_a_person_keeps_the_email_of_the_documents(monkeypatch):
     overview = Overview(
         title="ISOLDE", subtitle="s", leads=[Person(name="Prof. Dr.-Ing. Ada Muster", email="ada@hm.edu")]
     )
-    queries = []
-
-    monkeypatch.setattr(service.web, "gather", lambda asked, results: queries.extend(asked) or {})
+    tasks = without_pages(monkeypatch)
 
     service.contact(overview, "Kontakt: ada@hm.edu")
 
-    assert queries == ["Ada Muster ISOLDE", "Ada Muster ISOLDE E-Mail", "Ada Muster LinkedIn"]
+    [task] = tasks
+    assert '"Ada Muster"' in task
     assert overview.leads[0].email == "ada@hm.edu"
+
+
+def test_an_email_found_on_the_web_counts_only_on_a_domain_of_the_project(monkeypatch):
+    team = [Person(name="S. Wenzel", institution="Hochschule München"), Person(name="T. Müller")]
+    overview = Overview(
+        title="AInspect2Twin",
+        subtitle="s",
+        website="https://www.hm.edu/projekt",
+        researchers=team,
+        institutions=[Institution(name="Hochschule München", description="d")],
+    )
+    lmu, hm = "https://x.example/wenzel", "https://x.example/mueller"
+    seen = {lmu: hit(lmu, "Kontakt: wenzel@math.lmu.de"), hm: hit(hm, "Kontakt: t.mueller@hm.edu")}
+    without_pages(
+        monkeypatch,
+        {
+            "S. Wenzel": (Contact(email="wenzel@math.lmu.de", source=lmu), seen),
+            "T. Müller": (Contact(email="t.mueller@hm.edu", source=hm), seen),
+        },
+    )
+
+    service.contact(overview, "")
+
+    assert [it.email for it in overview.researchers] == [None, "t.mueller@hm.edu"]
+
+
+def test_a_contact_counts_only_where_it_stands_on_the_page_the_model_names(monkeypatch):
+    ada, team, hm = "https://hm.example/ada", "https://hm.example/team", "https://hm.example/"
+    polimi, foundation = "https://www.polimi.example/", "https://fondazione.example/"
+    pages = {
+        ada: b"<h1>Ada Muster</h1><a href='mailto:ada.muster@hm.example'>E-Mail</a>",
+        team: b"<h1>Team</h1>",
+        hm: b"<title>Die Hochschule f\xc3\xbcr angewandte Wissenschaften</title><p>Poststelle: post@hm.example</p>",
+        polimi: b"<title>Home | PoliMi</title><p>Contatti</p>",
+        foundation: b"<title>Fondazione Politecnico</title><p>info@fondazione.example</p>",
+    }
+    overview = Overview(
+        title="DARE",
+        subtitle="s",
+        leads=[Person(name="Ada Muster", institution="Hochschule München")],
+        researchers=[Person(name="Bo Beispiel", institution="Hochschule München")],
+        institutions=[
+            Institution(name="Hochschule München", description="d"),
+            Institution(name="Politecnico di Milano", description="d"),
+        ],
+    )
+    tasks = without_pages(
+        monkeypatch,
+        {
+            "Ada Muster": (Contact(email="ada.muster@hm.example", source=ada, page=ada), {}),
+            "Bo Beispiel": (Contact(email="bo.beispiel@hm.example", source=ada, page=team), {}),
+            "Hochschule München": (Contact(email="post@hm.example", source=hm, page=hm), {}),
+            "Politecnico di Milano": (Contact(email="info@fondazione.example", source=foundation, page=polimi), {}),
+        },
+    )
+    monkeypatch.setattr(service.web, "fetched", lambda url: pages[url])
+
+    service.contact(overview, "")
+
+    assert len(tasks) == 4
+    lead, researcher = overview.leads[0], overview.researchers[0]
+    assert (lead.email, lead.page) == ("ada.muster@hm.example", ada)
+    assert (researcher.email, researcher.page) == (None, None)
+    [hm_row, polimi_row] = overview.institutions
+    assert (hm_row.email, hm_row.page) == ("post@hm.example", hm)
+    assert (polimi_row.email, polimi_row.page) == (None, polimi)
+
+
+@pytest.mark.parametrize(
+    ("page", "expected"),
+    [
+        ("Ulf Muster, Professor an der Technischen Universität Neustadt", "Universität Altstadt"),
+        ("Ulf Muster, Professor an der Technische Universität Neustadt", "Technische Universität Neustadt"),
+        ("Ulf Muster, Universität Altstadt, mit der Technische Universität Neustadt", "Universität Altstadt"),
+        ("Eva Beispiel, Technische Universität Neustadt", "Universität Altstadt"),
+    ],
+)
+def test_a_persons_institution_is_corrected_only_by_a_page_that_names_them_there_and_not_at_the_other(
+    monkeypatch, page, expected
+):
+    person = Person(name="Ulf Muster", institution="Universität Altstadt")
+    places = [
+        Institution(name=it, description="d") for it in ("Universität Altstadt", "Technische Universität Neustadt")
+    ]
+    url = "https://x.example/ulf"
+    tasks = without_pages(
+        monkeypatch, {"Ulf Muster": (Contact(institution="Technische Universität Neustadt"), {url: hit(url, page)})}
+    )
+
+    service.contact(Overview(title="M", subtitle="s", researchers=[person], institutions=places), "")
+
+    assert person.institution == expected
+    assert "Universität Altstadt; Technische Universität Neustadt" in tasks[0]
+    assert all("Universität Altstadt;" not in task for task in tasks[1:])
+
+
+def test_an_institutions_start_page_may_follow_from_its_other_pages_a_persons_page_has_to_be_found(monkeypatch):
+    overview = Overview(
+        title="M",
+        subtitle="s",
+        leads=[Person(name="Ada Muster", institution="Universität Altstadt")],
+        institutions=[Institution(name="Universität Altstadt", description="d")],
+    )
+    tasks = without_pages(monkeypatch)
+
+    service.contact(overview, "")
+
+    [person] = [task for task in tasks if '"Ada Muster"' in task]
+    [place] = [task for task in tasks if 'the institution "' in task]
+    assert "if you found only other pages of that website, its start page" in place
+    assert "exactly as found" not in place
+    assert "page: their own profile" in person
+    assert "exactly as found" in person
+
+
+def test_an_institution_not_listed_never_replaces_a_persons(monkeypatch):
+    person = Person(name="Ulf Muster", institution="Universität Altstadt")
+    url = "https://x.example/ulf"
+    answer = Contact(institution="Firma Fremd"), {url: hit(url, "Ulf Muster, Firma Fremd")}
+    without_pages(monkeypatch, {"Ulf Muster": answer})
+    places = [Institution(name="Universität Altstadt", description="d")]
+
+    service.contact(Overview(title="M", subtitle="s", researchers=[person], institutions=places), "")
+
+    assert person.institution == "Universität Altstadt"
 
 
 def test_a_kpi_is_a_number_from_the_sources_never_a_date_and_amounts_are_written_short():
@@ -270,23 +435,179 @@ def test_faculties_listed_as_institutions_are_units_of_the_first_university_with
     ]
 
 
-def test_contacts_come_from_the_results_searched_for_that_person_or_institution():
-    hits = [
-        hit("https://www.linkedin.com/in/lily-krefft", "Lily Krefft"),
-        hit("https://www.linkedin.com/in/lorenz-krefft-1", "Lorenz Krefft"),
-        hit("https://geo.hm.edu/x", "Kontakt: office@hm.edu, lorenz.krefft@hm.edu"),
-        hit("https://www.nemetschek-innovationsstiftung.de/kontakt", "Mail: info@nemetschek-innovationsstiftung.de"),
+def test_a_word_every_university_has_never_makes_a_site_its_own():
+    assert not on_site("Hochschule München", "https://www.hdbw-hochschule.de/")
+    assert on_site("Hochschule München", "https://hm.edu/")
+    assert on_site("Nemetschek Innovationsstiftung", "https://www.nemetschek-innovationsstiftung.de/")
+
+
+def test_a_faculty_written_after_its_university_is_its_unit_and_never_the_coordinators():
+    both = "Hochschule Musterstadt, Fakultät für Informatik"
+    institutions = [
+        institution("Beispiel Supercomputing Center", "coordinator"),
+        institution("Fakultät für Informatik"),
+        institution(both),
+    ]
+    text = "koordination: beispiel supercomputing center. hochschule musterstadt, fakultät für informatik"
+
+    kept = known_institutions(institutions, text, [Person(name="Ada", institution=both)])
+
+    assert [(it.name, it.units) for it in kept] == [
+        ("Beispiel Supercomputing Center", []),
+        ("Hochschule Musterstadt", ["Fakultät für Informatik"]),
     ]
 
-    assert email_in(hits, "Lorenz Krefft") == "lorenz.krefft@hm.edu"
-    assert email_in(hits, "S. Wenzel") is None
-    assert linkedin_in(hits, "Lorenz Krefft") == "https://www.linkedin.com/in/lorenz-krefft-1"
-    assert website_in(hits, "Nemetschek Innovationsstiftung") == "https://www.nemetschek-innovationsstiftung.de/"
-    assert website_in(hits, "Hochschule München") is None
-    shop = [hit("https://webshop.tu-chemnitz.de/item", "")]
-    assert website_in(shop, "Technische Universität Chemnitz") == "https://www.tu-chemnitz.de/"
-    assert domain_email(hits, "Nemetschek Innovationsstiftung") == "info@nemetschek-innovationsstiftung.de"
-    assert domain_email(hits, "Hochschule München") is None
+
+def test_the_institution_whose_page_the_project_page_is_always_gets_a_row():
+    host = institution("Hochschule Musterstadt")
+    rich = [institution(f"Firma {number}", units=["A", "B"]) for number in range(9)]
+
+    rows, names = shown([*rich, host], rich[0], host)
+
+    assert host in rows
+    assert host.name not in names
+
+
+def test_the_host_counts_by_the_project_pages_address_or_where_the_page_names_it():
+    site = "https://hm.example/projekte/7.html"
+
+    assert hosting("Hochschule Musterstadt", site, "")
+    assert hosting("Politecnico Beispiel", site, "Progetti - Politecnico Beispiel")
+    assert not hosting("Beispiel Supercomputing Center", site, "Projektleitung: Ada")
+    assert not hosting(None, site, "")
+
+
+def test_several_people_in_one_entry_are_each_a_person_with_no_institution_of_several():
+    joined = Person(name="Ada Muster, Bob Beispiel, Eva Test", institution="Uni A / Uni B", email="x@a.example")
+    paired = Person(name="Ida Probe, Max Fall", institution="Uni A")
+
+    people = separated([joined, paired, Person(name="Li, P."), Person(name="Hager-Clukas, Andreas")])
+
+    assert [(it.name, it.institution, it.email) for it in people] == [
+        ("Ada Muster", None, None),
+        ("Bob Beispiel", None, None),
+        ("Eva Test", None, None),
+        ("Ida Probe", "Uni A", None),
+        ("Max Fall", "Uni A", None),
+        ("Li, P.", None, None),
+        ("Hager-Clukas, Andreas", None, None),
+    ]
+
+
+def test_people_the_passages_show_as_no_researchers_are_dropped_and_a_failed_check_keeps_all(monkeypatch):
+    people = [Person(name="Ada Muster"), Person(name="Sam Journalist")]
+    material = ["Autoren: Ada Muster.", "Das Buch von Sam Journalist, Autor, erschien 2020."]
+    tasks = []
+
+    def complete(messages, schema):
+        tasks.append(messages[0]["content"])
+        return schema(numbers=[2, 9])
+
+    monkeypatch.setattr(service.llm, "complete", complete)
+
+    assert [it.name for it in service.researching(people, "MUSTER", material)] == ["Ada Muster"]
+    assert "2. Sam Journalist" in tasks[0]
+    assert "Das Buch von Sam Journalist" in tasks[0]
+
+    def failing(messages, schema):
+        raise TimeoutError
+
+    monkeypatch.setattr(service.llm, "complete", failing)
+    assert service.researching(people, "MUSTER", material) == people
+
+
+def test_a_person_is_judged_from_the_passages_of_the_project_first_also_where_only_the_initial_is_given():
+    staff = "Alle Mitarbeitenden: Leon Dietrich, Christian Ewert, M. Sc."
+    paper = "MUSTER: Publikationen. A. Kabour , C. Ewert , M. Berekovic"
+    others = [f"Liste {number} mit Christian Ewert" for number in range(5)]
+
+    found = passages("Dr. Christian Ewert", "MUSTER", [staff, *others, paper, "MUSTER ohne Namen"])
+
+    assert found[:2] == [paper, staff]
+    assert len(found) == 3
+
+
+def test_an_institutions_site_counts_where_only_our_certificate_check_fails(monkeypatch):
+    lead = Person(name="Ada Muster", institution="Universität Musterstadt")
+    overview = Overview(
+        title="MUSTER",
+        subtitle="s",
+        leads=[lead],
+        institutions=[Institution(name="Universität Musterstadt", description="d")],
+    )
+    site, source = "https://www.uni-musterstadt.example/", "https://x.example/ada"
+    seen = {source: hit(source, "ada.muster@uni-musterstadt.example")}
+    without_pages(
+        monkeypatch,
+        {
+            "Ada Muster": (Contact(email="ada.muster@uni-musterstadt.example", source=source), seen),
+            "Universität Musterstadt": (Contact(page=site), {}),
+        },
+    )
+
+    def fetched(url):
+        raise URLError(ssl.SSLCertVerificationError("unable to get local issuer certificate"))
+
+    monkeypatch.setattr(service.web, "fetched", fetched)
+
+    service.contact(overview, "")
+
+    assert overview.institutions[0].page == site
+    assert lead.email == "ada.muster@uni-musterstadt.example"
+
+
+@pytest.mark.parametrize("degree", ["M. Sc.", "M.Sc.", "B.Eng.", "MSc", "Ph.D."])
+def test_a_degree_after_the_name_is_no_second_person_and_no_part_of_the_name(degree):
+    [person] = known_people([Person(name=f"Christian Ewert, {degree}")], "christian ewert")
+
+    assert person.name == "Christian Ewert"
+
+
+def test_a_person_is_tied_to_the_project_also_where_a_page_writes_the_name_without_accents():
+    person = Person(name="A. Nešković", institution="Universität Musterstadt")
+    results = {"https://x.example": hit("https://x.example", "MUSTER: Andrija Neskovic")}
+
+    assert related(person, "", results, "MUSTER", [Institution(name="Universität Musterstadt", description="d")])
+
+
+def test_eu_funding_of_another_project_makes_no_funding_agency_the_coordinator():
+    institutions = [
+        Institution(name="VDI/VDE Innovation", description="d"),
+        Institution(name="Hochschule Musterstadt", description="d"),
+    ]
+    text = "horizon 2020: anderes projekt. projektträger vdi/vde innovation. koordiniert von der hochschule musterstadt"
+
+    kept = known_institutions(institutions, text, own="fördergeber: bmbf")
+
+    assert [(it.name, it.role) for it in kept] == [
+        ("Hochschule Musterstadt", "coordinator"),
+        ("VDI/VDE Innovation", "partner"),
+    ]
+
+
+def test_a_home_page_written_without_https_gets_it(monkeypatch):
+    overview = Overview(title="M", subtitle="s", institutions=[Institution(name="Uni", description="d")])
+    without_pages(monkeypatch, {"Uni": (Contact(page="www.uni-musterstadt.example"), {})})
+    pages = {"https://www.uni-musterstadt.example": b"Uni"}
+    monkeypatch.setattr(service.web, "fetched", pages.__getitem__)
+
+    service.contact(overview, "")
+
+    assert overview.institutions[0].page == "https://www.uni-musterstadt.example"
+
+
+def test_null_written_as_a_page_is_no_page(monkeypatch):
+    overview = Overview(title="M", subtitle="s", institutions=[Institution(name="Uni", description="d")])
+    without_pages(monkeypatch, {"Uni": (Contact(page="null"), {})})
+
+    service.contact(overview, "")
+
+    assert overview.institutions[0].page is None
+
+
+def test_initials_never_become_a_stretch_of_running_text():
+    assert full_name("S. Keshri", "This work was Supported by Keshri. Author: Shriman Keshri") == "Shriman Keshri"
+    assert full_name("S. Keshri", "This work was Supported by Keshri.") is None
 
 
 def test_initials_become_the_full_name_the_documents_write():
@@ -313,24 +634,27 @@ def test_an_address_on_a_domain_named_like_the_person_is_a_namesake_companys():
     assert verified_email(text, "lutz.buerkle@bosch.com", name="Dr. Lutz Bürkle") == "lutz.buerkle@bosch.com"
 
 
-def test_researchers_are_the_documents_authors_or_staff_of_the_leads_institution_the_web_ties_to_the_project():
+def test_researchers_are_the_documents_authors_or_staff_of_a_listed_institution_the_web_ties_to_the_project():
     material = "# Document: a.pdf\nMohan Ramesh, Fabian Flohr\nReferences\n[38] Katharina Winter, Mark Azer\n"
     material += "# Document: b.pdf\nMark Azer, Fabian Flohr"
     own = uncited(material).casefold()
     post = {
-        "https://x.example/post": hit("https://x.example/post", "Lutz Bürkle, Max Büttner, Eva Lab, Paul Li: STADT:up"),
+        "https://x.example/post": hit(
+            "https://x.example/post", "Lutz Bürkle, Max Büttner, Eva Lab, Paul Li, Teo Rossi: STADT:up"
+        ),
         "https://x.example/lab": hit("https://x.example/lab", "Ina Ohne arbeitet im Intelligent Vehicles Lab"),
     }
-    home = institution("Hochschule München", units=["Intelligent Vehicles Lab"])
+    places = [institution("Hochschule München", units=["Intelligent Vehicles Lab"]), institution("Politecnico")]
 
     def kept(name, works_at=None):
-        return related(Person(name=name, institution=works_at), own, post, "STADT:up", home)
+        return related(Person(name=name, institution=works_at), own, post, "STADT:up", places)
 
     assert kept("Mohan Ramesh")
     assert kept("Mark Azer")
     assert not kept("Katharina Winter")
     assert kept("Max Büttner", "Hochschule München")
     assert kept("Eva Lab", "Intelligent Vehicles Lab")
+    assert kept("Teo Rossi", "Politecnico")
     assert not kept("Dr. Lutz Bürkle", "Robert Bosch GmbH")
     assert not kept("Paul Li")
     assert not kept("Ina Ohne", "Hochschule München")
@@ -345,13 +669,22 @@ def test_a_long_affiliation_becomes_the_listed_institution_whose_web_domain_the_
     assert institution_by_email(Person(name="M", institution=hm.name, email="m@hm.edu"), [hm]) is None
 
 
+def test_a_person_works_at_an_institution_also_named_shorter_than_its_row():
+    row = institution("Hochschule München, Fakultät für Informatik und Mathematik")
+
+    assert works_there(Person(name="Ada", institution="Hochschule München"), row)
+    assert works_there(Person(name="Ada", institution="Hochschule München, Fakultät für Informatik"), row)
+    assert not works_there(Person(name="Ada", institution="Technische Universität München"), row)
+    assert not works_there(Person(name="Ada"), row)
+
+
 def test_a_press_contact_is_no_researcher():
     own = "projekt stadt:up. **kontakt:** ralf kastner unter t 089 1265-1922. autoren: mohan ramesh"
     page = {"https://hm.edu/news": hit("https://hm.edu/news", own)}
     home = institution("Hochschule München")
 
     def kept(name):
-        return related(Person(name=name, institution="Hochschule München"), own, page, "STADT:up", home)
+        return related(Person(name=name, institution="Hochschule München"), own, page, "STADT:up", [home])
 
     assert kept("Mohan Ramesh")
     assert not kept("Ralf Kastner")
@@ -377,15 +710,11 @@ def test_project_roles_and_the_institution_itself_are_no_units():
     ]
 
 
-def test_a_ministrys_site_and_email_are_never_those_of_its_topic():
+def test_a_ministrys_site_is_never_that_of_its_topic():
     name = "Bundesministerium für Wirtschaft und Klimaschutz (BMWK/BMWE)"
-    hits = [
-        hit("https://www.klimaschutz.de/kontakt", "agentur@klimaschutz.de"),
-        hit("https://www.bmwk.de/kontakt", "info@bmwk.bund.de"),
-    ]
 
-    assert website_in(hits, name) == "https://www.bmwk.de/"
-    assert domain_email(hits, name) == "info@bmwk.bund.de"
+    assert not on_site(name, "https://www.klimaschutz.de/kontakt")
+    assert on_site(name, "https://www.bmwk.de/kontakt")
 
 
 def test_names_from_a_publication_list_are_turned_round_and_abbreviated_surnames_dropped():
@@ -413,6 +742,24 @@ def test_the_leads_institution_gets_the_units_the_stated_coordinator_and_funders
         ("Robert Bosch GmbH", "coordinator", []),
         ("Hochschule München", "partner", ["Institut für maschinelles Lernen"]),
         ("Bundesministerium für Wirtschaft und Klimaschutz (BMWK)", "funder", []),
+    ]
+
+
+def test_the_coordinator_is_the_one_the_sources_state_never_one_only_the_model_names():
+    institutions = [
+        institution("Politecnico di Milano", "coordinator"),
+        institution("Musterstadt Supercomputing Center - Centro Nacional (MSC-CNS)"),
+        institution("Hochschule München"),
+    ]
+    text = "förderprogramm: horizon europe. projektträger:\n\nmusterstadt supercomputing center - centro nacional "
+    text += "(msc-cns) projektpartner: politecnico di milano, hochschule münchen"
+
+    kept = known_institutions(institutions, text)
+
+    assert [(it.name, it.role) for it in kept] == [
+        ("Musterstadt Supercomputing Center - Centro Nacional (MSC-CNS)", "coordinator"),
+        ("Politecnico di Milano", "partner"),
+        ("Hochschule München", "partner"),
     ]
 
 
@@ -490,10 +837,51 @@ def test_a_staff_page_names_the_person_with_their_initial():
 
 
 def test_a_linkedin_profile_counts_only_when_its_address_carries_the_name():
-    assert profile_of("https://www.linkedin.com/in/stefan-wenzel-123", "S. Wenzel")
     assert profile_of("https://de.linkedin.com/in/andr%C3%A9-d%C3%BCrr", "Prof. Dr.-Ing. André Dürr")
     assert profile_of("https://www.linkedin.com/in/andre-duerr", "Andre Dürr")
     assert not profile_of("https://www.linkedin.com/in/lily-krefft-0730b137", "Lorenz Krefft")
+
+
+MSC = "Musterstadt Supercomputing Center (MSC-CNS)"
+
+
+def test_a_linkedin_profile_counts_only_when_its_result_also_names_the_persons_institution():
+    namesake = hit("https://www.linkedin.com/in/emre-unal-2b", "Emre Unal – Vertrieb bei Beispiel Logistik")
+    right = hit("https://www.linkedin.com/in/emre-ali-%C3%BCnal-54a", "Emre Ali Ünal – Musterstadt Supercomputing")
+    short = hit("https://www.linkedin.com/in/ada-muster", "Ada Muster – Professorin, HM")
+
+    assert linkedin_in([namesake, right], "Emre Unal", MSC) == "https://www.linkedin.com/in/emre-ali-ünal-54a"
+    assert linkedin_in([namesake], "Emre Unal", MSC) is None
+    assert linkedin_in([namesake, right], "Emre Unal", None) is None
+    assert linkedin_in([short], "Ada Muster", "Hochschule München") == "https://www.linkedin.com/in/ada-muster"
+
+
+def test_the_project_site_is_the_leads_institution_page_only_on_a_domain_of_its_name_or_initials():
+    assert on_site("Hochschule Musterstadt", "https://hm.example/projekte/7.html")
+    assert on_site(MSC, "https://www.msc.example/dare")
+    assert on_site("Universität Beispielstadt", "https://www.beispielstadt.example/")
+    assert not on_site(MSC, "https://hm.example/projekte/7.html")
+
+
+def test_a_lead_at_another_institution_than_the_project_sites_gets_no_page_from_it(monkeypatch):
+    lead = Person(name="Emre Unal", institution=MSC)
+    overview = Overview(
+        title="MUSTER",
+        subtitle="s",
+        website="https://hm.example/projekte/7.html",
+        leads=[lead],
+        institutions=[Institution(name=MSC, role="coordinator", description="d")],
+    )
+    without_pages(monkeypatch)
+
+    service.contact(overview, "")
+
+    assert overview.institutions[0].page is None
+
+
+def test_a_name_known_only_by_its_initial_gets_no_linkedin_profile():
+    assert not profile_of("https://www.linkedin.com/in/stefan-wenzel-123", "S. Wenzel")
+    assert not profile_of("https://www.linkedin.com/in/vg-dalvi", "V.G. Dalvi")
 
 
 def test_a_person_counts_once_whatever_the_title_and_only_when_the_name_is_in_the_sources():
@@ -522,7 +910,7 @@ def test_a_person_counts_once_whatever_the_title_and_only_when_the_name_is_in_th
     ]
 
 
-def test_an_institution_counts_once_with_all_its_found_units_the_coordinator_first_and_the_funders_last():
+def test_an_institution_counts_once_with_all_its_found_units_and_the_funders_last():
     institutions = [
         institution("Stiftung Beispiel", "funder"),
         institution("Hochschule München", "coordinator", ["Fakultät Geoinformation", "Fakultät Erfunden"]),
@@ -544,7 +932,7 @@ def test_an_institution_counts_once_with_all_its_found_units_the_coordinator_fir
     assert [(it.name, it.role, it.units) for it in kept] == [
         (
             "Hochschule München",
-            "coordinator",
+            "partner",
             ["Fakultät Geoinformation", "Machine Learning", "Institut für Werkstoffe"],
         ),
         ("Labor", "partner", []),

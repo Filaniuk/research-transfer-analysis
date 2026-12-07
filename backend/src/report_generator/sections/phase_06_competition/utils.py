@@ -256,7 +256,8 @@ def located(findings: list[Finding], sources: list[Source], features: int) -> li
                 url=source.url,
                 document=source.document,
                 page=source.page,
-                context=surroundings(source.text, finding.quote),
+                context=f'Page begins: "{" ".join(source.text.split())[:200]}"\n'
+                f'   Passage: "{surroundings(source.text, finding.quote)}"',
             )
         )
     return kept

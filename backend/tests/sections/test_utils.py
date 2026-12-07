@@ -1,6 +1,8 @@
+from report_generator.context.schemas import Context
 from report_generator.evidence.service import separate_pages
 from report_generator.retrieval.schemas import Document, Page
 from report_generator.sections import utils
+from report_generator.sections.phase_00_profile.schemas import Profile
 from report_generator.sections.phase_00_profile.schemas import Source as DocumentSource
 
 LIMITS = Page(number=1, text="Grenzen des Prototyps: Fehler bei Nässe.")
@@ -10,9 +12,49 @@ REPORT = Document(name="bericht.pdf", pages=[LIMITS, THANKS, COSTS])
 WEBSITE = Document(name="https://project.example", pages=[Page(number=1, text="Die Projektseite stellt das Team vor.")])
 
 
+CANVAS = Document(name="canvas_rival.pdf", pages=[Page(number=1, text="Der Wettbewerber verkauft Kerne.")])
+OWN_CONTEXT = Context(id="c", title="MUSTER", files=[], project_url=WEBSITE.name, documents=[REPORT, CANVAS, WEBSITE])
+
+
+def test_own_documents_leave_out_the_ones_the_profile_marks_as_background():
+    profile = Profile(
+        documents=[
+            DocumentSource(name="bericht.pdf", kind="report", about="a", own=True),
+            DocumentSource(name=" Canvas_Rival.pdf", kind="other", about="b", own=False),
+            DocumentSource(name=WEBSITE.name, kind="website", about="c", own=False),
+        ]
+    )
+
+    assert utils.own_documents(OWN_CONTEXT, profile) == [REPORT, WEBSITE]
+
+
+def test_a_document_the_profile_does_not_list_is_background_and_its_name_counts_without_punctuation():
+    profile = Profile(documents=[DocumentSource(name="Bericht pdf", kind="report", about="a", own=True)])
+
+    assert utils.own_documents(OWN_CONTEXT, profile) == [REPORT, WEBSITE]
+
+
+def test_the_project_page_alone_is_own_when_no_other_document_is():
+    profile = Profile(documents=[DocumentSource(name=CANVAS.name, kind="other", about="b", own=False)])
+
+    assert utils.own_documents(OWN_CONTEXT, profile) == [WEBSITE]
+
+
+def test_the_project_page_alone_is_own_when_the_profile_lists_no_document():
+    assert utils.own_documents(OWN_CONTEXT, Profile()) == [WEBSITE]
+
+
 def test_the_reading_has_to_say_of_each_document_whether_it_is_the_projects_own():
     assert "own" in DocumentSource.model_json_schema()["required"]
     assert DocumentSource.model_validate({"name": "a", "kind": "report", "about": "b"}).own
+
+
+def test_own_documents_are_all_documents_without_a_profile_or_when_all_are_marked_as_background():
+    background = [DocumentSource(name=it.name, kind="other", about="x", own=False) for it in [REPORT, CANVAS]]
+    without_page = OWN_CONTEXT.model_copy(update={"project_url": None, "documents": [REPORT, CANVAS]})
+
+    assert utils.own_documents(OWN_CONTEXT, None) == [REPORT, CANVAS, WEBSITE]
+    assert utils.own_documents(without_page, Profile(documents=background)) == [REPORT, CANVAS]
 
 
 def test_documents_that_fit_the_budget_are_sent_as_they_are():
