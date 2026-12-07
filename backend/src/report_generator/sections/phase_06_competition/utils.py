@@ -3,7 +3,6 @@ import re
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from report_generator.evidence.service import plain, separate_pages
 from report_generator.llm.utils import host, results_text, shown
 from report_generator.retrieval.schemas import Document, Page
 from report_generator.sections.phase_06_competition.schemas import (
@@ -14,16 +13,16 @@ from report_generator.sections.phase_06_competition.schemas import (
     Finding,
     Offered,
     Profile,
-    Verdict,
 )
-from report_generator.sections.utils import EUROPE, Source, continued, surroundings
+from report_generator.sections.utils import EUROPE, Source, continued, plain, separate_pages
 
 log = logging.getLogger(__name__)
 
-MAX_COMPETITORS = 6
+MAX_COMPETITORS = 12
 MIN_QUOTE_WORDS = 3
+MIN_TICKS = 2
 CORE_FEATURES = 5
-MAX_MARKET_FEATURES = 6
+MAX_MARKET_FEATURES = 4
 MIN_MARKET_FEATURES = 3
 MAX_PAGES = 12
 MAX_LISTED = 200
@@ -36,6 +35,7 @@ ASIDE = re.compile(
     r"|[^/]*case-stud[^/]*|[^/]*(?:\d+-(?:best|top)|(?:best|top)-\d+)[^/]*)(?:/|$)",
     re.IGNORECASE,
 )
+NO_TRANSLATION = re.compile(r"\W*(?:empty|none|null|n/?a|leer|keine)\b", re.IGNORECASE)
 PAGE_WORDS = ("product", "produkt", "feature", "funktion", "solution", "loesung", "lösung", "platform", "plattform")
 KINDS = ("asset", "market")
 REGIONS = ("europe", "us", "other")
@@ -43,7 +43,7 @@ FLAGS = Path(__file__).parents[2] / "rendering" / "flags"
 
 
 def arranged(features: list[Feature], limit: int | None = None) -> list[Feature]:
-    """At most limit features, each name once, the core asset's first; an unknown kind counts as the asset's."""
+    """At most limit features, each once, the core asset's first."""
     unique: dict[str, Feature] = {}
     for feature in features:
         feature.kind = feature.kind if feature.kind in KINDS else "asset"
@@ -55,7 +55,7 @@ def arranged(features: list[Feature], limit: int | None = None) -> list[Feature]
 
 
 def ranked(found: list[Offered], competitors: int) -> list[Feature]:
-    """The market features at least one of the listed competitors offers, those most offer first, at most 6."""
+    """The market features the competitors offer, most common first."""
     counted = [(len({n for n in it.offered_by if 1 <= n <= competitors}), it) for it in found]
     for count, it in counted:
         if not count:
@@ -63,33 +63,29 @@ def ranked(found: list[Offered], competitors: int) -> list[Feature]:
     kept = sorted((pair for pair in counted if pair[0]), key=lambda pair: -pair[0])
     for _, it in kept[MAX_MARKET_FEATURES:]:
         log.debug("competition: dropped market feature %r, more than %d", it.name, MAX_MARKET_FEATURES)
-    return [Feature(name=it.name, meaning=it.meaning, kind="market") for _, it in kept[:MAX_MARKET_FEATURES]]
+    return [
+        Feature(name=it.name, meaning=it.meaning, test=it.test, kind="market") for _, it in kept[:MAX_MARKET_FEATURES]
+    ]
 
 
 def numbered(features: list[Feature]) -> str:
-    """The features with their numbers and meanings."""
-    return "\n".join(f"{n}. {feature.name}: {feature.meaning}" for n, feature in enumerate(features, 1))
+    """The features with their numbers, meanings and tests."""
+    return "\n".join(
+        f"{n}. {feature.name}: {feature.meaning}" + (f" Test: {feature.test}" if feature.test.strip() else "")
+        for n, feature in enumerate(features, 1)
+    )
 
 
 def page_source(document: Document, page: Page) -> Source:
-    """One page of a project document as the model reads it; a web page of the project by its address."""
+    """A document page or web page as the model reads it."""
     text = separate_pages([document.model_copy(update={"pages": [page]})])
     if document.name.startswith("http"):
         return Source(text, url=document.name, body=page.text)
     return Source(text, document=document.name, page=page.number, body=page.text)
 
 
-def judged(checks: list[Check], verdicts: list[Verdict]) -> list[Check]:
-    """The checks the review upholds as 'offered'."""
-    upheld = {verdict.claim for verdict in verdicts if verdict.verdict == "offered"}
-    for number, check in enumerate(checks, 1):
-        if number not in upheld:
-            log.info("competition: feature %d not shown by %r (%s)", check.feature, check.quote, check.url)
-    return [check for number, check in enumerate(checks, 1) if number in upheld]
-
-
 def regrouped(features: list[Feature], rows: list[list[Check]]) -> None:
-    """Moves core features the project lacks to the market, drops empty market rows while 3 remain, renumbers."""
+    """Moves core features the project lacks to the market and renumbers."""
     shown = {check.feature for check in rows[0]}
     for number, feature in enumerate(features, 1):
         if feature.kind == "asset" and number not in shown:
@@ -113,7 +109,7 @@ def regrouped(features: list[Feature], rows: list[list[Check]]) -> None:
 
 
 def picked(candidates: list[Candidate], seen: dict[str, dict], own: list[str]) -> list[Competitor]:
-    """Competitors, each once, at most 14, in the research's order; one missing from the search is marked unverified."""
+    """Each competitor once, those not found by the search marked unverified."""
     found = results_text(seen).casefold()
     kept: dict[str, Competitor] = {}
     for it in candidates:
@@ -130,7 +126,7 @@ def picked(candidates: list[Candidate], seen: dict[str, dict], own: list[str]) -
 
 
 def comparable(competitor: Competitor) -> bool:
-    """In business and with an offer."""
+    """Whether the competitor is in business and has an offer."""
     if competitor.closed:
         log.info("competition: dropped competitor %r, a result says it closed: %r", competitor.name, competitor.closed)
         return False
@@ -141,15 +137,36 @@ def comparable(competitor: Competitor) -> bool:
 
 
 def displayed(competitors: list[Competitor], limit: int) -> list[Competitor]:
-    """The comparable competitors with the most ticks, the closest first on a tie, at most limit, by region."""
+    """The competitors with the most ticks, by region."""
     kept = sorted((it for it in competitors if comparable(it)), key=lambda it: -len(it.checks))
     for it in kept[limit:]:
         log.info("competition: left out competitor %r (%d ticks), more than %d to show", it.name, len(it.checks), limit)
     return sorted(kept[:limit], key=lambda it: REGIONS.index(it.region))
 
 
+def ticked(competitors: list[Competitor]) -> list[Competitor]:
+    """The competitors with enough backed features."""
+    for it in competitors:
+        if len(it.checks) < MIN_TICKS:
+            log.info(
+                "competition: dropped competitor %r, only %d features of the table backed", it.name, len(it.checks)
+            )
+    return [it for it in competitors if len(it.checks) >= MIN_TICKS]
+
+
+def written(names: list[str], documents: str) -> list[str]:
+    """The names the documents write, each once, in their first spelling."""
+    text, kept = plain(documents), {}
+    for name in names:
+        if plain(name) and plain(name) in text:
+            kept.setdefault(plain(name), name.strip())
+        else:
+            log.info("competition: dropped named competitor %r, not in the documents", name)
+    return list(kept.values())
+
+
 def distinct_logos(competitors: list[Competitor]) -> None:
-    """Clears a logo several competitors got, e.g. a framework's default icon: it is none of theirs."""
+    """Clears a logo that several competitors share."""
     logos = [it.logo for it in competitors]
     for it in competitors:
         if it.logo and logos.count(it.logo) > 1:
@@ -158,7 +175,7 @@ def distinct_logos(competitors: list[Competitor]) -> None:
 
 
 def confirmed(competitor: Competitor, results: dict[str, dict]) -> bool:
-    """Shown by the market search, or its own site found by its profile research."""
+    """Whether a search found the competitor or its site."""
     found = not competitor.unverified or shown(competitor.url, results_text(results).casefold())
     if not found:
         log.info("competition: dropped competitor %r, no search result shows its site", competitor.name)
@@ -170,7 +187,7 @@ def joined(batch: list[Source]) -> str:
 
 
 def placed(competitor: Competitor) -> Competitor:
-    """Sets region and flag from the country code; no flag for a code without a bundled one."""
+    """Sets region and flag from the country code."""
     code = competitor.country.strip().upper()
     competitor.country = code if re.fullmatch(r"[A-Z]{2}", code) else ""
     competitor.region = "europe" if competitor.country in EUROPE else "us" if competitor.country == "US" else "other"
@@ -179,7 +196,7 @@ def placed(competitor: Competitor) -> Competitor:
 
 
 def profiled(competitor: Competitor, profile: Profile, text: str) -> None:
-    """Fills in the profile; the founding year only if the text, through plain(), states it."""
+    """Fills in the profile from the text."""
     if profile.country.strip():
         competitor.country = profile.country
         placed(competitor)
@@ -196,15 +213,14 @@ def profiled(competitor: Competitor, profile: Profile, text: str) -> None:
 
 
 def about(competitor: Competitor, seen: dict[str, dict]) -> str:
-    """The results that name the competitor or come from its site, through plain()."""
+    """The results that name the competitor or come from its site."""
     site = host(competitor.url)
     texts = [f"{url} {result.get('title', '')} {result['content']}" for url, result in seen.items()]
     return plain(" ".join(text for text in texts if competitor.name.casefold() in text.casefold() or site in text))
 
 
 def product_page(url: str, competitor: Competitor) -> bool:
-    """A page of the competitor's site or a subdomain that can show its product: no file, blog, news, customer
-    story, glossary, job or legal page, be that a folder or a subdomain."""
+    """Whether the URL is a product page of the competitor's site."""
     site, path = host(competitor.url), urlsplit(url).path
     if host(url) != site and not host(url).endswith(f".{site}"):
         return False
@@ -213,22 +229,20 @@ def product_page(url: str, competitor: Competitor) -> bool:
 
 
 def readable(urls: list[str], competitor: Competitor) -> list[str]:
-    """The product pages among the urls, each once, top-level pages first, at most MAX_LISTED."""
+    """The product pages among the URLs, top-level pages first."""
     pages = [url for url in dict.fromkeys(urls) if product_page(url, competitor)]
     return sorted(pages, key=lambda url: (urlsplit(url).path.rstrip("/").count("/"), len(url)))[:MAX_LISTED]
 
 
 def own_pages(competitor: Competitor, seen: dict[str, dict]) -> list[str]:
-    """Its given page, then its product pages the searches found, product and feature pages first."""
+    """The competitor's pages, product and feature pages first."""
     found = [url for url in seen if product_page(url, competitor)]
     found.sort(key=lambda url: not any(word in url.casefold() for word in PAGE_WORDS))
     return list(dict.fromkeys([competitor.url, *found]))[:MAX_PAGES]
 
 
 def located(findings: list[Finding], sources: list[Source], features: int) -> list[Check]:
-    """Each finding with the first source that holds its quote verbatim, on one page or running onto the next page
-    of the same document; a finding quoted from no source is dropped, as is a placeholder like 'N/A', which plain()
-    finds in almost any text."""
+    """Each finding with the first source that quotes it; the others are dropped."""
     texts = [plain(source.text) for source in sources]
     bodies = [plain(source.body) for source in sources]
     kept = []
@@ -253,18 +267,24 @@ def located(findings: list[Finding], sources: list[Source], features: int) -> li
             Check(
                 feature=finding.feature,
                 quote=" ".join(finding.quote.split()),
+                translation=translated(finding.translation),
                 url=source.url,
                 document=source.document,
                 page=source.page,
-                context=f'Page begins: "{" ".join(source.text.split())[:200]}"\n'
-                f'   Passage: "{surroundings(source.text, finding.quote)}"',
             )
         )
     return kept
 
 
+def translated(translation: str) -> str:
+    """The translation if it is a real one-line translation."""
+    if "\n" in translation.strip() or NO_TRANSLATION.match(translation):
+        return ""
+    return " ".join(translation.split())
+
+
 def settled(checks: list[Check]) -> list[Check]:
-    """One check per feature, the first found, in feature order; a quote stands for one feature only."""
+    """One check per feature, in feature order."""
     kept: dict[int, Check] = {}
     used: set[str] = set()
     for check in checks:

@@ -1,18 +1,17 @@
-import re
 import threading
 
 import pytest
 from pydantic import ValidationError
 
 from report_generator.context.schemas import Context
-from report_generator.evidence.service import plain
 from report_generator.report.schemas import Report
 from report_generator.retrieval.schemas import Document, Page
-from report_generator.sections import utils
+from report_generator.sections.phase_00_profile.schemas import Profile as FactSheet
+from report_generator.sections.phase_00_profile.schemas import Source as DocumentSource
 from report_generator.sections.phase_01_overview.schemas import Institution, Overview
 from report_generator.sections.phase_02_introduction.schemas import Introduction, Logic, Step
 from report_generator.sections.phase_05_business_models.schemas import Asset, BusinessModels, Category
-from report_generator.sections.phase_06_competition import service
+from report_generator.sections.phase_06_competition import prompts, service
 from report_generator.sections.phase_06_competition.schemas import (
     Candidate,
     Capabilities,
@@ -27,24 +26,26 @@ from report_generator.sections.phase_06_competition.schemas import (
     Offered,
     Plan,
     Profile,
-    Verdict,
-    Verdicts,
+    Rivals,
 )
+from report_generator.sections.phase_06_competition.service import rivals as named_by_documents
 from report_generator.sections.phase_06_competition.utils import (
+    MAX_COMPETITORS,
     MAX_MARKET_FEATURES,
     arranged,
     comparable,
     displayed,
     distinct_logos,
-    judged,
     located,
+    numbered,
     picked,
     product_page,
     profiled,
     ranked,
     regrouped,
+    ticked,
 )
-from report_generator.sections.utils import Source, batches
+from report_generator.sections.utils import Source, batches, plain
 
 BENTLEY = "https://www.bentley.com/software/itwin"
 BENTLEY_FEATURES = "https://www.bentley.com/software/itwin/features"
@@ -81,15 +82,16 @@ PROFILES = {
     "Reconstruct": Profile(headquarters="", offer=" ", customers=""),
     "Erfunden": Profile(offer="Erfindet Brückenprüfung.", customers="Betreiber"),
 }
-# Only the profile research of Nippon Inspect, which the market search did not show, finds its own site
+# only the profile research finds Nippon Inspect's site
 PROFILE_RESULTS = {"Nippon Inspect": {NIPPON: {"title": "Nippon Inspect", "content": "Bridge inspection in Japan."}}}
 OFFERS = {name: profile.offer for name, profile in PROFILES.items()} | {"the project": "Bauwerkszwilling: p s"}
 OWN_PAGES = {
     BENTLEY: "iTwin plans drone flights automatically.",
     BENTLEY_FEATURES: "iTwin builds a 3D model of every bridge.\niTwin finds cracks in photos automatically.",
-    FRAUNHOFER: "Automatic crack detection for bridges.",
+    FRAUNHOFER: "Automatic crack detection for bridges. Our scanner builds 3D models of bridges.",
     NIPPON: "Nippon Inspect app.",
 }
+PROJECT_SITE = "https://ainspect2twin.example/technology"
 PAGE_FINDINGS = {
     "Bentley": [
         Finding(feature=4, quote="plans drone flights automatically"),
@@ -99,11 +101,10 @@ PAGE_FINDINGS = {
         Finding(feature=1, quote="finds cracks in photos automatically"),
         Finding(feature=9, quote="iTwin"),
     ],
-    "Fraunhofer": [Finding(feature=1, quote="automatic crack detection")],
+    "Fraunhofer": [Finding(feature=1, quote="automatic crack detection"), Finding(feature=2, quote="builds 3D models")],
     "Nippon Inspect": [Finding(feature=4, quote="Nippon Inspect app")],
 }
 PLAN = Plan(urls=[BENTLEY_FEATURES, "https://www.bentley.com/invented"])
-UNCLEAR = ("builds a 3D model of every bridge", "Reports are written")
 FEATURES = [
     Feature(name="Schadenserkennung", meaning="Findet Schäden selbst."),
     Feature(name="3D-Modell", meaning="Zeigt das Bauwerk in 3D."),
@@ -148,7 +149,9 @@ REPORT = Report(
 
 @pytest.fixture(autouse=True)
 def condense(monkeypatch):
-    monkeypatch.setattr(utils.llm, "condense", lambda texts: [" ".join(text.split()[:words]) for text, words in texts])
+    monkeypatch.setattr(
+        service.llm, "condense", lambda texts: [" ".join(text.split()[:words]) for text, words in texts]
+    )
 
 
 @pytest.fixture
@@ -156,14 +159,53 @@ def no_logos(monkeypatch):
     monkeypatch.setattr(service.logos, "logo", lambda url: f"logo of {url}")
 
 
+@pytest.fixture(autouse=True)
+def no_named_rivals(monkeypatch):
+    """The documents name no competitors unless a test says so."""
+    monkeypatch.setattr(service, "rivals", lambda context: [])
+
+
+def test_the_competitors_the_documents_name_are_kept_only_as_written_there(monkeypatch):
+    document = Document(name="pitch.pdf", pages=[Page(number=3, text="Workflow-Apps: m2ing, PlanRadar; Strucinspect")])
+    context = CONTEXT.model_copy(update={"documents": [document]})
+    named = Rivals(names=["m2ing", "PlanRadar", "planradar", "Invented Inspect"])
+    monkeypatch.setattr(service.llm, "complete", lambda messages, schema, thinking=True: named)
+
+    assert named_by_documents(context) == ["m2ing", "PlanRadar"]
+
+
 @pytest.mark.usefixtures("no_logos")
-def test_competition_reads_product_pages_once_and_keeps_only_verbatim_reviewed_evidence_grouped_by_the_project(
-    monkeypatch,
-):
-    profiled, read, mapped, plans, project_reads, reviewed = [], [], [], [], [], []
+def test_the_market_search_starts_from_the_competitors_the_documents_name(monkeypatch):
+    tasks = []
+    market = Market(features=[], competitors=[Candidate(name="Bentley", url=BENTLEY)])
+
+    def research(task, schema, max_searches, results):
+        tasks.append(task)
+        if schema is Findings:
+            return Findings(), {}
+        return (market, SEEN) if schema is Market else (Profile(headquarters="h", offer="o", customers="c"), {})
+
+    monkeypatch.setattr(service, "rivals", lambda context: ["m2ing", "Strucinspect"])
+    monkeypatch.setattr(service.web, "research", research)
+
+    service.build(CONTEXT, REPORT)
+
+    assert "compare it with these offers: m2ing, Strucinspect." in " ".join(tasks[0].split())
+
+
+@pytest.mark.usefixtures("no_logos")
+def test_competition_reads_product_pages_once_and_keeps_only_verbatim_evidence_grouped_by_the_project(monkeypatch):
+    profiled, read, mapped, plans, project_reads, project_searches = [], [], [], [], [], []
 
     def research(task, schema, max_searches, results):
         assert results == service.RESULTS_PER_SEARCH > 5
+        if schema is Findings:
+            assert max_searches == service.PROJECT_SEARCHES == 12
+            assert "its own\nweb pages" in task
+            assert "the pages show that the project itself offers with this offer: Bauwerkszwilling: p s" in task
+            project_searches.append(task)
+            seen = {PROJECT_SITE: {"title": "AInspect2Twin", "content": "AInspect2Twin builds 3D twins of bridges."}}
+            return Findings(checks=[Finding(feature=2, quote="builds 3D twins of bridges")]), seen
         if schema is Market:
             assert "- Abo" not in task
             assert "AInspect2Twin, Hochschule München, Pix4D, Drohnen" in task
@@ -172,7 +214,7 @@ def test_competition_reads_product_pages_once_and_keeps_only_verbatim_reviewed_e
             assert "nor when or for whom it is done" in task
             assert "never narrowed to the project's own focus" in task
             assert "broadly as the competitors' offers do it" in task
-            assert "the 10 to 14 competitors" in task
+            assert "the 12 to 16 competitors" in task
             assert "split by a hyphen" not in task
             assert "# Project steps\n- Scannen: t\n" in task
             candidates = [
@@ -199,17 +241,6 @@ def test_competition_reads_product_pages_once_and_keeps_only_verbatim_reviewed_e
     def complete(messages, schema, thinking=True):
         content = messages[0]["content"]
         assert thinking == (schema not in (Plan, Capabilities, MarketFeatures))
-        if schema is Verdicts:
-            about = content.split("about ", 1)[1].split(" strictly", 1)[0]
-            assert f"The offer of {about} compared here: {OFFERS[about]}" in content
-            assert "when, at which stage or for whom" in content
-            quotes = re.findall(r'^   Quote: "(.*)"$', content, re.MULTILINE)
-            assert 0 < content.count('Page begins: "') == len(quotes) <= service.REVIEW_SIZE
-            if "builds a 3D model of every bridge" in quotes:
-                assert 'Passage: "iTwin builds a 3D model of every bridge.' in content
-            reviewed.extend((about, quote) for quote in quotes)
-            verdicts = ["unclear" if quote in UNCLEAR else "offered" for quote in quotes]
-            return Verdicts(verdicts=[Verdict(claim=n, verdict=verdict) for n, verdict in enumerate(verdicts, 1)])
         name = content.split('"')[1]
         if schema is Capabilities:
             assert f"The offer: {OFFERS[name]}\n" in content
@@ -233,6 +264,7 @@ def test_competition_reads_product_pages_once_and_keeps_only_verbatim_reviewed_e
         assert schema is Findings
         offered = "the project" if "# Documents" in content else name
         assert f"{offered} itself offers with this offer: {OFFERS[offered]}\n" in content
+        assert "Judge\n  each feature by its test" in content
         assert "1. Schadenserkennung: Findet Schäden selbst.\n2. 3D-Modell: Zeigt das Bauwerk in 3D." in content
         if "# Documents" in content:
             project_reads.append(content)
@@ -255,27 +287,20 @@ def test_competition_reads_product_pages_once_and_keeps_only_verbatim_reviewed_e
 
     assert [(feature.name, feature.kind) for feature in section.features] == [
         ("Schadenserkennung", "asset"),
-        ("3D-Modell", "market"),
+        ("3D-Modell", "asset"),
         ("Prüfbericht", "market"),
         ("Mobile App", "market"),
     ]
     facts = [(it.name, it.region, it.flag, it.founded, it.business_model) for it in section.competitors]
-    assert facts == [
-        ("Fraunhofer", "europe", "de", 0, ""),
-        ("Nippon Inspect", "europe", "at", 0, ""),
-        ("Bentley", "us", "us", 1984, "Abo"),
-    ]
-    fraunhofer, nippon, bentley = section.competitors
-    assert [(check.feature, check.url) for check in nippon.checks] == [(4, NIPPON)]
+    assert facts == [("Fraunhofer", "europe", "de", 0, ""), ("Bentley", "us", "us", 1984, "Abo")]
+    fraunhofer, bentley = section.competitors
     assert [(check.feature, check.quote, check.url) for check in bentley.checks] == [
         (1, "finds cracks in photos automatically", BENTLEY_FEATURES),
+        (2, "builds a 3D model of every bridge", BENTLEY_FEATURES),
         (4, "plans drone flights automatically", BENTLEY),
     ]
-    assert "context" not in bentley.checks[0].model_dump()
-    assert ("Bentley", "builds a 3D model of every bridge") in reviewed
-    assert ("the project", "Reports are written") in reviewed
-    assert [(check.feature, check.url) for check in fraunhofer.checks] == [(1, FRAUNHOFER)]
-    assert [it.pages for it in section.competitors] == [1, 1, 2]
+    assert [(check.feature, check.url) for check in fraunhofer.checks] == [(1, FRAUNHOFER), (2, FRAUNHOFER)]
+    assert [it.pages for it in section.competitors] == [1, 2]
     assert [BENTLEY, BENTLEY_FEATURES] in read
     assert len(plans) == 2
     assert "3. Prüfbericht" not in plans[0]
@@ -291,8 +316,11 @@ def test_competition_reads_product_pages_once_and_keeps_only_verbatim_reviewed_e
     assert sorted(profiled) == ["Bentley", "Erfunden", "Fraunhofer", "Nippon Inspect", "Reconstruct"]
     assert INVENTED not in mapped
     assert not any(url.startswith(INVENTED) for urls in read for url in urls)
-    assert [(check.feature, check.quote, check.document, check.page) for check in section.project] == [
-        (1, "cracks are found automatically", "a.pdf", 2),
+    assert len(project_searches) == 1
+    assert [(check.feature, check.quote, check.document, check.page, check.url) for check in section.project] == [
+        (1, "cracks are found automatically", "a.pdf", 2, ""),
+        (2, "builds 3D twins of bridges", "", 0, PROJECT_SITE),
+        (3, "Reports are written", "a.pdf", 2, ""),
     ]
 
 
@@ -304,7 +332,7 @@ def test_the_projects_documents_are_read_while_the_competitors_are_studied(monke
     def study(competitor, lead, features):
         meeting.wait()
         competitor.offer = "Entwickelt Software für Bauwerke."
-        competitor.checks = [Check(feature=1, quote="builds a 3D model", url=BENTLEY)]
+        competitor.checks = [Check(feature=n, quote=f"quote {n}", url=BENTLEY) for n in (1, 2)]
 
     def standing(context, report, features, asset):
         meeting.wait()
@@ -331,9 +359,30 @@ def test_the_batches_of_the_project_documents_are_read_at_the_same_time(monkeypa
         return Findings(checks=[])
 
     monkeypatch.setattr(service.llm, "complete", complete)
+    monkeypatch.setattr(service.web, "research", lambda *args: (Findings(), {}))
     monkeypatch.setattr(service, "BATCH_CHARS", 1)
 
     assert service.standing(CONTEXT, REPORT, FEATURES, "a") == []
+
+
+def test_the_project_column_reads_only_the_projects_own_documents(monkeypatch):
+    canvas = Document(name="canvas_rival.pdf", pages=[Page(number=1, text="Rival liefert anpassbare Kerne.")])
+    context = CONTEXT.model_copy(update={"documents": [*CONTEXT.documents, canvas]})
+    background = DocumentSource(name="canvas_rival.pdf", kind="other", about="Wettbewerber", own=False)
+    report = REPORT.model_copy(update={"profile": FactSheet(documents=[background])})
+    tasks = []
+
+    def complete(messages, schema, thinking=True):
+        tasks.append(messages[0]["content"])
+        return Findings(checks=[])
+
+    monkeypatch.setattr(service.llm, "complete", complete)
+    monkeypatch.setattr(service.web, "research", lambda *args: (Findings(), {}))
+
+    service.standing(context, report, FEATURES, "a")
+
+    assert tasks
+    assert not any("Rival liefert" in task for task in tasks)
 
 
 def test_only_pages_of_the_own_site_that_can_show_the_product_count():
@@ -417,13 +466,31 @@ def test_market_features_more_competitors_offer_come_first_and_one_no_listed_com
     features = ranked(found, competitors=2)
 
     extras = [f"Extra {n}" for n in range(MAX_MARKET_FEATURES - 3)]
-    assert MAX_MARKET_FEATURES == 6
+    assert MAX_MARKET_FEATURES == 4
     assert [feature.name for feature in features] == ["Wärmebild", "Bericht", "App", *extras]
     assert {feature.kind for feature in features} == {"market"}
 
 
-def test_the_first_6_competitors_with_a_tick_are_shown_by_region():
-    regions = ["other", "us", "europe", "other", "us", *["other"] * 6]
+def test_competitors_with_fewer_than_two_ticks_show_too_little_to_compare(monkeypatch):
+    competitors = [Competitor(name=f"C{n}", url=f"https://c{n}.example", offer="o") for n in range(3)]
+    competitors[1].checks = [Check(feature=1, quote="q"), Check(feature=2, quote="r")]
+    competitors[2].checks = [Check(feature=1, quote="q")]
+
+    assert [it.name for it in ticked(competitors)] == ["C1"]
+    assert (MAX_COMPETITORS, service.SHOWN) == (12, 10)
+
+
+def test_each_feature_is_given_with_its_test_where_it_has_one():
+    features = [Feature(name="Offen", meaning="Offene Kerne.", test="States its cores are open source."), FEATURES[1]]
+
+    assert (
+        numbered(features)
+        == "1. Offen: Offene Kerne. Test: States its cores are open source.\n2. 3D-Modell: Zeigt das Bauwerk in 3D."
+    )
+
+
+def test_the_first_10_competitors_with_a_tick_are_shown_by_region():
+    regions = ["other", "us", "europe", "other", "us", *["other"] * 8]
     competitors = [
         Competitor(
             name=f"C{n}", url=f"https://c{n}.example", offer="o", region=region, checks=[Check(feature=1, quote="q")]
@@ -435,8 +502,7 @@ def test_the_first_6_competitors_with_a_tick_are_shown_by_region():
 
     names = [it.name for it in displayed(competitors, service.SHOWN)]
 
-    assert service.SHOWN == 6
-    assert names == ["C2", "C1", "C4", "C5", "C6", "C7"]
+    assert names == ["C2", "C1", "C4", "C5", "C6", "C7", "C8", "C9", "C10", "C11"]
 
 
 def test_a_competitor_site_given_without_a_scheme_is_found_in_the_results_it_appears_in():
@@ -468,44 +534,83 @@ def test_competitors_without_a_tick_fill_the_table_only_where_too_few_have_one()
     assert [it.name for it in displayed(competitors, 3)] == ["C5", "C0", "C1"]
 
 
-def test_a_review_reads_at_most_a_few_claims_at_a_time(monkeypatch):
-    groups = []
+def test_a_competitor_found_on_a_news_page_is_read_on_its_own_site_once_its_profile_shows_it(monkeypatch):
+    own, invented = "https://www.e4company.example/", "https://invented.example/"
+    results = {own: {"title": "E4", "content": "Server"}}
+    read = []
+    monkeypatch.setattr(service.web, "sitemap_pages", lambda url: read.append(url) or [])
+    monkeypatch.setattr(service.web, "crawled_pages", lambda url: [])
+    monkeypatch.setattr(service.web, "extract_pages", lambda urls: {})
 
-    def complete(messages, schema, thinking=True):
-        groups.append(messages[0]["content"].count("Quote: "))
-        return Verdicts(verdicts=[Verdict(claim=1, verdict="offered")])
+    def found(url, site):
+        profile = Profile(site=site, offer="o", customers="c")
+        monkeypatch.setattr(service.web, "research", lambda *args: (profile, results))
+        competitor = Competitor(name="E4", url=url)
+        service.discovered(competitor, {}, FEATURES, "a")
+        return competitor.url
 
-    monkeypatch.setattr(service.llm, "complete", complete)
-    checks = [Check(feature=1, quote=f"quote {n}") for n in range(service.REVIEW_SIZE * 2 + 1)]
-
-    upheld = service.review("Acme", "o", checks, FEATURES)
-
-    assert sorted(groups) == [1, service.REVIEW_SIZE, service.REVIEW_SIZE]
-    assert [check.quote for check in upheld] == [
-        "quote 0",
-        f"quote {service.REVIEW_SIZE}",
-        f"quote {service.REVIEW_SIZE * 2}",
-    ]
-
-
-def test_the_groups_of_a_review_are_read_at_the_same_time(monkeypatch):
-    meeting = threading.Barrier(2, timeout=2)
-
-    def complete(messages, schema, thinking=True):
-        meeting.wait()
-        return Verdicts(verdicts=[Verdict(claim=1, verdict="offered")])
-
-    monkeypatch.setattr(service.llm, "complete", complete)
-    checks = [Check(feature=1, quote=f"quote {n}") for n in range(service.REVIEW_SIZE + 1)]
-
-    assert len(service.review("Acme", "o", checks, FEATURES)) == 2
+    product = "https://www.e4company.example/rsv10"
+    assert found(NEWS, own) == own
+    assert found(product, own) == product
+    assert found(NEWS, invented) == NEWS
+    assert found(NEWS, "") == NEWS
+    assert read == [own, product, NEWS, NEWS]
 
 
-def test_the_review_upholds_only_quotes_it_calls_offered():
-    checks = [Check(feature=1, quote=quote) for quote in ("done", "goal", "slogan")]
-    verdicts = [Verdict(claim=1, verdict="offered"), Verdict(claim=2, verdict="planned")]
+def test_a_general_statement_about_a_standard_shows_no_feature():
+    assert "what an open standard offers" in " ".join(prompts.CHECKS.split())
 
-    assert [check.quote for check in judged(checks, verdicts)] == ["done"]
+
+def test_a_failed_search_of_the_projects_web_pages_leaves_its_documents_evidence(monkeypatch, caplog):
+    def research(*args):
+        raise TimeoutError("no complete reply within 300 s")
+
+    monkeypatch.setattr(service.web, "research", research)
+    monkeypatch.setattr(
+        service.llm,
+        "complete",
+        lambda messages, schema, thinking=True: Findings(
+            checks=[Finding(feature=1, quote="cracks are found automatically")]
+        ),
+    )
+
+    checks = service.standing(CONTEXT, REPORT, FEATURES, "a")
+
+    assert [(check.feature, check.document) for check in checks] == [(1, "a.pdf")]
+    assert any("web pages not read" in message for message in caplog.messages)
+
+
+def test_a_quote_in_another_language_is_checked_as_written_and_keeps_its_translation():
+    source = Source("Система находит трещины на мостах.", "https://sodis.example/")
+    finding = Finding(feature=1, quote="Система находит трещины на мостах", translation="The system finds cracks.")
+
+    [check] = located([finding], [source], 1)
+
+    assert (check.quote, check.translation) == ("Система находит трещины на мостах", "The system finds cracks.")
+    assert "translation" in prompts.CHECKS
+
+
+def test_a_translation_that_only_says_none_is_needed_is_dropped():
+    source = Source("Automated generation of a custom compiler.", "https://codasip.example/studio")
+    finding = Finding(
+        feature=1,
+        quote="Automated generation of a custom compiler",
+        translation="empty (English text provided in source)",
+    )
+
+    [check] = located([finding], [source], 1)
+
+    assert check.translation == ""
+
+
+def test_a_translation_of_several_lines_is_the_models_notes_and_dropped():
+    source = Source("We will have RISC-V platforms at TRL 7.", "https://isolde.example/d6.5.pdf")
+    notes = '1. Systembereitstellung: ✔️\nQuote: "We will have RISC-V platforms"\nTranslation: \nSource: x'
+    finding = Finding(feature=1, quote="We will have RISC-V platforms", translation=notes)
+
+    [check] = located([finding], [source], 1)
+
+    assert check.translation == ""
 
 
 def test_a_placeholder_quote_shows_no_feature_even_where_its_letters_occur():
@@ -528,6 +633,12 @@ def test_features_without_a_limit_are_all_kept_and_none_is_logged_as_dropped(cap
 def test_a_capability_list_is_capped_so_a_looping_answer_cannot_run_on():
     with pytest.raises(ValidationError):
         Capabilities(capabilities=[f"Fähigkeit {n}" for n in range(31)])
+
+
+def test_the_list_of_named_competitors_is_capped_so_a_looping_answer_cannot_run_on():
+    assert Rivals.model_json_schema()["properties"]["names"]["maxItems"] == 20
+    with pytest.raises(ValidationError):
+        Rivals(names=[f"Firma {n}" for n in range(21)])
 
 
 def test_a_failed_capability_listing_costs_only_its_batch(monkeypatch, caplog):

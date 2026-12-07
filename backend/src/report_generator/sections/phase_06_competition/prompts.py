@@ -27,11 +27,16 @@ Report only facts the search results state. Never judge, rate or compare the com
   meaning: always fill it, a feature without it is invalid: what counts as having it at all, at most 10 plain German
   words, one capability, never two joined by 'and', naming the object it works on, without details of where, on
   which part or with which device unless the capability is exactly that, nor when or for whom it is done, e.g. 'vor
-  der Serienreife'; e.g. 'Findet Schäden am Bauwerk selbst auf Bildern'.
-- competitors: always fill it, an answer without competitors is invalid: the 10 to 14 competitors the search results
+  der Serienreife'; e.g. 'Findet Schäden am Bauwerk selbst auf Bildern'. test: always fill it: the yes-or-no test a
+  checker applies to a page, what the page must state about the offer itself for a tick and what does not count, at
+  most 25 English words, e.g. 'States that it finds damage in images automatically; inspections done by staff or a
+  general mention of AI do not count'. Never a feature nearly every offer in this field claims, e.g. high performance,
+  energy efficiency or AI, unless its test asks for something specific; no two features may rest on the same thing,
+  e.g. two that both follow from using one open standard.
+- competitors: always fill it, an answer without competitors is invalid: the 12 to 16 competitors the search results
   show that offer the same kind of thing as the core asset to the same customers, ordered by how closely they do;
   search on, e.g. for start-ups, regional providers, the offers lists and comparisons in this field name and
-  'alternatives to' each one found, until you have found at least 10. A name in a list of alternatives, competitors
+  'alternatives to' each one found, until you have found at least 12. A name in a list of alternatives, competitors
   or companies, e.g. on a company database, is only a lead: keep it only if a result shows its own offer. Its
   competing offer is one of its main offers and does the main job of the core asset, the first feature, on the same
   kind of object. Never: the project, its institutions or anything they run, e.g. a
@@ -42,7 +47,9 @@ Report only facts the search results state. Never judge, rate or compare the com
   operation, energy, facility or workplace management. name: the name that tells the company apart from others with
   a similar name, e.g. 'Bachmann electronic' rather than 'Bachmann', or its competing offer, at most 4 words. url:
   its home page or the page of its competing offer, exactly as found; never a news, blog or article page. country:
-  the ISO 3166-1 alpha-2 code of the country of its head office, e.g. 'DE' or 'US'.
+  the ISO 3166-1 alpha-2 code of the country of its head office, e.g. 'DE' or 'US'. The project's own documents
+  compare it with these offers: {named}. Search each one first and list it when a result shows its own competing
+  offer.
 - Plain German a 15-year-old understands: describe what something does instead of naming it, no abbreviations, no
   English terms, no jargon. Where a technical term cannot be avoided, use it and add it to the glossary with a plain
   explanation of at most 12 words; at most 3 terms.
@@ -56,14 +63,25 @@ Report only facts the search results state. Never judge, rate or compare the com
 # The project, its partners and the tools it builds on, never competitors
 {own}"""
 
+RIVALS_TASK = """Which companies, products or offers do the documents of a research project below compare the
+project with, e.g. in a market overview, a comparison table or the state of practice? names: each one as written in
+the documents, e.g. 'PlanRadar'; never the project itself, its partners, funders or the tools it uses; none if the
+documents compare it with none.
+
+# Documents
+{documents}"""
+
 CHECKS = """- checks: for each feature below the {material} show that {name} itself offers with this offer: {offer}
   Judged by its meaning and also under another name, one or two entries: feature, its number below; quote: the one
   sentence or phrase that states best what this offer does, at most 30 words, copied verbatim, character for
-  character. A slogan or general promise does not count, nor people doing by hand or as a service what the feature
+  character; translation: if the quote is neither German nor English, its English translation, else empty. Judge
+  each feature by its test where it has one: tick it only when the text states what the test asks for; when in
+  doubt, leave it out. A slogan or general promise does not count, nor people doing by hand or as a service what the feature
   says the offer does by itself, nor a goal, plan or future work not done yet, nor the same
   capability for another kind of object, e.g. faults of machines instead of damage to structures, nor another
   product or service of {name}, e.g. for other objects or industries, nor what a customer, partner or person did
-  instead of the offer, nor another company's product, e.g. in a comparison or list of tools, nor a general article.
+  instead of the offer, nor another company's product, e.g. in a comparison or list of tools, nor a general article,
+  nor a definition of or general statement about a technology, standard or market, e.g. what an open standard offers.
   Leave out every feature they do not show; never guess."""
 
 PROFILE_TASK = """Research the company "{name}" ({url}) for a German transfer report read by a general audience. Every
@@ -73,6 +91,8 @@ Report only facts the search results state about the company behind {url}, never
 similar name, and never your own knowledge; never judge or rate it. Leave a field empty, or 0, if no result states
 it.
 
+- site: the home page of its own website, exactly as found; never a news site, shop, directory or reseller, also when
+  {url} is one.
 - country: the ISO 3166-1 alpha-2 code of the country of its head office, e.g. 'DE'. headquarters: city and country
   of that head office in German, e.g. 'Wien, Österreich'. founded: the year it was founded.
 - business_model: how it earns money with that offer, 1 to 3 plain German words, e.g. 'Software-Abo', 'Lizenz',
@@ -114,8 +134,12 @@ are the core features of the project and, per competitor, the capabilities its o
   words, written as German writes them, e.g. 'Wärmebildanalyse'. meaning:
   what counts as having it at all, at most 10 plain German words, one capability, never two joined by 'and', naming
   the object it works on, without details of where, on which part, with which device or to which end unless the
-  capability is exactly that, e.g. 'Wertet Wärmebilder eines Bauwerks aus'. offered_by: the numbers of the
-  competitors whose list names it; only where it means the same capability for the same kind of object.
+  capability is exactly that, e.g. 'Wertet Wärmebilder eines Bauwerks aus'. test: the yes-or-no test a checker
+  applies to a page, what the page must state about the offer itself for a tick and what does not count, at most 25
+  English words. Never a capability nearly every offer in this field claims, e.g. high performance, energy efficiency
+  or AI, unless its test asks for something specific; none may rest on the same thing as another one or a core
+  feature, e.g. two that both follow from using one open standard. offered_by: the numbers of the competitors whose
+  list names it; only where it means the same capability for the same kind of object.
 - Plain German a 15-year-old understands, no abbreviations, no English terms.
 
 # Core asset
@@ -151,26 +175,15 @@ documentation or help pages, rather than news, jobs, legal or blog pages.
 # Pages
 {listed}"""
 
-JUDGE_TASK = """Check each claim below about {name} strictly, from its quote and the text around it, never from your
-own knowledge. Each claim names a feature, what exactly counts as having it, the source, how that page begins, the
-passage around the quote, and the quote. The offer of {name} compared here: {offer}
+PROJECT_PAGES_TASK = """Which of the features below does the research project "{title}" ({subtitle}) offer, as its own
+web pages and its partners' pages about it show? Search for the project's own website, e.g. its pages on its
+technology, components and results, and read them in full. Only what pages about this very project state, never
+your own knowledge and never another project with a similar name.
 
-- verdicts: one per claim: claim, its number below, and verdict:
-  - 'offered' only if the quote states what this offer of {name} does or has done: the same capability as the
-    feature's description, for the same kind of object, e.g. damage to structures, not faults of machines; also under
-    another name. The quote need not repeat the description's words or details, e.g. where, on which part or with
-    which device, nor what the description says about when, at which stage or for whom, e.g. 'before series
-    production', as long as it shows the capability itself. Where the description says the offer does it by itself,
-    people doing it by hand or as a service do not count, e.g. 'our engineers inspect';
-  - 'unclear' in every other case: a goal, plan or future work not done yet, e.g. 'aims to', 'will', 'seeks to', or
-    what a framework or approach is said to enable or include unless the text reports it as done or shown; a
-    slogan, a general promise or an opinion; a different capability or object; another product or service of
-    {name}, e.g. for other objects or industries; what a customer, partner or person did instead of the offer;
-    another company's product, e.g. on a page that compares or lists tools; a definition or general explanation of a
-    term or technology; a general article.
+{checks}
 
-# Claims
-{claims}"""
+# Features
+{features}"""
 
 STANDING_TASK = """Which of the features below does the research project "{title}" ({subtitle}) offer, as its
 documents show it? Only what the documents show, never your own knowledge.

@@ -8,6 +8,9 @@ from report_generator.sections.phase_02_introduction.schemas import Term
 class Capability(BaseModel):
     name: str = Field(description="A capability an offer either has or not, 1 or 2 plain German words")
     meaning: str = Field(description="What counts as having it, one capability, at most 10 plain German words")
+    test: str = Field(
+        "", description="What a page must state for a tick and what does not count, at most 25 English words"
+    )
 
 
 class Feature(Capability):
@@ -22,6 +25,12 @@ class MarketFeatures(BaseModel):
     features: list[Offered] = Field(description="The capabilities beyond the core features, most offered first")
 
 
+class Rivals(BaseModel):
+    names: list[str] = Field(
+        [], max_length=20, description="The offers or companies the documents compare the project with, at most 20"
+    )
+
+
 class Capabilities(BaseModel):
     capabilities: list[str] = Field(
         [], max_length=30, description="Every professional capability the texts state, 1 to 4 words each, at most 30"
@@ -31,6 +40,7 @@ class Capabilities(BaseModel):
 class Finding(BaseModel):
     feature: int = Field(description="The number of the feature in the list")
     quote: str = Field(description="The sentence or phrase that shows it, copied verbatim, at most 30 words")
+    translation: str = Field("", description="An English translation if the quote is neither German nor English")
 
 
 class Findings(BaseModel):
@@ -38,12 +48,11 @@ class Findings(BaseModel):
 
 
 class Check(Finding):
-    """A feature shown as offered, with the quote and its source; the context is for the review only, never saved."""
+    """A feature shown as offered, with the quote and its source."""
 
     url: str = ""
     document: str = ""
     page: int = 0
-    context: str = Field("", exclude=True)
 
 
 class Candidate(BaseModel):
@@ -54,20 +63,20 @@ class Candidate(BaseModel):
     @field_validator("url")
     @classmethod
     def absolute(cls, url: str) -> str:
-        """The model sometimes gives a bare site, e.g. 'h3zoom.ai'; the check against the results needs a scheme."""
+        """Adds https:// to a bare site."""
         url = url.strip()
         return url if not url or url.startswith(("http://", "https://")) else f"https://{url}"
 
 
 class Market(BaseModel):
     features: list[Capability] = Field(description="The 5 capabilities of the core asset")
-    competitors: list[Candidate] = Field(min_length=1, description="The 10 to 14 closest competitors")
+    competitors: list[Candidate] = Field(min_length=1, description="The 12 to 16 closest competitors")
     glossary: list[Term] = Field([], description="At most 3 terms the texts could not avoid")
 
     @field_validator("features")
     @classmethod
     def defined(cls, features: list[Capability]) -> list[Capability]:
-        """A feature without its meaning cannot be checked against a quote."""
+        """Checks that every feature has its meaning."""
         if missing := [feature.name for feature in features if not feature.meaning.strip()]:
             raise ValueError(f"every feature needs its meaning, missing for: {', '.join(missing)}")
         return features
@@ -77,16 +86,8 @@ class Plan(BaseModel):
     urls: list[str] = Field([], description="The pages to read, best first, copied exactly from the list")
 
 
-class Verdict(BaseModel):
-    claim: int = Field(description="The number of the claim")
-    verdict: str = Field(description="'offered' or 'unclear'")
-
-
-class Verdicts(BaseModel):
-    verdicts: list[Verdict] = Field([], description="One per claim")
-
-
 class Profile(BaseModel):
+    site: str = Field("", description="The home page of its own website, exactly as found; empty if no result shows it")
     country: str = Field("", description="The ISO 3166-1 alpha-2 code of the country of its head office, e.g. 'DE'")
     headquarters: str = Field(
         "", description="City and country of its head office in German, e.g. 'Wien, Österreich'; empty if not stated"
@@ -124,7 +125,7 @@ class Competition(BaseModel):
 
 
 class Lead(NamedTuple):
-    """A competitor before the comparison: profile, results, listed pages, stated capabilities."""
+    """A competitor before the comparison."""
 
     profile: Profile
     seen: dict[str, dict]

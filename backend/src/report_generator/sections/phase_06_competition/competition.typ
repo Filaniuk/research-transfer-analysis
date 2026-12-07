@@ -101,7 +101,7 @@
   } else { unclear-mark }
   let rows(kind) = it.features.enumerate().filter(((index, feature)) => feature.kind == kind)
   block(width: 100%, breakable: false, radius: 5pt, clip: true, stroke: 0.6pt + rule, table(
-    columns: (5cm,) + (1fr,) * companies.len(),
+    columns: (5.6cm,) + (1fr,) * companies.len(),
     inset: (x: 3pt, y: 4.5pt),
     align: (x, y) => (if x == 0 { left } else { center }) + (if y == 0 { top } else { horizon }),
     stroke: (x, y) => (top: if y > 1 { 0.4pt + rule }),
@@ -123,7 +123,7 @@
         table.cell(colspan: companies.len() + 1, fill: accent, align: center, label(text-labels.feature-groups.at(kind), fill: white)),
         ..rows(kind)
           .map(((index, feature)) => (
-            [#text(size: 8.5pt, weight: "bold", feature.name)\ #text(size: 7.5pt, fill: muted, feature.meaning)],
+            [#text(size: 10pt, weight: "bold", feature.name)\ #text(size: 9pt, fill: muted, feature.meaning)],
             ..companies.enumerate().map(((row, company)) => mark-of(company.checks, row, index + 1)),
           ))
           .flatten(),
@@ -148,11 +148,9 @@
   text(fill: muted)[#check.document, #text-labels.page #check.page]
 }
 
-// Evidence of one matrix row: quote and source per tick, each where its tick links to; the name leads back
+// Evidence of one matrix row: quote and source per tick, each where its tick links to
 #let proof(name, row, checks, features, text-labels) = {
-  block(width: 100%, above: 1.1em, below: 0.5em, sticky: true, link(<competition-table>, text(weight: "bold")[
-    #name #text(size: small, fill: accent)[↑]
-  ]))
+  block(width: 100%, above: 1.1em, below: 0.5em, sticky: true, text(weight: "bold", name))
   grid(
     columns: (auto, 3.3cm, 1fr),
     column-gutter: 0.6em,
@@ -162,7 +160,11 @@
       .map(check => (
         [#metadata(none)#proof-key(row, check.feature)#scale(60%, reflow: true, found-mark)],
         text(size: small, weight: "bold", features.at(check.feature - 1).name),
-        text(size: small)[„#check.quote“ #h(0.2em) #origin(check, text-labels)],
+        // A quote in another language shows its translation
+        text(size: small)[„#if check.translation != "" { check.translation } else { check.quote }“ #h(0.2em) #origin(
+            check,
+            text-labels,
+          )],
       ))
       .flatten(),
   )
@@ -172,11 +174,13 @@
 #let evidence(it, text-labels) = {
   set text(font: sans, size: 10pt)
   set par(justify: false)
-  block(width: 100%, below: 0.6em, inset: (bottom: 0.45em), stroke: (bottom: 0.8pt + accent), label(
+  evidence-heading(
     text-labels.evidence,
-    fill: accent,
-  ))
-  text(size: small, fill: muted, text-labels.evidence-note)
+    text-labels.evidence-basis,
+    text-labels.evidence-note,
+    <competition-table>,
+    text-labels.evidence-back,
+  )
   if it.project.len() > 0 { proof(text-labels.this-project, 0, it.project, it.features, text-labels) }
   for (index, competitor) in it.competitors.enumerate() {
     if competitor.checks.len() > 0 { proof(competitor.name, index + 1, competitor.checks, it.features, text-labels) }

@@ -184,7 +184,9 @@ REPORT = Report(
                 founded=2015,
                 offer="Fertige Prozessorkerne mit Lizenz",
                 customers="Chiphersteller",
-                checks=[Check(feature=2, quote="Support rund um die Uhr", url=SIFIVE)],
+                checks=[
+                    Check(feature=2, quote="Поддержка круглосуточно", translation="Support rund um die Uhr", url=SIFIVE)
+                ],
                 region="us",
                 pages=7,
                 flag="us",
@@ -245,6 +247,10 @@ def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
         ticks = [link["page"] for link in pdf[6].get_links() if link["kind"] == pymupdf.LINK_GOTO]
         backs = [link["page"] for link in pdf[-1].get_links() if link["kind"] == pymupdf.LINK_GOTO]
         reason_backs = [link["page"] for link in pdf[-2].get_links() if link["kind"] == pymupdf.LINK_GOTO]
+        titles = {
+            page: next(line for line in pdf[page].get_text("dict")["blocks"] if "lines" in line) for page in (-2, -1)
+        }
+        width = pdf[-1].rect.width
         evidence_links = {link["uri"] for link in pdf[-1].get_links() if "uri" in link}
         evidence_page = pdf.page_count - 1
         matrix_images = len(pdf[6].get_images())
@@ -397,10 +403,14 @@ def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
     assert competition_links == {CODASIP, SIFIVE}
     assert matrix_images == 1
     assert ticks == [evidence_page] * 2
-    evidence = ("BELEGE ZUR TABELLE", "Dieses Projekt ↑", "„Alle Kerne sind offen“", "paper.pdf, Seite 3", "SiFive ↑")
-    assert all(text in last for text in (*evidence, "„Support rund um die Uhr“", "Offener Bauplan"))
-    assert "Codasip" not in last
-    assert set(backs) == {6}
+    evidence = ("BELEGE ZUR TABELLE", "(Websuche und Projektdokumente)", "zur Tabelle ↑", "Dieses Projekt")
+    assert all(text in last for text in (*evidence, "„Alle Kerne sind offen“", "paper.pdf, Seite 3", "SiFive"))
+    assert all(text in last for text in ("„Support rund um die Uhr“", "Offener Bauplan"))
+    assert not any(text in last for text in ("Dieses Projekt ↑", "SiFive ↑", "Поддержка", "Codasip"))
+    assert backs == [6]
+    for block in titles.values():
+        left, _, right, _ = block["bbox"]
+        assert abs((left + right) / 2 - width / 2) < 5
     assert evidence_links == {SIFIVE}
     path = (
         "07",
