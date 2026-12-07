@@ -22,7 +22,7 @@ LIGHT = re.compile(r"white|weiss|weiß|branco|blanco|blanc|negativ|invert", re.I
 
 
 def logo(url: str) -> str:
-    """The icon of the site of url as a small SVG around a PNG; empty if none can be read."""
+    """The site's icon as a small SVG; empty if none is found."""
     home = web.home(url)
     try:
         page = web.fetched(home).decode("utf-8", "replace")
@@ -43,7 +43,7 @@ def logo(url: str) -> str:
 
 
 def candidates(page: str, home: str) -> list[str]:
-    """Icon addresses, best first; never alt-text matches, photos or white logos."""
+    """Icon addresses, best first."""
     tags = [dict((key.lower(), value) for key, value in ATTRIBUTE.findall(tag)) for tag in TAG.findall(page)]
     touch = [it["href"] for it in tags if "apple-touch-icon" in it.get("rel", "").lower() and it.get("href")]
     icons = [it for it in tags if "icon" in it.get("rel", "").lower().split() and it.get("href")]
@@ -66,7 +66,7 @@ def width(sizes: str) -> int:
 
 
 def normalized(data: bytes) -> bytes | None:
-    """The image as a PNG of at most PIXELS a side; None if it cannot be decoded or is too small to look sharp."""
+    """The image as a small PNG; None if it is unusable."""
     try:
         if data.startswith(ICO):
             data = largest(data)
@@ -99,7 +99,7 @@ def largest(ico: bytes) -> bytes:
 
 
 def wrapped(png: bytes) -> str:
-    """The PNG inside an SVG: Typst gets the report as JSON text and can draw an SVG from it."""
+    """Wraps the PNG in an SVG for Typst."""
     pixmap = pymupdf.Pixmap(png)
     size = f'width="{pixmap.width}" height="{pixmap.height}"'
     return (

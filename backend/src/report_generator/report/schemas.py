@@ -13,7 +13,7 @@ from report_generator.sections.phase_07_market_path.schemas import MarketPath
 
 
 class Report(BaseModel):
-    """The report state; each phase fills its field, a missing field means the phase has not run yet."""
+    """The report state; each phase fills its field."""
 
     language: Literal["de", "en"] = "de"
     profile: Profile | None = None

@@ -462,7 +462,7 @@ def test_an_introduction_without_results_says_none_were_found():
 
 
 def competition_pages(count: int, rows: int = 4) -> list[str]:
-    """The page texts of a report with only a competition section of count competitors and rows features."""
+    """The page texts of a report with only a competition section."""
     competitors = [
         Competitor(name=f"Firma {n}", url=f"https://firma{n}.example", offer=f"Angebot {n}.", region="europe")
         for n in range(1, count + 1)

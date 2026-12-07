@@ -1,9 +1,4 @@
-"""Builds the report for a context and writes it as PDF:
-python -m report_generator.report --id=<context id> [--fresh] [--phase=<number> [--rerun-last-phase]]
-
-Phases already in the saved state are skipped; --fresh runs all of them again; --phase stops after that phase and writes
-the PDF with what the report has so far; --rerun-last-phase builds that phase again, keeping the earlier ones.
-"""
+"""Builds the report for a context and writes it as PDF."""
 
 import argparse
 import logging

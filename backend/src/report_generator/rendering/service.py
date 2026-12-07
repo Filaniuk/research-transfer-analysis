@@ -10,7 +10,7 @@ FONTS = PACKAGE / "rendering" / "fonts"
 
 
 def render(report: Report) -> bytes:
-    """The report as PDF; only the bundled fonts are used, so it looks the same on every machine."""
+    """Renders the report as PDF with the bundled fonts."""
     return typst.compile(
         TEMPLATE,
         root=PACKAGE,
