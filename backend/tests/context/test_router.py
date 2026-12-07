@@ -14,7 +14,7 @@ PHOTO = Visual(kind="photo", title="", lines=["crack in concrete"])
 
 def test_upload_stores_files_then_text_visuals_and_context_without_claims(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "LOCAL_DATA_DIR", tmp_path)
-    monkeypatch.setattr(retrieval.llm, "complete", lambda messages, schema, model=None: PageVisuals(visuals=[PHOTO]))
+    monkeypatch.setattr(retrieval.llm, "complete", lambda messages, schema, **_: PageVisuals(visuals=[PHOTO]))
     client = TestClient(app)
 
     response = client.post(

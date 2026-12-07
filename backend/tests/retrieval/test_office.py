@@ -29,7 +29,7 @@ def extract(path):
 def fake_vision(monkeypatch):
     calls = []
     monkeypatch.setattr(
-        service.llm, "complete", lambda messages, schema, model: calls.append(messages) or PageVisuals(visuals=[PHOTO])
+        service.llm, "complete", lambda messages, schema, **_: calls.append(messages) or PageVisuals(visuals=[PHOTO])
     )
     return calls
 

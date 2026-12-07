@@ -1,7 +1,7 @@
 import pymupdf
 
 from report_generator.retrieval import service
-from report_generator.retrieval.schemas import PageVisuals, Visual
+from report_generator.retrieval.schemas import Page, PageVisuals, Visual
 
 CHART = Visual(kind="chart", title="Break-even", lines=["| Systeme | Kosten |", "| 75.000 | 1,43 |"])
 
@@ -17,13 +17,16 @@ def pdf_with_text_page_and_image_page():
     return doc.tobytes()
 
 
-def test_text_first_then_only_visual_pages_are_described_and_verified(tmp_path, monkeypatch):
-    prompts = []
-    monkeypatch.setattr(
-        service.llm,
-        "complete",
-        lambda messages, schema, model: prompts.append(messages) or PageVisuals(visuals=[CHART, CHART]),
-    )
+def test_text_first_then_only_visual_pages_are_described_and_verified_without_thinking(tmp_path, monkeypatch):
+    prompts, thoughts, models = [], [], []
+
+    def complete(messages, schema, model, thinking=True):
+        prompts.append(messages)
+        thoughts.append(thinking)
+        models.append(model)
+        return PageVisuals(visuals=[CHART, CHART])
+
+    monkeypatch.setattr(service.llm, "complete", complete)
     (tmp_path / "0_paper.pdf").write_bytes(pdf_with_text_page_and_image_page())
     (tmp_path / "1_notes.md").write_text("# Notes")
     (tmp_path / "2_data.bin").write_bytes(b"\x00")
@@ -48,10 +51,30 @@ def test_text_first_then_only_visual_pages_are_described_and_verified(tmp_path, 
     assert "75.000" in verify_text["text"]
     assert verify_image == image
     assert len(prompts) == 2
+    assert thoughts == [False, False]
+    assert models == [service.config.VISION_MODEL] * 2
+
+
+def test_the_two_vision_models_each_describe_half_the_visuals_in_batches_with_pauses(monkeypatch):
+    assert (service.VISION_BATCH, service.VISION_PAUSE) == (40, 30)
+    monkeypatch.setattr(service.config, "VISION_MODEL", "first")
+    monkeypatch.setattr(service.config, "SECOND_VISION_MODEL", "second")
+    monkeypatch.setattr(service, "VISION_BATCH", 2)
+    events = {"first": [], "second": []}
+    paused = []
+    monkeypatch.setattr(service, "describe", lambda image, text, model: events[model].append(text) or ([], None))
+    monkeypatch.setattr(service.time, "sleep", paused.append)
+    jobs = [(Page(number=n, text=f"page {n}"), b"") for n in range(1, 7)]
+
+    service.describe_pages(jobs)
+
+    assert sorted(events["first"]) == ["page 1", "page 2", "page 3"]
+    assert sorted(events["second"]) == ["page 4", "page 5", "page 6"]
+    assert paused == [30, 30]
 
 
 def test_vision_failure_keeps_page_text(tmp_path, monkeypatch):
-    def fail(messages, schema, model):
+    def fail(messages, schema, model, thinking=True):
         raise RuntimeError("gateway down")
 
     monkeypatch.setattr(service.llm, "complete", fail)

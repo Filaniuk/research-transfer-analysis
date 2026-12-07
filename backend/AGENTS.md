@@ -42,7 +42,8 @@
   [docs/model-comparison.md](../docs/model-comparison.md).
 ## Environment
 
-Copy `.env.example` to `.env`: `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_BASE_MODEL`, `VISION_MODEL`, `LLM_WORKERS`
+Copy `.env.example` to `.env`: `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_BASE_MODEL`, `VISION_MODEL`,
+`SECOND_VISION_MODEL` (describes the second half of the page images, default Magistral Small), `LLM_WORKERS`
 (parallel gateway requests, default 16), `SEARCH_URL` (default `http://127.0.0.1:8100`),
 `TAVILY_API_KEY` (optional fallback), `LOG_LEVEL`.
 
