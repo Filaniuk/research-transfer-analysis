@@ -50,10 +50,15 @@ class Item(BaseModel):
     url: str | None = Field(None, description="Its own page, exactly as in the documents or search results")
     year: str = Field("", description="The year it was published or released, 'YYYY'")
     planned: bool = Field(False, description="True if still planned, not yet achieved")
+    documented: SkipJsonSchema[bool] = False
 
 
 class Results(BaseModel):
     items: list[Item] = Field([], description="Every single result of the project, one entry each")
+
+
+class Owned(BaseModel):
+    items: list[Item] = Field([], description="Every result of the project the documents name, one entry each")
 
 
 class Paper(BaseModel):
@@ -68,7 +73,6 @@ class Listing(BaseModel):
 
 class Output(BaseModel):
     kind: Kind
-    planned: bool = False
     items: list[Item] = []
 
 
@@ -76,6 +80,9 @@ class Verdict(BaseModel):
     number: int = Field(description="The number of the result")
     own_page: bool = Field(description="True if the page is this very result's own page and shows a result of its kind")
     by_others: bool = Field(description="True if the page shows that others made it and the project only uses it")
+    ours: bool = Field(
+        True, description="False if the text shows it is no result of this project, e.g. of a namesake project"
+    )
     reason: str = Field(description="Why, at most 12 words")
     about: str = Field(
         "", description="Not for publications: what the page shows the result is and is for, at most 8 words"

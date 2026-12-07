@@ -1,7 +1,6 @@
 import pytest
 
 from report_generator.context.schemas import Context
-from report_generator.evidence.service import plain
 from report_generator.report.schemas import Report
 from report_generator.retrieval.schemas import Document, Page
 from report_generator.sections import utils
@@ -16,6 +15,7 @@ from report_generator.sections.phase_02_introduction.schemas import (
     Listing,
     Logic,
     Output,
+    Owned,
     Paper,
     Results,
     Stakeholders,
@@ -24,6 +24,7 @@ from report_generator.sections.phase_02_introduction.schemas import (
     Verdict,
     Verdicts,
 )
+from report_generator.sections.utils import plain
 
 DOCUMENTS = [Document(name="antrag.pdf", pages=[Page(number=1, text="DARE stärkt Europas Autonomie ab 2024")])]
 OVERVIEW = Overview(
@@ -49,21 +50,26 @@ CONTEXT = Context(id="c1", title="DARE", files=[], documents=DOCUMENTS)
 
 @pytest.fixture(autouse=True)
 def condense(monkeypatch):
-    """Offline stand-in for the model's rewrite: the first words that fit; any other model call fails unless a test
-    fakes it."""
+    """Offline stand-ins for the model calls."""
 
-    def offline(*_, **__):
+    def offline(messages, schema, **_):
+        if schema is Verdicts:
+            return Verdicts()
         raise AssertionError("unexpected model call")
 
-    monkeypatch.setattr(utils.llm, "condense", lambda texts: [" ".join(text.split()[:words]) for text, words in texts])
-    monkeypatch.setattr(utils.llm, "complete", offline)
+    monkeypatch.setattr(
+        service.llm, "condense", lambda texts: [" ".join(text.split()[:words]) for text, words in texts]
+    )
+    monkeypatch.setattr(service.llm, "complete", offline)
 
 
-def judge(monkeypatch, verdicts: list[Verdict]) -> list[str]:
-    """The page check answers with verdicts; returns the tasks it was given."""
+def judge(monkeypatch, verdicts: list[Verdict], owned: Owned | None = None) -> list[str]:
+    """Fakes the page check and the document reading; returns the check's tasks."""
     tasks = []
 
     def complete(messages, schema, **_):
+        if schema is Owned:
+            return owned or Owned()
         assert schema is Verdicts
         tasks.append(messages[0]["content"])
         return Verdicts(verdicts=verdicts)
@@ -73,7 +79,7 @@ def judge(monkeypatch, verdicts: list[Verdict]) -> list[str]:
 
 
 def serve(monkeypatch, pages: dict[str, str]) -> list[str]:
-    """Reading a page returns its text, or nothing if it is not in pages; returns the addresses read."""
+    """Fakes page reads; returns the addresses read."""
     read = []
 
     def extract(url):
@@ -98,21 +104,25 @@ def test_a_technology_that_names_one_of_the_projects_results_is_dropped():
 
 
 def test_introduction_is_cut_to_the_short_values_the_page_needs(monkeypatch):
-    budgets = {}
+    budgets = []
     technologies = ["Vektorkerne", "Chiplets", "Kameras", "RTX 3090 GPU", "DARE Cores", "RTL", "FPGA board", "Linux"]
 
     def research(task, schema, *budget):
-        budgets[schema] = budget
         assert "DARE stärkt Europas Autonomie" in task
         assert "duration 03/2024 – 02/2030" in task
         assert "# Project fact sheet\nDocuments:" in task
         if schema is Results:
             assert "Team of the host institution: Prof. Dr. Ada Lovelace, Bob Stone" in task
+            focus = "publications" if "looks for publications only" in task else "others"
+            budgets.append((focus, budget))
+            if focus == "publications":
+                return Results(), {}
             seen = {
                 REPO: {"content": "Vektorkerne, Chiplets, Kameras, RTX 3090 GPU, DARE Cores, RTL, FPGA board und Linux"}
             }
             board = Item(kind="prototypes", name="FPGA prototype", year="2025")
             return Results(items=[Item(kind="software", name="DARE Cores", url=REPO, year="2025"), board]), seen
+        budgets.append(("introduction", budget))
         assert "Partner 38" in task
         assert "present tense" in task
         introduction = Introduction(
@@ -155,11 +165,12 @@ def test_introduction_is_cut_to_the_short_values_the_page_needs(monkeypatch):
 
     monkeypatch.setattr(service.web, "research", research)
     serve(monkeypatch, {REPO: "DARE Cores von Ada Lovelace"})
-    judge(monkeypatch, [own(1)])
+    paper = Item(kind="publications", name="DARE stärkt Europas Autonomie", year="2024")
+    judge(monkeypatch, [own(1)], Owned(items=[paper]))
 
     introduction = service.build(CONTEXT, Report(overview=OVERVIEW, profile=PROFILE))
 
-    assert budgets == {Introduction: (10, 8), Results: (30, 8, 4)}
+    assert sorted(budgets) == [("introduction", (10, 8)), ("others", (20, 8, 4)), ("publications", (20, 8, 4))]
     fields = Introduction.model_json_schema()["properties"]
     assert "outputs" not in fields
     assert "beneficiaries" not in fields
@@ -176,6 +187,7 @@ def test_introduction_is_cut_to_the_short_values_the_page_needs(monkeypatch):
     first, second, *rest = (step.technologies for step in introduction.steps)
     assert (first, second, rest) == (["Vektorkerne", "Chiplets", "RTL", "Linux"], [], [[]] * 4)
     assert [(output.kind, [(item.name, item.url) for item in output.items]) for output in introduction.outputs] == [
+        ("publications", [("DARE stärkt Europas Autonomie", None)]),
         ("software", [("DARE Cores", REPO)]),
         ("prototypes", [("FPGA", None)]),
     ]
@@ -196,10 +208,90 @@ def test_an_ended_project_is_described_in_the_past_tense(monkeypatch):
         return (Results() if schema is Results else Introduction(summary="S", logic=LOGIC, status="S")), {}
 
     monkeypatch.setattr(service.web, "research", research)
+    monkeypatch.setattr(service.llm, "complete", lambda messages, schema, **_: Owned())
 
     service.build(CONTEXT, Report(overview=ENDED, profile=PROFILE))
 
     assert "past tense" in tasks[Introduction]
+
+
+def test_the_documents_own_results_keep_only_names_and_links_the_documents_hold():
+    documents = (
+        "Hybrid Calibration of a Laser Scanner and a Camera. Krefft, L., Hoegner, L., 2025a. A Method for Crack "
+        "Detection in Masonry. https://doi.org/10.5194/isprs-annals-X-4-W6-\n2025-113-2025"
+    )
+    items = [
+        Item(kind="publications", name="Hybrid Calibration of a Laser Scanner and a Camera", year="2026"),
+        Item(
+            kind="publications",
+            name="A Method for Crack Detection in Masonry",
+            url="https://doi.org/10.5194/isprs-annals-X-4-W6-2025-113-2025",
+        ),
+        Item(kind="publications", name="Crack Detection in Masonry", url="https://invented.example/paper"),
+        Item(kind="publications", name="Invented Survey of Bridges"),
+    ]
+
+    kept = phase_utils.written(items, documents)
+
+    assert [(it.name, it.url, it.documented) for it in kept] == [
+        ("Hybrid Calibration of a Laser Scanner and a Camera", None, True),
+        ("A Method for Crack Detection in Masonry", "https://doi.org/10.5194/isprs-annals-X-4-W6-2025-113-2025", True),
+        ("Crack Detection in Masonry", None, True),
+    ]
+
+
+def test_a_link_whose_page_hides_the_title_counts_when_its_search_result_names_the_result(monkeypatch):
+    doi, other = "https://doi.org/10.5194/calibration", "https://doi.org/10.1007/unrelated"
+    papers = [
+        Item(kind="publications", name="Hybrid Calibration of a Laser Scanner", url=doi, year="2026"),
+        Item(kind="publications", name="Semantic Segmentation of Damage", url=other, year="2026"),
+    ]
+    seen = {
+        doi: {"title": "Hybrid Calibration of a Laser Scanner", "content": "Bob Stone, Ada Lovelace"},
+        other: {"title": "Cookie settings", "content": "Accept all cookies"},
+    }
+    serve(monkeypatch, {doi: "Accept all cookies", other: "Accept all cookies"})
+    judge(monkeypatch, [own(1)])
+
+    [publications] = service.verified(papers, "Bob Stone", OVERVIEW, seen)
+
+    assert [(item.name, item.url) for item in publications.items] == [(papers[0].name, doi)]
+
+
+def test_the_documents_are_read_twice_and_both_readings_count(monkeypatch):
+    readings = iter(
+        [
+            Owned(items=[Item(kind="publications", name="DARE stärkt Europas Autonomie")]),
+            Owned(items=[Item(kind="prototypes", name="DARE Testchip"), Item(kind="publications", name="Erfunden")]),
+        ]
+    )
+    monkeypatch.setattr(service.llm, "complete", lambda messages, schema, **_: next(readings))
+
+    found = service.documented("DARE stärkt Europas Autonomie mit dem DARE Testchip", "Ada", "DARE")
+
+    assert sorted(it.name for it in found) == ["DARE Testchip", "DARE stärkt Europas Autonomie"]
+
+
+def other_project(number: int) -> Verdict:
+    return Verdict(number=number, own_page=False, by_others=False, ours=False, reason="another project's")
+
+
+def test_results_without_a_page_are_judged_from_the_passage_that_names_them_and_stay_unless_not_the_projects(
+    monkeypatch,
+):
+    uploaded = Item(kind="publications", name="Hybrid Calibration of a Laser Scanner", year="2026", documented=True)
+    searched = Item(kind="publications", name="Unrelated Survey of Bridges", year="2026")
+    chip = Item(kind="prototypes", name="Vector Accelerator", year="2026")
+    material = f"{uploaded.name}. Project DARE on drug abuse: {searched.name}. DARE builds the {chip.name} chiplet."
+    tasks = judge(monkeypatch, [other_project(1), other_project(2)])
+
+    outputs = service.verified([uploaded, searched, chip], material, OVERVIEW)
+
+    assert [[item.name for item in output.items] for output in outputs] == [[uploaded.name], [chip.name]]
+    [task] = tasks
+    passage = f"— no page\n{material}"
+    assert f"2. publications: {searched.name} {passage}" in task
+    assert f"3. prototypes: {chip.name} {passage}" in task
 
 
 def test_a_result_links_only_to_a_readable_page_that_is_its_own(monkeypatch):
@@ -272,15 +364,15 @@ def test_a_linked_result_is_described_as_its_page_shows_it(monkeypatch):
 
 def test_a_description_that_names_the_result_stays_unless_it_says_nothing_more():
     items = [
-        Item(kind="software", name="HABIT", about="HABIT-Code für Fußgänger in CARLA", year="2025"),
-        Item(kind="datasets", name="HABIT", about="HABIT Datensatz", year="2025"),
+        Item(kind="awards", name="HABIT", about="HABIT-Preis für Fußgänger in CARLA", year="2025"),
+        Item(kind="prototypes", name="HABIT", about="HABIT Prototyp", year="2025"),
     ]
 
     outputs = service.verified(items, "HABIT", ENDED)
 
     assert [(output.kind, output.items[0].about) for output in outputs] == [
-        ("datasets", ""),
-        ("software", "HABIT-Code für Fußgänger in CARLA"),
+        ("prototypes", ""),
+        ("awards", "HABIT-Preis für Fußgänger in CARLA"),
     ]
 
 
@@ -326,7 +418,7 @@ def test_the_projects_publication_lists_are_read_in_full_in_parts(monkeypatch):
         "https://lab.example/publikationen",
         "https://project.example/news",
     )
-    seen = {url: {"title": url, "content": "snippet"} for url in (listing, lab, news)}
+    seen = {url: {"title": url, "content": "snippet on DARE"} for url in (listing, lab, news)}
     lab_list = "Lab papers\n" + "An entry of the lab\n" * 600
     read = serve(monkeypatch, {listing: "DARE: SpaceDrive [more](https://arxiv.org/pdf/2)", lab: lab_list})
     tasks = []
@@ -366,13 +458,13 @@ def test_the_results_explain_their_own_names_in_the_glossary(monkeypatch):
 
 def test_a_result_counts_when_all_words_of_its_name_appear_in_the_sources():
     items = [
-        Item(kind="datasets", name="BikeActions dataset", year="2026"),
-        Item(kind="datasets", name="Phantom dataset", year="2026"),
+        Item(kind="prototypes", name="BikeActions bicycle", year="2026"),
+        Item(kind="prototypes", name="Phantom bicycle", year="2026"),
     ]
 
-    [datasets] = service.verified(items, "BikeActions: a dataset of cyclists", ENDED)
+    [prototypes] = service.verified(items, "BikeActions: a bicycle of cyclists", ENDED)
 
-    assert [item.name for item in datasets.items] == ["BikeActions"]
+    assert [item.name for item in prototypes.items] == ["BikeActions"]
 
 
 def test_results_are_read_once_and_shown_without_words_for_their_kind(monkeypatch):
@@ -444,7 +536,7 @@ def test_a_short_name_counts_only_as_a_whole_word():
     assert [item.name for item in prototypes.items] == ["FUSE"]
 
 
-def test_publications_need_their_own_page_and_the_team_or_the_projects_list_behind_them(monkeypatch):
+def test_publications_stay_with_or_without_a_page_unless_the_check_finds_them_another_projects(monkeypatch):
     walk, habit, drive, other = (
         "https://arxiv.org/abs/1",
         "https://lab.example/gone",
@@ -466,16 +558,29 @@ def test_publications_need_their_own_page_and_the_team_or_the_projects_list_behi
             other: "Unrelated Survey. C. Doe",
         },
     )
-    listing = {"https://dare.example/publications": {"content": "DARE publications: SpaceDrive: Spatial Awareness"}}
-    judge(monkeypatch, [own(1), own(2), own(3)])
+    judge(monkeypatch, [own(1), own(2), Verdict(number=3, own_page=True, by_others=False, ours=False, reason="")])
     material = " ".join(item.name for item in papers)
 
-    [publications] = service.verified(papers, material, ENDED, listing)
+    [publications] = service.verified(papers, material, ENDED)
 
     assert [(item.name, item.url) for item in publications.items] == [
         (papers[2].name, drive),
+        (papers[4].name, None),
+        (papers[1].name, None),
         (papers[0].name, walk),
     ]
+
+
+def test_only_the_lists_that_name_the_project_are_read(monkeypatch):
+    lists = [f"https://lab{n}.example/publications" for n in range(5)]
+    seen = {url: {"title": url, "content": "Papers of the lab"} for url in lists}
+    seen[lists[4]]["content"] = "Publications of the DARE project"
+    read = serve(monkeypatch, {url: "a list" for url in lists})
+    monkeypatch.setattr(service.llm, "complete", lambda messages, schema, **_: Listing())
+
+    service.listed_publications(seen, "DARE")
+
+    assert read == [lists[4]]
 
 
 def test_results_are_capped_per_kind_keeping_the_newest_publications(monkeypatch):
@@ -505,20 +610,125 @@ def test_at_most_20_pages_of_a_kind_are_read_and_checked_in_batches_of_15(monkey
     assert len(datasets.items) == 12
 
 
-def test_planned_and_earlier_results_are_dropped_once_the_project_has_ended():
+def test_datasets_and_software_need_a_name_not_a_description_and_stay_without_a_page(monkeypatch):
+    repo, paper = "https://github.com/lab/rissnet", "https://data.example/multimodal"
+    described = (
+        "Multimodal dataset for the detection and quantification of cracks in concrete using image and spatial data"
+    )
+    items = [
+        Item(kind="datasets", name=described, url=paper, year="2026"),
+        Item(kind="datasets", name="CrackSet", year="2025"),
+        Item(kind="software", name="RissNet", url=repo, year="2025"),
+        Item(kind="prototypes", name="Sensor bicycle for recordings", year="2025"),
+        Item(kind="prototypes", name="AVA research vehicle", year="2025"),
+    ]
+    serve(monkeypatch, {repo: "RissNet code", paper: described})
+    judge(monkeypatch, [own(1), own(2)])
+
+    outputs = service.verified(items, f"{described} CrackSet RissNet Sensor bicycle for recordings AVA", ENDED)
+
+    assert [(output.kind, [(it.name, it.url) for it in output.items]) for output in outputs] == [
+        ("datasets", [("CrackSet", None)]),
+        ("software", [("RissNet", repo)]),
+        ("prototypes", [("Sensor bicycle for recordings", None), ("AVA", None)]),
+    ]
+
+
+def test_planned_results_stand_with_the_others_of_their_kind_and_go_once_the_project_has_ended():
     items = [
         Item(kind="prototypes", name="Chip", planned=True),
-        Item(kind="datasets", name="Old Set", year="2020"),
-        Item(kind="datasets", name="New Set", year="2024"),
+        Item(kind="prototypes", name="Old Set", year="2020"),
+        Item(kind="prototypes", name="New Set", year="2024"),
         Item(kind="prototypes", name="Board", planned=True),
     ]
 
     ended = service.verified(items, "Chip Old Set New Set Board", ENDED)
     running = service.verified(items, "Chip Old Set New Set Board", OVERVIEW.model_copy(update={"period": None}))
 
-    assert [(output.kind, output.planned, len(output.items)) for output in ended] == [("datasets", False, 1)]
-    assert [(output.kind, output.planned, len(output.items)) for output in running] == [
-        ("datasets", False, 2),
-        ("prototypes", True, 2),
+    assert [(output.kind, len(output.items)) for output in ended] == [("prototypes", 1)]
+    assert running == [Output(kind="prototypes", items=items)]
+
+
+def test_a_name_counts_as_the_documents_only_when_they_write_it_as_a_whole():
+    documents = "Ontologie + Wissensgraph (Neo4j). AR steht hier für etwas anderes. KI-basierte Schadenserkennung."
+    items = [
+        Item(kind="prototypes", name="Ontologie + Wissensgraph"),
+        Item(kind="prototypes", name="AR-Schadenserkennung"),
     ]
-    assert running[1] == Output(kind="prototypes", planned=True, items=[items[0], items[3]])
+
+    assert [it.name for it in phase_utils.written(items, documents)] == ["Ontologie + Wissensgraph"]
+
+
+def test_a_paper_listed_under_two_titles_counts_once_with_its_link(monkeypatch):
+    doi = "https://doi.org/10.5194/calibration"
+    papers = [
+        Item(kind="publications", name="Hybrid Calibration between a Laser Scanner and Camera Using Geodetic Targets"),
+        Item(
+            kind="publications",
+            name="Hybrid Calibration between a Laser Scanner and Camera Using hourglass targets",
+            url=doi,
+        ),
+    ]
+
+    assert [(it.name, it.url) for it in phase_utils.unique(papers)] == [(papers[1].name, doi)]
+
+
+def test_none_written_as_an_address_is_no_address_and_a_list_suffix_no_part_of_a_title():
+    assert phase_utils.address("none") is None
+    assert phase_utils.address(" null ") is None
+    [publications] = phase_utils.grouped([Item(kind="publications", name="Semantic Segmentation | Request PDF")])
+    assert publications.items[0].name == "Semantic Segmentation"
+
+
+def test_a_description_used_as_a_name_stays_whole_while_a_proper_name_loses_its_kind():
+    items = [
+        Item(kind="prototypes", name="prototype dashboard application"),
+        Item(kind="prototypes", name="HABIT benchmark code"),
+    ]
+
+    [prototypes] = phase_utils.grouped(items)
+
+    assert [it.name for it in prototypes.items] == ["prototype dashboard application", "HABIT"]
+
+
+def test_the_project_itself_and_a_prototype_named_twice_are_no_extra_results():
+    names = [
+        "DARE – Plattform für Prozessoren",
+        "Knowledge Graph for Ontology-aligned Inspection Data",
+        "Knowledge Graph – Inspektionsdaten",
+        "Kamera-Halterung",
+    ]
+    items = [Item(kind="prototypes", name=name, documented=True) for name in names]
+    material = " ".join(item.name for item in items)
+
+    [prototypes] = service.verified(items, material, OVERVIEW)
+
+    assert [it.name for it in prototypes.items] == [
+        "Knowledge Graph for Ontology-aligned Inspection Data",
+        "Kamera-Halterung",
+    ]
+
+
+def test_a_prototype_whose_name_holds_another_ones_is_the_same_prototype():
+    items = [
+        Item(kind="prototypes", name="dashboard application", about="Interaktive Visualisierung"),
+        Item(kind="prototypes", name="prototype dashboard application"),
+        Item(kind="prototypes", name="custom mount"),
+    ]
+
+    assert [it.name for it in phase_utils.unique(items)] == ["dashboard application", "custom mount"]
+
+
+def test_a_result_the_documents_name_only_loses_a_link_to_someone_elses_page(monkeypatch):
+    post = "https://www.linkedin.example/posts/other-graph"
+    graph = Item(kind="prototypes", name="Knowledge Graph", url=post, year="2025", documented=True)
+    serve(monkeypatch, {post: "Knowledge Graph: my own open-source package"})
+    judge(monkeypatch, [Verdict(number=1, own_page=False, by_others=True, reason="a third party's package")])
+
+    [prototypes] = service.verified([graph], "Knowledge Graph", OVERVIEW)
+
+    assert [(it.name, it.url) for it in prototypes.items] == [("Knowledge Graph", None)]
+
+
+def test_a_researchgate_page_counts_as_a_papers_own_page():
+    assert "ResearchGate" in " ".join(service.prompts.CHECK_TASK.split())

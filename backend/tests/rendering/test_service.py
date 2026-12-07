@@ -78,7 +78,7 @@ REPORT = Report(
                 ],
             ),
             Output(
-                kind="prototypes", planned=True, items=[Item(kind="prototypes", name="Demo", about="Erster Aufbau")]
+                kind="prototypes", items=[Item(kind="prototypes", name="Demo", about="Erster Aufbau", planned=True)]
             ),
         ],
         beneficiaries=[
@@ -267,9 +267,9 @@ def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
         "AKTUELLER STAND",
         "2.3 SO GEHT DAS PROJEKT VOR",
         "2.4 WAS DABEI HERAUSKOMMT",
-        "PROTOTYPEN · 1 · GEPLANT",
+        "PROTOTYPEN · 1+",
         "Demo – Erster Aufbau (kein Link)",
-        "PUBLIKATIONEN · 2",
+        "PUBLIKATIONEN · 2+",
         "2.5 WER PROFITIERT",
         "STAAT",
         "ORGANISATIONEN",
@@ -293,6 +293,7 @@ def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
         )
     )
     assert page_links == {"https://github.com/hm/walk-the-talk"}
+    assert "GEPLANT" not in second
     relevant_articles = (
         "03",
         "RELEVANTE ARBEITEN",
@@ -417,6 +418,17 @@ def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
     assert {IESE, FUND, INFINEON} <= market_links
     assert all(area.width > 100 and area.height > 20 for area in market_areas)
     assert fonts == {"Carlito-Regular", "Carlito-Bold", "LiberationSerif", "LiberationSerif-Italic"}
+
+
+def test_an_introduction_without_results_says_none_were_found():
+    introduction = REPORT.introduction.model_copy(update={"outputs": []})
+    report = Report(overview=REPORT.overview, introduction=introduction)
+
+    with pymupdf.open(stream=render(report), filetype="pdf") as pdf:
+        second = pdf[1].get_text()
+
+    assert "2.4 WAS DABEI HERAUSKOMMT" in second
+    assert "Keine veröffentlichten Ergebnisse gefunden." in second
 
 
 def competition_pages(count: int, rows: int = 4) -> list[str]:

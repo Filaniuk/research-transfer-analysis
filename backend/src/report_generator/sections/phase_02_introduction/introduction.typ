@@ -60,16 +60,15 @@
 
 // A numbered list per kind of result; publications full width below
 #let outputs(items, text-labels) = {
-  let color(it) = if it.planned { muted } else { accent }
   let entry(it) = {
     if it.url != none { link(it.url, text(fill: accent)[#it.name ↗]) } else { it.name }
     if it.about != "" [ – #it.about]
     if it.url == none { text(fill: muted)[ (#text-labels.no-link)] }
   }
-  let kind(it) = block(width: 100%, fill: tint, inset: 0.8em, stroke: (top: 2pt + color(it)))[
+  let kind(it) = block(width: 100%, fill: tint, inset: 0.8em, stroke: (top: 2pt + accent))[
     #set par(justify: false)
-    #let planned = if it.planned { " · " + text-labels.planned } else { "" }
-    #label(text-labels.output-kinds.at(it.kind) + " · " + str(it.items.len()) + planned, fill: color(it))
+    // '+': the sources show what was found, there may be more
+    #label(text-labels.output-kinds.at(it.kind) + " · " + str(it.items.len()) + "+", fill: accent)
     #set text(font: sans, size: small)
     #enum(spacing: 0.55em, ..it.items.map(entry))
   ]
@@ -119,9 +118,9 @@
       subsection-title(2, text-labels.steps)
       steps(it.steps, text-labels)
     }
-    #if it.outputs.len() > 0 {
-      subsection-title(2, text-labels.outputs)
-      outputs(it.outputs, text-labels)
+    #subsection-title(2, text-labels.outputs)
+    #if it.outputs.len() > 0 { outputs(it.outputs, text-labels) } else {
+      text(font: sans, size: 10pt, fill: muted, text-labels.no-outputs)
     }
     #if it.beneficiaries.len() > 0 {
       subsection-title(2, text-labels.beneficiaries)

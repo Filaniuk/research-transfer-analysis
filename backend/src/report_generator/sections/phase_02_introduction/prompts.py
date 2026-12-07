@@ -43,38 +43,63 @@ the texts.
 # Documents
 {documents}"""
 
+PUBLICATIONS = "publications"
+OTHERS = "datasets, software, prototypes, awards and patents"
+
 PAST = "The project has ended: write summary, status and steps in the past tense."
 PRESENT = "The project is running: write in the present tense."
 
-OUTPUTS_TASK = """Find what the project "{title}" ({subtitle}, duration {period}) has produced or will deliver, for a
-German research report for a general audience: the results of the whole project, from all its partners, not only of
-one institution.
-Team of the host institution: {team}
-
-- items: every single result of the project, one entry each, with its kind:
-  - publications: papers, articles and theses about the work of this project, by any of its partners; name: the full
-    title exactly as on its page; url: its own page at the publisher, the DOI or arXiv.
-  - datasets: data the project collected or released; url: the dataset's own page or download page.
-  - software: code the project released; url: its repository.
-  - prototypes: vehicles, devices, demonstrators or platforms the project built.
+KINDS = """- items: every result of the project, one entry each, with its kind:
+  - publications: papers, articles, theses and public reports such as deliverables about this project's work, by any
+    of its partners; name: the full title exactly as written; url: its own page at the publisher, the DOI, arXiv or a
+    repository such as Zenodo.
+  - datasets: data the project released to the public; url: its own page or download page at a data repository such
+    as Zenodo, figshare, Mendeley Data, Kaggle, GitHub or the institution's repository. A paper that describes a
+    dataset (a data paper, e.g. in Scientific Data) is a publication; its dataset is the repository the paper's data
+    availability statement links to.
+  - software: code the project released to the public; url: its repository, e.g. on GitHub or GitLab. Data or code
+    the project only uses internally is a prototype or nothing.
+  - prototypes: what the project itself built and runs or shows, released or not, e.g. a vehicle, a measuring device
+    or mount, a dashboard application, a knowledge graph, a processing pipeline, a chip, a test system or a
+    demonstrator, each once; the named parts of the project's system count, e.g. each of its chips; never the
+    project's whole system or platform as one, which is the project itself; never a device, software or product of
+    others it bought or only uses, e.g. a commercial laser scanner or drone, and never a method, a model architecture
+    or a technique it only applies.
   - awards: prizes the project's work received; url: the page of the prize that names it.
   - patents: patents filed for the project's work.
-  For every kind but publications: name: its own name exactly as in the sources, without words for its kind, e.g.
-  'HABIT', not 'HABIT dataset' or 'HABIT benchmark repository'; if it has none, the words the sources use for it;
+  For every kind but publications: name: its own name without words for its kind, e.g. 'HABIT', not 'HABIT dataset';
+  a dataset or software without a name of its own is left out, never named by a description such as
+  'Multimodal dataset for crack detection'; a prototype without a name gets the words the sources use for it, at most
+  5 words, copied as written there in their language, never translated or made up, e.g. 'Ontologie + Wissensgraph';
   about: what it is, a plain German phrase of at most 8 words without its name, e.g. 'Sensorfahrrad für
-  Datenaufnahmen'; if one result is listed under two kinds, e.g. as data and as code, each about says which part it
-  is, e.g. 'Bewegungsdaten für Fußgängertests' and 'Code des Benchmarks für CARLA'; url: its own page, or none. Never use the page of a report, press release, news item or list about the whole project as the url
-  of a single result.
-  year: the year it was published or released; planned: true if not achieved yet.
-- Only what this project produced itself during its duration. A dataset, tool or work of others that the project only
-  uses, anything from before the project started, events, films, press releases and reports about the project are not
-  results of it.
-- Count by listing: first list every result the fact sheet and the documents name, each as its own entry; then search
-  for each kind, above all datasets, software, prototypes and awards, and the team's own publications: dataset pages,
-  repositories, the team's publication lists and award pages, and read them in full. The project's publication list
-  is read separately, so do not copy it. List every item that belongs to this project, each once, up to 12 of each
-  kind, the most recent first. Never merge several items into one entry.
-- If the project has ended, list only results that were achieved.
+  Datenaufnahmen'; for one result listed under two kinds, which part it is, e.g. 'Code des Benchmarks für CARLA'.
+  For every kind: url: its own page exactly as written in the sources, or none; never the page of a report, press
+  release, news item or list about the whole project; year: the year it was published or released, four digits such
+  as '2025', or empty; planned: true if 'in press', 'under review', 'submitted' or not achieved yet.
+- Only this project's own results: never works, data or tools of others it only uses or cites, never the project
+  itself, and never results of another project with a similar name or acronym. A phase, sub-grant or work package of
+  this project is this project, e.g. 'MUSTER SGA1' or 'MUSTER Phase 2' of 'MUSTER'.
+- When you are unsure whether something is a result of this project, list it: a later check of every entry against
+  its source decides."""
+
+OUTPUTS_TASK = (
+    """Find what the project "{title}" ({subtitle}, duration {period}) has produced or will deliver, for a
+German research report for a general audience: the results of the whole project, from all its partners, not only of
+one institution. This search looks for {focus} only; another search finds the other kinds.
+Team of the host institution: {team}
+
+"""
+    + KINDS
+    + """
+- Only what it produced during its duration: nothing from before the project started; events, films, press releases
+  and reports about the project are no results. If the project has ended, only results that were achieved.
+- Count by listing: first list every result the fact sheet and the documents name, each as its own entry. Then
+  search: each paper the documents cite as the team's own, by its exact title; the publication lists of the project
+  leads (their profile pages, ORCID, Google Scholar, ResearchGate), never of people known only by an initial; data
+  and code repositories (Zenodo, figshare, GitHub) for the project's name and its results; the project's own pages
+  on its technology, components, tools and demonstrators; award pages. Read the pages in full. The project's publication list
+  is read separately, so do not copy it. Up to 12 of each kind, the most recent first; never merge several items into
+  one entry.
 - Only facts from the documents or search results, never your own knowledge; URLs exactly as they appear there.
 
 # Project fact sheet
@@ -82,23 +107,45 @@ Team of the host institution: {team}
 
 # Documents
 {documents}"""
+)
+
+OWNED_TASK = (
+    """List every result of the research project "{title}" that its documents below name, for a German
+research report. Team: {team}
+
+"""
+    + KINDS
+    + """
+- Publications are each document below that is itself a paper of the project, its title as written on its first page,
+  and every work of the team in the documents' reference lists or text; their year as given with them.
+- Names and links only as written in the documents, a link next to its result; never your own knowledge.
+
+# Documents
+{documents}"""
+)
 
 LISTS_TASK = """A part of a publication list that may hold publications of the project "{title}".
 
 - papers: every publication of this project in it, one entry each, in the order of the list; there may be many, list
   all of them. On a list of the project itself every entry; on a list of an institution only the entries it marks as
-  belonging to this project. title: the full title exactly as written; url: the link given with it to the paper
+  belonging to this project. Never the publications of another project or field that only shares its name, e.g. a
+  transport study on the list of a namesake project. title: the full title exactly as written; url: the link given with it to the paper
   itself (publisher, DOI, arXiv or PDF), exactly as written, or none; year: the year given with it.
 
 {pages}"""
 
-CHECK_TASK = """Results of the project "{title}" and the beginning of the page each one links to. For every result,
-judge from its page alone:
-- own_page: true only if the page is about this very result and fits its kind: a publication's page at the
-  publisher, DOI or arXiv; a dataset's page; software's repository; a prototype's or award's own page. False for a
-  report, press release, news item or list about the whole project or several results, a repository for a dataset or
-  a paper, and a page about something else.
-- by_others: true only if the page shows that others made the result and the project only uses it.
+CHECK_TASK = """Results of the project "{title}", collected from its documents and the web: for each, the beginning of
+the page it links to or, without a link, the passage of the sources that names it. For every result, judge from that
+text alone:
+- own_page: true only if it has a page and the page is about this very result and fits its kind: a publication's
+  page at the publisher, DOI, arXiv, ResearchGate or a repository such as Zenodo; a dataset's page; software's
+  repository; a prototype's or award's own page. False without a page, and for a report, press release, news item or
+  list about the whole project or several results, a code repository for a dataset or a paper, and a page about
+  something else.
+- by_others: true only if the text shows that others made the result and the project only uses it.
+- ours: false only if the text shows it is no result of this project: a result of another project, e.g. one with the
+  same acronym in another field, or no result at all, e.g. an event or the project itself; a phase or sub-grant of
+  this project, e.g. 'SGA1', is this project. True when the text leaves it open.
 - about: for every kind but publications, if own_page: what the result is and what it is for, as the page shows it,
   a plain, correct German phrase of at most 8 words with a noun for what it is, without its name, e.g. 'Drohnendaten
   von Kreuzungen für die Bewegungsvorhersage'; for software what the code does, for a dataset what data it holds;

@@ -5,7 +5,6 @@ from concurrent.futures import ThreadPoolExecutor
 from pydantic import ValidationError
 
 from report_generator.context.schemas import Context
-from report_generator.evidence.service import plain, separate_pages
 from report_generator.llm import service as llm
 from report_generator.llm import web
 from report_generator.llm.utils import results_text
@@ -17,6 +16,7 @@ from report_generator.sections.phase_02_introduction.schemas import (
     Item,
     Listing,
     Output,
+    Owned,
     Paper,
     Results,
     Term,
@@ -32,66 +32,100 @@ from report_generator.sections.phase_02_introduction.utils import (
     grouped,
     linked,
     named_once,
-    ours,
+    passage,
     ranked,
     uncited,
     unique,
+    written,
 )
-from report_generator.sections.utils import fit, glossary, pieces, sheet
+from report_generator.sections.utils import (
+    fit,
+    glossary,
+    own_documents,
+    pieces,
+    plain,
+    separate_pages,
+    sheet,
+    within_budget,
+)
 
 log = logging.getLogger(__name__)
 
-INTRODUCTION_SEARCHES, OUTPUTS_SEARCHES, OUTPUTS_ROUNDS, RESULTS_PER_SEARCH = 10, 30, 4, 8
+TOPIC = (
+    "problem goal objective approach method result publication paper dataset software prototype demonstrator benefit "
+    "Problem Ziel Ansatz Methode Ergebnis Veröffentlichung Publikation Datensatz Software Prototyp Demonstrator Nutzen"
+)
+INTRODUCTION_SEARCHES, OUTPUTS_SEARCHES, OUTPUTS_ROUNDS, RESULTS_PER_SEARCH = 10, 20, 4, 8
 EXCERPT_CHARS, PARALLEL_READS, CHECK_BATCH, MAX_READ = 1500, 8, 15, 20
-MAX_BENEFITS, MAX_LISTS, LIST_CHARS = 4, 3, 8000
+MAX_BENEFITS, MAX_LISTS, LIST_CHARS, OWNED_READINGS = 4, 4, 8000, 2
 LISTS = re.compile(r"/publi(?:cations?|kationen)", re.IGNORECASE)
 
 
 def build(context: Context, report: Report) -> Introduction:
-    """Texts and results in two parallel research calls; every result's page is read."""
+    """Finds the project's texts and results on the web and checks their pages."""
     overview, profile = report.overview, report.profile
     material, facts = separate_pages(context.documents), sheet(profile)
+    budgeted = within_budget(own_documents(context, profile), TOPIC)
     project = {
         "title": overview.title,
         "subtitle": overview.subtitle,
         "period": overview.period or "unknown",
         "profile": facts,
-        "documents": material,
+        "documents": budgeted,
     }
     kpis = ", ".join(f"{kpi.label} {kpi.value}" for kpi in overview.kpis) or "none"
     team = ", ".join(person.name for person in [*overview.leads, *overview.researchers]) or "unknown"
     tense = prompts.PAST if ended(overview.period) else prompts.PRESENT
-    calls = [
+    # one search per group: one for all ran past the reply limit
+    outputs = [
         (
-            prompts.INTRODUCTION_TASK.format(**project, kpis=kpis, tense=tense),
-            Introduction,
-            INTRODUCTION_SEARCHES,
-            RESULTS_PER_SEARCH,
-        ),
-        (
-            prompts.OUTPUTS_TASK.format(**project, team=team),
+            prompts.OUTPUTS_TASK.format(**project, team=team, focus=focus),
             Results,
             OUTPUTS_SEARCHES,
             RESULTS_PER_SEARCH,
             OUTPUTS_ROUNDS,
-        ),
+        )
+        for focus in (prompts.PUBLICATIONS, prompts.OTHERS)
     ]
-    with ThreadPoolExecutor(len(calls)) as pool:
-        [(introduction, seen), (results, more)] = pool.map(lambda call: web.research(*call), calls)
+    introducing = (
+        prompts.INTRODUCTION_TASK.format(**project, kpis=kpis, tense=tense),
+        Introduction,
+        INTRODUCTION_SEARCHES,
+        RESULTS_PER_SEARCH,
+    )
+    calls = [introducing, *outputs]
+    with ThreadPoolExecutor(len(calls) + 1) as pool:
+        owned = pool.submit(documented, budgeted, team, overview.title)
+        [(introduction, seen), *found_outputs] = pool.map(lambda call: web.research(*call), calls)
+    more = {url: hit for _, results in found_outputs for url, hit in results.items()}
     material += facts + results_text(seen | more)
-    listed = " ".join(f"{fact.value} {fact.quote}" for fact in profile.facts if fact.topic == "outputs").casefold()
     everything = seen | more
     found, lists = listed_publications(everything, overview.title)
     everything |= {url: {**everything[url], "content": text} for url, text in lists.items()}
-    introduction.outputs = verified([*results.items, *found], material, overview, everything, listed)
+    items = [*owned.result(), *(item for results, _ in found_outputs for item in results.items), *found]
+    introduction.outputs = verified(items, "\n".join([material, *lists.values()]), overview, everything)
     return tidy(introduction, material, overview.title)
 
 
-def verified(
-    items: list[Item], material: str, overview: Overview, seen: dict[str, dict] | None = None, listed: str = ""
-) -> list[Output]:
-    """The project's own results, each linked only to its own, read and checked page.
-    seen: search results by URL; listed: the fact sheet's outputs."""
+def documented(documents: str, team: str, title: str) -> list[Item]:
+    """The project's own results from its documents, read several times and merged."""
+    task = prompts.OWNED_TASK.format(title=title, team=team, documents=documents)
+    with ThreadPoolExecutor(OWNED_READINGS) as pool:
+        readings = list(pool.map(lambda _: owned_once(task), range(OWNED_READINGS)))
+    return written([item for items in readings for item in items], documents)
+
+
+def owned_once(task: str) -> list[Item]:
+    """One reading of the documents' own results; none if the call fails."""
+    try:
+        return llm.complete([{"role": "user", "content": task}], Owned).items
+    except (*llm.FAILED, ValidationError) as error:
+        log.warning("introduction: the documents' own results not read (%r)", error)
+        return []
+
+
+def verified(items: list[Item], material: str, overview: Overview, seen: dict[str, dict] | None = None) -> list[Output]:
+    """The project's own results, checked and linked to their own pages."""
     seen, period = seen or {}, overview.period
     for item in items:
         item.url = address(item.url)
@@ -104,16 +138,26 @@ def verified(
         item.url = address(candidate(item, seen, tried))
     pages |= read(list(dict.fromkeys(item.url for item in missing if item.url and item.url not in pages)), seen)
     linked(missing, pages)
-    foreign = judged([item for item in items if item.url], pages, overview.title)
-    team = [person.name for person in [*overview.leads, *overview.researchers]]
-    sources = [material, *(hit["content"] for hit in seen.values()), *pages.values()]
-    items = ours([item for item in items if item not in foreign], pages, team, sources, overview.title)
-    return grouped(evidenced(items, material, period[3:7] if period else None, listed))
+    candidates = [*(item for item in items if item.url), *(item for item in items if not item.url)]
+    foreign = judged(candidates, pages, overview.title, material)
+    items = [item for item in items if item not in foreign]
+    return grouped(evidenced(items, material, period[3:7] if period else None, overview.title))
+
+
+def read(urls: list[str], seen: dict[str, dict]) -> dict[str, str]:
+    """Reads each page, with its search result in front."""
+    with ThreadPoolExecutor(PARALLEL_READS) as pool:
+        texts = list(pool.map(web.extract, urls))
+    found = {url: f"{seen[url].get('title', '')}\n{seen[url]['content']}" for url in urls if url in seen}
+    return {
+        url: "\n".join(filter(None, [found.get(url), text])) for url, text in zip(urls, texts) if text or url in found
+    }
 
 
 def listed_publications(seen: dict[str, dict], title: str) -> tuple[list[Item], dict[str, str]]:
-    """The project's publications on the lists among the search results, read in parts; also the lists' texts."""
-    urls = [url for url in seen if LISTS.search(url)][:MAX_LISTS]
+    """The project's publications from the publication lists that name it."""
+    found = [url for url in seen if LISTS.search(url)]
+    urls = [url for url in found if title.casefold() in f"{url} {seen[url].get('content', '')}".casefold()][:MAX_LISTS]
     lists = read(urls, seen)
     parts = [(url, part) for url, text in lists.items() for part in pieces(text, LIST_CHARS)]
     with ThreadPoolExecutor(len(parts) or 1) as pool:
@@ -132,51 +176,46 @@ def papers_on(url: str, text: str, title: str) -> list[Paper]:
         return []
 
 
-def read(urls: list[str], seen: dict[str, dict]) -> dict[str, str]:
-    """Each page's full text, else its search excerpt."""
-    with ThreadPoolExecutor(PARALLEL_READS) as pool:
-        texts = list(pool.map(web.extract, urls))
-    pages = {url: text for url, text in zip(urls, texts) if text}
-    return pages | {url: seen[url]["content"] for url in urls if url not in pages and url in seen}
-
-
-def judged(items: list[Item], pages: dict[str, str], title: str) -> list[Item]:
-    """judged_batch() in parallel batches."""
+def judged(items: list[Item], pages: dict[str, str], title: str, material: str) -> list[Item]:
+    """Checks the results in parallel batches."""
     batches = [items[start : start + CHECK_BATCH] for start in range(0, len(items), CHECK_BATCH)]
     with ThreadPoolExecutor(len(batches) or 1) as pool:
         return [
-            item for foreign in pool.map(lambda batch: judged_batch(batch, pages, title), batches) for item in foreign
+            item
+            for foreign in pool.map(lambda batch: judged_batch(batch, pages, title, material), batches)
+            for item in foreign
         ]
 
 
-def judged_batch(items: list[Item], pages: dict[str, str], title: str) -> list[Item]:
-    """The model checks each linked page: no own page, no link; returns results others made."""
+def judged_batch(items: list[Item], pages: dict[str, str], title: str, material: str) -> list[Item]:
+    """Has the model check each result against its page or passage."""
     listed = "\n\n".join(
-        f"{number}. {item.kind}: {item.name} — {item.url}\n{' '.join(pages[item.url].split())[:EXCERPT_CHARS]}"
+        f"{number}. {item.kind}: {item.name} — {item.url or 'no page'}\n"
+        f"{' '.join((pages[item.url] if item.url else passage(material, item.name)).split())[:EXCERPT_CHARS]}"
         for number, item in enumerate(items, 1)
     )
     task = prompts.CHECK_TASK.format(title=title, results=listed)
     try:
         verdicts = {it.number: it for it in llm.complete([{"role": "user", "content": task}], Verdicts).verdicts}
     except (*llm.FAILED, ValidationError) as error:
-        log.warning("introduction: result pages not checked (%r), their links dropped", error)
+        log.warning("introduction: results not checked (%r), their links dropped", error)
         verdicts = {}
     foreign = []
     for number, item in enumerate(items, 1):
         verdict = verdicts.get(number)
-        if verdict and verdict.by_others:
+        if verdict and (verdict.by_others or not verdict.ours) and not item.documented:
             log.info("introduction: dropped result %r, %s", item.name, verdict.reason)
             foreign.append(item)
-        elif not (verdict and verdict.own_page):
+        elif item.url and not (verdict and verdict.own_page):
             log.info("introduction: dropped link %s of %r, %s", item.url, item.name, verdict.reason if verdict else "")
             item.url = None
-        elif verdict.about.strip() and item.kind != "publications":
+        elif item.url and verdict.about.strip() and item.kind != "publications":
             item.about = verdict.about.strip()
     return foreign
 
 
 def tidy(introduction: Introduction, material: str, title: str = "") -> Introduction:
-    """Checks technologies, fits texts to their limits and explains terms; title is never one."""
+    """Checks technologies, fits texts to their limits and explains terms."""
     introduction.steps = introduction.steps[:6]
     items = [item for output in introduction.outputs for item in output.items]
     named_once(introduction.steps, plain(material), [item.name for item in items])

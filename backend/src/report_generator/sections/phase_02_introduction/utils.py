@@ -3,48 +3,53 @@ import re
 from collections import Counter, defaultdict
 from datetime import UTC, datetime
 
-from report_generator.evidence.service import plain
-from report_generator.llm.utils import host
-from report_generator.sections.phase_01_overview.utils import mentions, words
+from report_generator.llm.utils import SCHEME, host
+from report_generator.sections.phase_01_overview.utils import words
 from report_generator.sections.phase_02_introduction.schemas import KINDS, Beneficiary, Item, Output, Stakeholders, Step
+from report_generator.sections.utils import plain
 
 log = logging.getLogger(__name__)
 
 YEAR = re.compile(r"\d{4}")
 HARDWARE = re.compile(r"\b(?:[CGT]PUs?|RTX|GTX)\b", re.IGNORECASE)
 CITATION = re.compile(r"\s*\[?https?://[^\s\]]+\]?")
-MAX_TECHNOLOGIES, MAX_ITEMS = 4, 12
+MAX_TECHNOLOGIES, MAX_ITEMS, MAX_NAME_WORDS, MAX_BARE_WORDS = 4, 12, 5, 3
+LINKED = ("datasets", "software")
+NO_ADDRESS = {"", "none", "null"}
+TITLE_WORDS, PROTOTYPE_WORDS, PASSAGE_CHARS = 8, 2, 1500
+LIST_SUFFIX = re.compile(r"\s+\|\s+[^|]*$")
 HOSTS = {"github.com": "software", "gitlab.com": "software", "arxiv.org": "publications"}
 ARXIV = re.compile(r"(?:ar5iv\.labs\.)?arxiv\.org/(?:pdf|html)/([^/?#]+?)(?:\.pdf)?$")
 GENERIC = {"llm", "llms", "ki", "ai", "kamera", "kameras", "sensor", "sensoren", "software", "motioncapture"}
 
 
 def address(url: str | None) -> str | None:
-    """'https://a.de//https://arxiv.org/pdf/1&language=en' as 'https://arxiv.org/abs/1'."""
+    """Cleans up a link; None if there is none."""
+    url = None if url is None or url.strip().casefold() in NO_ADDRESS else url.strip()
     url = url[url.rfind("//http") + 2 :] if url and "//http" in url else url
     url = url.split("&")[0] if url and "?" not in url else url
     return ARXIV.sub(r"arxiv.org/abs/\1", url) if url else url
 
 
 def proper(name: str) -> str:
-    """'HABIT benchmark code' as 'HABIT': the words with a capital letter, or all."""
+    """The capitalized words of a name, or all of them."""
     return " ".join(word for word in name.split() if any(letter.isupper() for letter in word)) or name
 
 
 def names(name: str, text: str) -> bool:
-    """Every proper word of the name as a whole word, or a name of several words word for word."""
+    """Whether the text names the result."""
     found, folded = words(proper(name)), text.casefold()
     whole = bool(found) and all(re.search(rf"(?<!\w){re.escape(word)}(?!\w)", folded) for word in found)
     return whole or (len(name.split()) > 1 and plain(name) in plain(text))
 
 
 def fits(item: Item, url: str) -> bool:
-    """A repository only for software, arXiv only for publications."""
+    """Whether the site fits the kind of result."""
     return HOSTS.get(host(url), item.kind) == item.kind
 
 
 def candidate(item: Item, seen: dict[str, dict], tried: set[str]) -> str | None:
-    """The first untried search result whose title names the result and whose site fits it."""
+    """The first new search result that names the result and fits it."""
     return next(
         (
             url
@@ -56,7 +61,7 @@ def candidate(item: Item, seen: dict[str, dict], tried: set[str]) -> str | None:
 
 
 def linked(items: list[Item], pages: dict[str, str]) -> list[Item]:
-    """Drops links that misfit, are unread, do not name their result or serve several it names; the rest linked."""
+    """Keeps only the links that fit their result."""
     shown: dict[str, set[str]] = defaultdict(set)
     for item in items:
         if item.url and fits(item, item.url) and names(item.name, pages.get(item.url, "")):
@@ -79,35 +84,41 @@ def linked(items: list[Item], pages: dict[str, str]) -> list[Item]:
     return [item for item in items if item.url]
 
 
-def ours(items: list[Item], pages: dict[str, str], team: list[str], sources: list[str], project: str) -> list[Item]:
-    """Publications only with a page naming the team, or listed with the project; other results as they are."""
-    listing = [text for text in map(plain, sources) if plain(project) in text]
+def written(items: list[Item], documents: str) -> list[Item]:
+    """The results the documents name, with the links they hold."""
+    joined, text = "".join(documents.split()).casefold(), plain(documents)
     kept = []
     for item in items:
-        if item.kind != "publications":
-            kept.append(item)
-        elif not item.url:
-            log.info("introduction: dropped publication %r, no page of its own", item.name)
-        elif any(mentions(pages[item.url].casefold(), name) for name in team) or any(
-            plain(item.name) in text for text in listing
-        ):
-            kept.append(item)
-        else:
-            log.info(
-                "introduction: dropped publication %r, neither the team nor a list of the project names it", item.name
-            )
+        if not (plain(item.name) and plain(item.name) in text):
+            log.info("introduction: dropped result %r, the documents do not name it", item.name)
+            continue
+        if item.url and "".join(SCHEME.sub("", item.url).split()).rstrip("/").casefold() not in joined:
+            log.info("introduction: dropped link %s of %r, not in the documents", item.url, item.name)
+            item.url = None
+        item.documented = True
+        kept.append(item)
     return kept
 
 
-def evidenced(items: list[Item], text: str, since: str | None, listed: str = "") -> list[Item]:
-    """Results with a checked page or named in the material, from since on; undated ones only if listed."""
+def passage(text: str, name: str, chars: int = PASSAGE_CHARS) -> str:
+    """The text around the first place that names the result, for checking what it is."""
+    at = text.casefold().find(name.casefold())
+    return text[max(0, at - chars // 2) : at + len(name) + chars // 2] if at >= 0 else ""
+
+
+def evidenced(items: list[Item], text: str, since: str | None, title: str = "") -> list[Item]:
+    """Keeps results with a checked page or named in the material."""
     kept = []
     for item in items:
-        recent = item.planned or not since or (YEAR.fullmatch(item.year) and item.year >= since)
+        early = bool(since and YEAR.fullmatch(item.year) and item.year < since and not item.planned)
         if not plain(item.name):
             continue
-        if not recent and (item.year or not names(item.name, listed)):
-            log.info("introduction: dropped result %r from %r, undated or before the project", item.name, item.year)
+        if title and item.kind != "publications" and re.fullmatch(rf"{re.escape(title)}(?:\s*[–:-]\s.*)?", item.name):
+            log.info("introduction: dropped result %r, it is the project itself", item.name)
+        elif item.kind in LINKED and len(item.name.split()) > MAX_NAME_WORDS:
+            log.info("introduction: dropped %s %r, no name of its own", item.kind, item.name)
+        elif early:
+            log.info("introduction: dropped result %r from %r, before the project", item.name, item.year)
         elif item.url or names(item.name, text):
             kept.append(item)
         else:
@@ -116,13 +127,30 @@ def evidenced(items: list[Item], text: str, since: str | None, listed: str = "")
 
 
 def unique(items: list[Item]) -> list[Item]:
-    """Each result once per kind, linked if any of its entries is."""
+    """Each result once per kind, similar titles and names merged."""
     kept: dict[tuple[str, str], Item] = {}
     for item in items:
-        key = (item.kind, plain(item.name))
+        leading = {"publications": TITLE_WORDS, "prototypes": PROTOTYPE_WORDS}.get(item.kind)
+        name = " ".join(item.name.split()[:leading]) if leading else item.name
+        key = (item.kind, plain(name))
         if key not in kept or (item.url and not kept[key].url):
+            item.documented = item.documented or key in kept and kept[key].documented
             kept[key] = item
-    return list(kept.values())
+        else:
+            kept[key].documented = kept[key].documented or item.documented
+    merged: list[Item] = []
+    for item in kept.values():
+        if same := next((it for it in merged if alike(it, item)), None):
+            same.url, same.documented = same.url or item.url, same.documented or item.documented
+        else:
+            merged.append(item)
+    return merged
+
+
+def alike(one: Item, other: Item) -> bool:
+    """Whether one prototype's name holds the other's."""
+    first, second = plain(one.name), plain(other.name)
+    return one.kind == other.kind == "prototypes" and bool(first and second) and (first in second or second in first)
 
 
 def first(items: list[Item], limit: int) -> list[Item]:
@@ -137,32 +165,31 @@ def first(items: list[Item], limit: int) -> list[Item]:
 
 
 def bare(name: str) -> str:
-    """'HABIT benchmark code' as 'HABIT'."""
+    """The short name of a result, e.g. 'HABIT' for 'HABIT benchmark code'."""
     parts = name.split()
-    while len(parts) > 1 and parts[-1].islower():
+    while parts[0][:1].isupper() and 1 < len(parts) <= MAX_BARE_WORDS and parts[-1].islower():
         parts.pop()
     return " ".join(parts)
 
 
 def grouped(items: list[Item]) -> list[Output]:
-    """Results by kind and plan, newest publications first, bare names; a description only echoing the name goes."""
+    """Groups the results by kind, newest publications first."""
     outputs = []
     for kind in KINDS:
-        for planned in (False, True):
-            mine = [item for item in items if item.kind == kind and item.planned == planned]
-            if kind == "publications":
-                mine.sort(key=lambda item: item.year, reverse=True)
-            for item in mine:
-                said, own = words(item.about), words(item.name)
-                item.about = "" if own <= said and len(said - own) < 2 else item.about
-                item.name = item.name if kind == "publications" else bare(item.name)
-            if mine:
-                outputs.append(Output(kind=kind, planned=planned, items=mine[:MAX_ITEMS]))
+        mine = [item for item in items if item.kind == kind]
+        if kind == "publications":
+            mine.sort(key=lambda item: item.year, reverse=True)
+        for item in mine:
+            said, own = words(item.about), words(item.name)
+            item.about = "" if own <= said and len(said - own) < 2 else item.about
+            item.name = LIST_SUFFIX.sub("", item.name) if kind == "publications" else bare(item.name)
+        if mine:
+            outputs.append(Output(kind=kind, items=mine[:MAX_ITEMS]))
     return outputs
 
 
 def named_once(steps: list[Step], text: str, results: list[str]) -> None:
-    """Sourced technologies, each in its first step only; never hardware, generic terms or the project's results."""
+    """Each sourced technology once, in its first step."""
     used: set[str] = set()
     for step in steps:
         kept = []
