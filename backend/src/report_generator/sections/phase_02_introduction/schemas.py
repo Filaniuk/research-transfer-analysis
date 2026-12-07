@@ -3,6 +3,8 @@ from typing import Literal
 from pydantic import BaseModel, Field
 from pydantic.json_schema import SkipJsonSchema
 
+from report_generator.sections.schemas import Term
+
 Kind = Literal["publications", "datasets", "software", "prototypes", "awards", "patents"]
 KINDS: tuple[Kind, ...] = Kind.__args__
 
@@ -29,15 +31,6 @@ class Stakeholders(BaseModel):
     government: Beneficiary = Field(description="The state: ministries, cities and public authorities")
     organizations: Beneficiary = Field(description="Companies, research institutions and associations")
     people: Beneficiary = Field(description="Citizens, road users, patients or workers")
-
-
-class Term(BaseModel):
-    term: str = Field(description="A technical term exactly as it appears in the texts above")
-    explanation: str = Field(description="What it means in plain words, at most 12 words")
-
-
-class Glossary(BaseModel):
-    terms: list[Term] = Field([], description="One per term, in the given order")
 
 
 class Item(BaseModel):

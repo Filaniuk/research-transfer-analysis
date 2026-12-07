@@ -7,8 +7,6 @@ from report_generator.context.schemas import Context
 from report_generator.llm import service as llm
 from report_generator.llm import web
 from report_generator.report.schemas import Report
-from report_generator.sections.phase_02_introduction.service import read
-from report_generator.sections.phase_02_introduction.utils import ended
 from report_generator.sections.phase_04_problems import prompts
 from report_generator.sections.phase_04_problems.schemas import (
     Advices,
@@ -28,12 +26,12 @@ from report_generator.sections.phase_04_problems.utils import (
     listed,
     merged,
     quote_of,
-    quoted,
     reviewed,
     sources,
     under_review,
 )
-from report_generator.sections.utils import fit, glossary, own_documents, plain, sheet, within_budget
+from report_generator.sections.service import fit, glossary
+from report_generator.sections.utils import ended, own_documents, plain, quoted, sheet, within_budget
 
 log = logging.getLogger(__name__)
 
@@ -60,7 +58,7 @@ def build(context: Context, report: Report) -> Problems:
         "steps": "\n".join(f"{n}. {step.title}: {step.text}" for n, step in enumerate(introduction.steps, 1)),
         "profile": sheet(report.profile),
     }
-    pages = read(list(dict.fromkeys(it.url for it in items if it.url))[:MAX_PAGES], {})
+    pages = web.read_results(list(dict.fromkeys(it.url for it in items if it.url))[:MAX_PAGES], {})
     project["pages"] = "\n\n".join(f"# Page: {url}\n{text[:PAGE_CHARS]}" for url, text in pages.items()) or "None."
     task = prompts.PROBLEMS_TASK.format(
         **project,
@@ -107,7 +105,7 @@ def build(context: Context, report: Report) -> Problems:
         advices, seen = web.research(task, Advices, ADVICE_SEARCHES)
         advise(problems | risks, advices.advice, seen, own)
         entries = [*problems.values(), *risks.values()]
-        credited(entries, read(list(dict.fromkeys(it.url for it in entries if it.url)), seen))
+        credited(entries, web.read_results(list(dict.fromkeys(it.url for it in entries if it.url)), seen))
         section.glossary += advices.glossary
     if dropped := [risk.title for risk in section.risks if not risk.suggestion]:
         log.info("problems: dropped risks %s, no suggestion how to prevent them", dropped)
@@ -163,5 +161,4 @@ def tidy(section: Problems, title: str) -> Problems:
     fit([(it, name, words) for it in items for name, words in WORDS.items() if getattr(it, name, None)])
     used = " ".join(getattr(it, name, None) or "" for it in items for name in WORDS if name != "source")
     section.glossary = glossary(section.glossary, used, title, GLOSSARY_LIMIT)
-    fit([(entry, "explanation", 12) for entry in section.glossary])
     return section

@@ -14,12 +14,11 @@ from report_generator.sections.phase_06_competition.schemas import (
     Offered,
     Profile,
 )
-from report_generator.sections.utils import EUROPE, Source, continued, plain, separate_pages
+from report_generator.sections.utils import EUROPE, MIN_QUOTE_WORDS, Source, holder, plain, separate_pages
 
 log = logging.getLogger(__name__)
 
 MAX_COMPETITORS = 12
-MIN_QUOTE_WORDS = 3
 MIN_TICKS = 2
 CORE_FEATURES = 5
 MAX_MARKET_FEATURES = 4
@@ -250,16 +249,7 @@ def located(findings: list[Finding], sources: list[Source], features: int) -> li
         if len(finding.quote.split()) < MIN_QUOTE_WORDS:
             log.info("competition: dropped finding on feature %d, %r is too short", finding.feature, finding.quote)
             continue
-        quote = plain(finding.quote)
-        source = next((source for source, text in zip(sources, texts) if quote and quote in text), None)
-        source = source or next(
-            (
-                source
-                for source, after, body, top in zip(sources, sources[1:], bodies, bodies[1:])
-                if (source.url, source.document) == (after.url, after.document) and continued(quote, body, top)
-            ),
-            None,
-        )
+        source = holder(plain(finding.quote), sources, texts, bodies)
         if source is None or not 1 <= finding.feature <= features:
             log.info("competition: dropped finding on feature %d, %r is in no source", finding.feature, finding.quote)
             continue

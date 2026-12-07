@@ -1,12 +1,10 @@
 import logging
 import re
 from collections import Counter, defaultdict
-from datetime import UTC, datetime
 
 from report_generator.llm.utils import SCHEME, host
-from report_generator.sections.phase_01_overview.utils import words
 from report_generator.sections.phase_02_introduction.schemas import KINDS, Beneficiary, Item, Output, Stakeholders, Step
-from report_generator.sections.utils import plain
+from report_generator.sections.utils import HOSTS, plain, proper, whole, words
 
 log = logging.getLogger(__name__)
 
@@ -15,32 +13,16 @@ HARDWARE = re.compile(r"\b(?:[CGT]PUs?|RTX|GTX)\b", re.IGNORECASE)
 CITATION = re.compile(r"\s*\[?https?://[^\s\]]+\]?")
 MAX_TECHNOLOGIES, MAX_ITEMS, MAX_NAME_WORDS, MAX_BARE_WORDS = 4, 12, 5, 3
 LINKED = ("datasets", "software")
-NO_ADDRESS = {"", "none", "null"}
 TITLE_WORDS, PROTOTYPE_WORDS, PASSAGE_CHARS = 8, 2, 1500
 LIST_SUFFIX = re.compile(r"\s+\|\s+[^|]*$")
-HOSTS = {"github.com": "software", "gitlab.com": "software", "arxiv.org": "publications"}
-ARXIV = re.compile(r"(?:ar5iv\.labs\.)?arxiv\.org/(?:pdf|html)/([^/?#]+?)(?:\.pdf)?$")
 GENERIC = {"llm", "llms", "ki", "ai", "kamera", "kameras", "sensor", "sensoren", "software", "motioncapture"}
-
-
-def address(url: str | None) -> str | None:
-    """Cleans up a link; None if there is none."""
-    url = None if url is None or url.strip().casefold() in NO_ADDRESS else url.strip()
-    url = url[url.rfind("//http") + 2 :] if url and "//http" in url else url
-    url = url.split("&")[0] if url and "?" not in url else url
-    return ARXIV.sub(r"arxiv.org/abs/\1", url) if url else url
-
-
-def proper(name: str) -> str:
-    """The capitalized words of a name, or all of them."""
-    return " ".join(word for word in name.split() if any(letter.isupper() for letter in word)) or name
 
 
 def names(name: str, text: str) -> bool:
     """Whether the text names the result."""
-    found, folded = words(proper(name)), text.casefold()
-    whole = bool(found) and all(re.search(rf"(?<!\w){re.escape(word)}(?!\w)", folded) for word in found)
-    return whole or (len(name.split()) > 1 and plain(name) in plain(text))
+    found = words(proper(name))
+    every = bool(found) and all(whole(word, text) for word in found)
+    return every or (len(name.split()) > 1 and plain(name) in plain(text))
 
 
 def fits(item: Item, url: str) -> bool:
@@ -215,8 +197,3 @@ def ranked(groups: Stakeholders) -> list[Beneficiary]:
 
 def uncited(text: str) -> str:
     return CITATION.sub("", text).strip()
-
-
-def ended(period: str | None) -> bool:
-    today = datetime.now(UTC)
-    return bool(period) and (int(period[-4:]), int(period[-7:-5])) < (today.year, today.month)

@@ -49,11 +49,10 @@ from report_generator.sections.phase_06_competition.utils import (
     ticked,
     written,
 )
+from report_generator.sections.service import fit, glossary
 from report_generator.sections.utils import (
     Source,
     batches,
-    fit,
-    glossary,
     in_parallel,
     own_documents,
     plain,
@@ -294,5 +293,4 @@ def tidy(section: Competition, title: str) -> Competition:
     )
     names = " ".join(f"{it.name} {it.headquarters}" for it in competitors)
     section.glossary = glossary(section.glossary, used, f"{title} {names}")
-    fit([(entry, "explanation", 12) for entry in section.glossary])
     return section

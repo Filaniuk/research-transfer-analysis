@@ -1,9 +1,9 @@
 import pytest
 
 from report_generator.context.schemas import Context
+from report_generator.llm import service as llm
 from report_generator.report.schemas import Report
 from report_generator.retrieval.schemas import Document, Page
-from report_generator.sections import utils
 from report_generator.sections.phase_00_profile.schemas import Fact, Profile
 from report_generator.sections.phase_01_overview.schemas import Overview, Person
 from report_generator.sections.phase_02_introduction.schemas import Introduction, Item, Logic, Output, Step
@@ -34,7 +34,7 @@ REPORT = Report(
 
 @pytest.fixture(autouse=True)
 def condense(monkeypatch):
-    monkeypatch.setattr(utils.llm, "condense", lambda texts: [" ".join(text.split()[:words]) for text, words in texts])
+    monkeypatch.setattr(llm, "condense", lambda texts: [" ".join(text.split()[:words]) for text, words in texts])
     monkeypatch.setattr(service.web, "gather", lambda queries: {})
     monkeypatch.setattr(service.web, "extract", lambda url: "")
 

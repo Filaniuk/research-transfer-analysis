@@ -24,9 +24,8 @@ from report_generator.sections.phase_05_business_models.utils import (
     scored,
     tempered,
 )
+from report_generator.sections.service import fit, glossary
 from report_generator.sections.utils import (
-    fit,
-    glossary,
     in_parallel,
     own_documents,
     plain,
@@ -137,5 +136,4 @@ def tidy(section: BusinessModels, title: str) -> BusinessModels:
         ]
     )
     section.glossary = glossary(section.glossary, used, title)
-    fit([(entry, "explanation", 12) for entry in section.glossary])
     return section

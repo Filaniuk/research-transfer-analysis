@@ -2,7 +2,8 @@ from typing import NamedTuple
 
 from pydantic import BaseModel, Field, field_validator
 
-from report_generator.sections.phase_02_introduction.schemas import Term
+from report_generator.sections.schemas import Term
+from report_generator.sections.utils import absolute
 
 
 class Capability(BaseModel):
@@ -60,12 +61,7 @@ class Candidate(BaseModel):
     url: str = Field(description="Its home page or the page of its competing offer, exactly as found")
     country: str = Field("", description="The ISO 3166-1 alpha-2 code of the country of its head office, e.g. 'DE'")
 
-    @field_validator("url")
-    @classmethod
-    def absolute(cls, url: str) -> str:
-        """Adds https:// to a bare site."""
-        url = url.strip()
-        return url if not url or url.startswith(("http://", "https://")) else f"https://{url}"
+    _absolute = field_validator("url")(absolute)
 
 
 class Market(BaseModel):

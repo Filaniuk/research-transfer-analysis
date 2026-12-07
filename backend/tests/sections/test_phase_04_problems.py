@@ -6,15 +6,7 @@ from report_generator.retrieval.schemas import Document, Page
 from report_generator.sections import utils
 from report_generator.sections.phase_00_profile.schemas import Profile
 from report_generator.sections.phase_01_overview.schemas import Overview, Person
-from report_generator.sections.phase_02_introduction.schemas import (
-    Glossary,
-    Introduction,
-    Item,
-    Logic,
-    Output,
-    Step,
-    Term,
-)
+from report_generator.sections.phase_02_introduction.schemas import Introduction, Item, Logic, Output, Step
 from report_generator.sections.phase_04_problems import prompts, service
 from report_generator.sections.phase_04_problems import utils as phase_utils
 from report_generator.sections.phase_04_problems.schemas import (
@@ -29,6 +21,7 @@ from report_generator.sections.phase_04_problems.schemas import (
     Review,
     Risk,
 )
+from report_generator.sections.schemas import Glossary, Term
 
 GUIDE = "https://bast.de/guideline"
 OWN = "https://arxiv.org/html/2401.00001v1"
@@ -370,7 +363,7 @@ def test_problems_skip_the_review_and_advice_when_the_sources_show_nothing(monke
         assert schema in (Findings, Difficulties), "nothing to search a solution for"
         return schema(), {}
 
-    monkeypatch.setattr(utils.llm, "complete", lambda *args, **kwargs: pytest.fail("no model call without research"))
+    monkeypatch.setattr(service.llm, "complete", lambda *args, **kwargs: pytest.fail("no model call without research"))
     monkeypatch.setattr(service.web, "research", research)
     monkeypatch.setattr(service.web, "extract", lambda url: "")
 

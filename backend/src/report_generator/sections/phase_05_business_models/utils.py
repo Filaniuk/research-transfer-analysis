@@ -1,9 +1,8 @@
 import logging
 import re
 
-from report_generator.sections.phase_04_problems.utils import quoted
 from report_generator.sections.phase_05_business_models.schemas import Asset, Bullet, Category, Model
-from report_generator.sections.utils import plain, verbatim
+from report_generator.sections.utils import plain, quoted, verbatim
 
 log = logging.getLogger(__name__)
 

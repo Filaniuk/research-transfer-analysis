@@ -11,7 +11,6 @@ from report_generator.sections.phase_02_introduction.schemas import (
     Logic,
     Output,
     Step,
-    Term,
 )
 from report_generator.sections.phase_03_relevant_articles.schemas import Article, RelevantArticles
 from report_generator.sections.phase_04_problems.schemas import Problem, Problems, Risk
@@ -25,6 +24,7 @@ from report_generator.sections.phase_05_business_models.schemas import (
 )
 from report_generator.sections.phase_06_competition.schemas import Check, Competition, Competitor, Feature
 from report_generator.sections.phase_07_market_path.schemas import Entry, Here, MarketPath
+from report_generator.sections.schemas import Term
 
 SITE = "https://iv.ee.hm.edu/walk-the-talk/"
 DACL = "https://openaccess.thecvf.com/dacl10k"

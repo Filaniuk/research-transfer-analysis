@@ -1,24 +1,22 @@
 import logging
 import math
 import re
+import unicodedata
 from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
 from typing import NamedTuple
 
 from report_generator import config
 from report_generator.context.schemas import Context
-from report_generator.evidence.service import plain, separate_pages
-from report_generator.llm import service as llm
 from report_generator.retrieval.schemas import Document
-from report_generator.sections import prompts as section_prompts
 from report_generator.sections.phase_00_profile import prompts
 from report_generator.sections.phase_00_profile.schemas import Fact, Profile
-from report_generator.sections.phase_02_introduction.schemas import Glossary, Term
+from report_generator.sections.schemas import Term
 
 log = logging.getLogger(__name__)
 
-# abbreviations (IFC), joined-up names (SuperGlue) and names with digits (YOLOv11)
 JARGON = re.compile(r"\b(?:[A-ZÄÖÜ]{2,}s?|[A-Za-z]*[a-z][A-Z]\w*|[A-Za-z]+\d\w*)\b")
 EVERYDAY = set(
     "ki eu usa gps pdf it tv co2 gmbh ag kg se deep-tech deeptech spin-off spin-offs start-up start-ups startup startups".split()
@@ -26,19 +24,42 @@ EVERYDAY = set(
 EU = set("AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE".split())
 EUROPE = EU | set("AD AL BA BY CH GB IS LI MC MD ME MK NO RS SM UA VA".split())
 MIN_PART = 6
+MIN_QUOTE_WORDS = 3
 HEADER_CHARS = 300
 CONTEXT_CHARS = 300
 MATERIAL_CHARS = 320_000
+TITLES = {"dr", "prof", "ing", "habil", "dipl", "phd", "msc"}
+HOSTS = {"github.com": "software", "gitlab.com": "software", "arxiv.org": "publications"}
+NO_ADDRESS = {"", "none", "null"}
+ARXIV = re.compile(r"(?:ar5iv\.labs\.)?arxiv\.org/(?:pdf|html)/([^/?#]+?)(?:\.pdf)?$")
+ELLIPSIS = re.compile(r"…|\.\.\.")
+REFERENCE = re.compile(r"\s*\([^()]*\)\s*$")
 
 
 class Source(NamedTuple):
-    """A text to quote from and where it stands; body is a document page's own text, without header and visuals."""
+    """A text to quote from and where it stands."""
 
     text: str
     url: str = ""
     document: str = ""
     page: int = 0
     body: str = ""
+
+
+def separate_pages(documents: list[Document]) -> str:
+    """The documents as one text, page by page."""
+    parts = []
+    for document in documents:
+        parts.append(f"# Document: {document.name}")
+        for page in document.pages:
+            parts.append(f"[page {page.number}]\n{page.text.strip()}".strip())
+            parts += [f"Visual ({v.kind}): {v.title}\n" + "\n".join(v.lines) for v in page.visuals]
+    return "\n\n".join(parts)
+
+
+def plain(text: str) -> str:
+    """Letters and digits only, lower case, so quotes match their source."""
+    return re.sub(r"[\W_]+", "", unicodedata.normalize("NFKC", text).casefold())
 
 
 def own_documents(context: Context, profile: Profile | None) -> list[Document]:
@@ -103,13 +124,73 @@ def verbatim(quote: str, text: str) -> bool:
     return bool(plain(quote)) and plain(quote) in text
 
 
+def parts(quote: str) -> list[str]:
+    """The parts of a quote between ellipses."""
+    return [plain(part) for part in ELLIPSIS.split(REFERENCE.sub("", quote))]
+
+
+def quoted(quote: str, text: str) -> bool:
+    """Whether every part of the quote is in the text."""
+    found = parts(quote)
+    return any(found) and all(part in text for part in found if part)
+
+
+def holder(quote: str, sources: list[Source], texts: list[str], bodies: list[str]) -> Source | None:
+    """The first source that holds the quote, also running onto the next page; all texts through plain()."""
+    source = next((source for source, text in zip(sources, texts) if quote and quote in text), None)
+    return source or next(
+        (
+            source
+            for source, after, body, top in zip(sources, sources[1:], bodies, bodies[1:])
+            if (source.url, source.document) == (after.url, after.document) and continued(quote, body, top)
+        ),
+        None,
+    )
+
+
 def continued(quote: str, page: str, after: str) -> bool:
-    """Whether the quote runs off the end of the page and goes on at the top of the next, below a running header at
-    most; all through plain()."""
+    """Whether the quote runs on from the end of the page to the next one."""
     for cut in range(len(quote) - MIN_PART, MIN_PART - 1, -1):
         if page.endswith(quote[:cut]):
             return quote[cut:] in after[: HEADER_CHARS + len(quote)]
     return False
+
+
+def words(name: str) -> set[str]:
+    """Name words without titles and initials."""
+    found = re.findall(r"[^\W\d_]{2,}", name)
+    return {
+        word.casefold() for word in found if word.casefold() not in TITLES and not (len(word) <= 2 and word.isupper())
+    }
+
+
+def proper(name: str) -> str:
+    """The capitalized words of a name, or all of them."""
+    return " ".join(word for word in name.split() if any(letter.isupper() for letter in word)) or name
+
+
+def whole(name: str, text: str) -> bool:
+    """Whether the text holds the whole name."""
+    return bool(name.strip()) and bool(re.search(rf"(?<!\w){re.escape(name.casefold())}(?!\w)", text.casefold()))
+
+
+def absolute(url: str) -> str:
+    """Adds https:// to a bare site."""
+    url = url.strip()
+    return url if not url or url.startswith(("http://", "https://")) else f"https://{url}"
+
+
+def address(url: str | None) -> str | None:
+    """Cleans up a link; None if there is none."""
+    url = None if url is None or url.strip().casefold() in NO_ADDRESS else url.strip()
+    url = url[url.rfind("//http") + 2 :] if url and "//http" in url else url
+    url = url.split("&")[0] if url and "?" not in url else url
+    return ARXIV.sub(r"arxiv.org/abs/\1", url) if url else url
+
+
+def ended(period: str | None) -> bool:
+    today = datetime.now(UTC)
+    return bool(period) and (int(period[-4:]), int(period[-7:-5])) < (today.year, today.month)
 
 
 def surroundings(text: str, quote: str) -> str:
@@ -120,7 +201,7 @@ def surroundings(text: str, quote: str) -> str:
 
 
 def batches(sources: list[Source], chars: int) -> list[list[Source]]:
-    """The sources in groups of at most chars characters of text, a longer source alone."""
+    """Splits the sources into groups of at most chars characters."""
     groups: list[list[Source]] = []
     size = 0
     for source in sources:
@@ -133,13 +214,13 @@ def batches(sources: list[Source], chars: int) -> list[list[Source]]:
 
 
 def in_parallel[T, R](function: Callable[[T], R], items: list[T]) -> list[R]:
-    """function of every item, LLM_WORKERS at a time, in the items' order."""
+    """Runs function on every item in parallel, keeping the order."""
     with ThreadPoolExecutor(config.LLM_WORKERS) as pool:
         return list(pool.map(function, items))
 
 
 def pieces(text: str, chars: int) -> list[str]:
-    """The text in parts of whole lines, each at most chars long unless one line alone is longer."""
+    """Splits the text into parts of whole lines, each at most chars long."""
     parts = [""]
     for line in text.splitlines(keepends=True):
         if parts[-1] and len(parts[-1]) + len(line) > chars:
@@ -148,29 +229,8 @@ def pieces(text: str, chars: int) -> list[str]:
     return [part for part in parts if part.strip()]
 
 
-def fit(fields: list[tuple[object, str, int]]) -> None:
-    """Rewrites each (owner, attribute, words) text over its word limit, never cut with '…'."""
-    texts = llm.condense([(getattr(owner, name), words) for owner, name, words in fields])
-    for (owner, name, _), text in zip(fields, texts):
-        setattr(owner, name, text)
-
-
-def glossary(entries: list[Term], texts: str, skip: str = "", limit: int = 5, prose: str | None = None) -> list[Term]:
-    """The terms the texts use, each once; jargon in the prose (default: texts) no entry covers is explained by the
-    model, names in skip are not."""
-    prose = prose or texts
-    entries = [entry for entry in entries if entry.term.casefold() not in EVERYDAY]
-    known = {entry.term.casefold() for entry in entries} | set(re.findall(r"\w+", skip.casefold()))
-    missing = [word for word in dict.fromkeys(JARGON.findall(prose)) if word.casefold() not in known | EVERYDAY]
-    if missing:
-        log.info("glossary: explaining %s", missing)
-        task = section_prompts.GLOSSARY_TASK.format(terms="\n".join(missing), texts=prose)
-        entries = entries + llm.complete([{"role": "user", "content": task}], Glossary, thinking=False).terms
-    return list({entry.term.casefold(): entry for entry in explained(entries, texts)}.values())[:limit]
-
-
 def explained(glossary: list[Term], texts: str) -> list[Term]:
-    """The terms found in the texts, each set to the whole word written there, exact spelling first."""
+    """The terms found in the texts, as written there."""
     used = []
     for entry in glossary:
         pattern = rf"{re.escape(entry.term)}\w*"

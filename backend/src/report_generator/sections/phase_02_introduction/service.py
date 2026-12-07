@@ -19,13 +19,10 @@ from report_generator.sections.phase_02_introduction.schemas import (
     Owned,
     Paper,
     Results,
-    Term,
     Verdicts,
 )
 from report_generator.sections.phase_02_introduction.utils import (
-    address,
     candidate,
-    ended,
     evidenced,
     first,
     fits,
@@ -38,9 +35,11 @@ from report_generator.sections.phase_02_introduction.utils import (
     unique,
     written,
 )
+from report_generator.sections.schemas import Term
+from report_generator.sections.service import fit, glossary
 from report_generator.sections.utils import (
-    fit,
-    glossary,
+    address,
+    ended,
     own_documents,
     pieces,
     plain,
@@ -56,7 +55,7 @@ TOPIC = (
     "Problem Ziel Ansatz Methode Ergebnis Veröffentlichung Publikation Datensatz Software Prototyp Demonstrator Nutzen"
 )
 INTRODUCTION_SEARCHES, OUTPUTS_SEARCHES, OUTPUTS_ROUNDS, RESULTS_PER_SEARCH = 10, 20, 4, 8
-EXCERPT_CHARS, PARALLEL_READS, CHECK_BATCH, MAX_READ = 1500, 8, 15, 20
+EXCERPT_CHARS, CHECK_BATCH, MAX_READ = 1500, 15, 20
 MAX_BENEFITS, MAX_LISTS, LIST_CHARS, OWNED_READINGS = 4, 4, 8000, 2
 LISTS = re.compile(r"/publi(?:cations?|kationen)", re.IGNORECASE)
 
@@ -131,12 +130,14 @@ def verified(items: list[Item], material: str, overview: Overview, seen: dict[st
         item.url = address(item.url)
     items = first(unique([item for item in items if not (item.planned and ended(period))]), MAX_READ)
     tried = {item.url for item in items if item.url}
-    pages = read(list(dict.fromkeys(item.url for item in items if item.url and fits(item, item.url))), seen)
+    pages = web.read_results(list(dict.fromkeys(item.url for item in items if item.url and fits(item, item.url))), seen)
     linked(items, pages)
     missing = [item for item in items if not item.url]
     for item in missing:
         item.url = address(candidate(item, seen, tried))
-    pages |= read(list(dict.fromkeys(item.url for item in missing if item.url and item.url not in pages)), seen)
+    pages |= web.read_results(
+        list(dict.fromkeys(item.url for item in missing if item.url and item.url not in pages)), seen
+    )
     linked(missing, pages)
     candidates = [*(item for item in items if item.url), *(item for item in items if not item.url)]
     foreign = judged(candidates, pages, overview.title, material)
@@ -144,21 +145,11 @@ def verified(items: list[Item], material: str, overview: Overview, seen: dict[st
     return grouped(evidenced(items, material, period[3:7] if period else None, overview.title))
 
 
-def read(urls: list[str], seen: dict[str, dict]) -> dict[str, str]:
-    """Reads each page, with its search result in front."""
-    with ThreadPoolExecutor(PARALLEL_READS) as pool:
-        texts = list(pool.map(web.extract, urls))
-    found = {url: f"{seen[url].get('title', '')}\n{seen[url]['content']}" for url in urls if url in seen}
-    return {
-        url: "\n".join(filter(None, [found.get(url), text])) for url, text in zip(urls, texts) if text or url in found
-    }
-
-
 def listed_publications(seen: dict[str, dict], title: str) -> tuple[list[Item], dict[str, str]]:
     """The project's publications from the publication lists that name it."""
     found = [url for url in seen if LISTS.search(url)]
     urls = [url for url in found if title.casefold() in f"{url} {seen[url].get('content', '')}".casefold()][:MAX_LISTS]
-    lists = read(urls, seen)
+    lists = web.read_results(urls, seen)
     parts = [(url, part) for url, text in lists.items() for part in pieces(text, LIST_CHARS)]
     with ThreadPoolExecutor(len(parts) or 1) as pool:
         found = [paper for papers in pool.map(lambda part: papers_on(*part, title), parts) for paper in papers]
@@ -254,5 +245,4 @@ def tidy(introduction: Introduction, material: str, title: str = "") -> Introduc
     technologies = " ".join(name for step in introduction.steps for name in step.technologies)
     entries = [*introduction.glossary, *(Term(term=it.name, explanation=it.about) for it in items if it.about)]
     introduction.glossary = glossary(entries, f"{prose} {technologies}", title, prose=prose)
-    fit([(entry, "explanation", 12) for entry in introduction.glossary])
     return introduction

@@ -5,9 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from pydantic import ValidationError
 
-from report_generator import config
 from report_generator.context.schemas import Context
-from report_generator.evidence.service import separate_pages
 from report_generator.llm import service as llm
 from report_generator.llm import web
 from report_generator.llm.utils import results_text
@@ -38,10 +36,8 @@ from report_generator.sections.phase_01_overview.utils import (
     known_institutions,
     known_people,
     linkedin_in,
-    loads,
     mentions,
     on_site,
-    page_html,
     passages,
     period_of,
     person_page,
@@ -54,11 +50,11 @@ from report_generator.sections.phase_01_overview.utils import (
     uncited,
     untitled,
     verified_email,
-    words,
     works_at,
     works_there,
 )
-from report_generator.sections.utils import fit, own_documents, sheet, within_budget
+from report_generator.sections.service import fit
+from report_generator.sections.utils import in_parallel, own_documents, separate_pages, sheet, within_budget, words
 
 log = logging.getLogger(__name__)
 
@@ -220,8 +216,7 @@ def contact(overview: Overview, material: str) -> None:
     domain = domain_of(overview.website) if overview.website else None
     where, read = own_pages(people, domain) if domain else ([[] for _ in people], page_html)
     entries = [*(it for it in people if not it.page), *overview.institutions]
-    with ThreadPoolExecutor(config.LLM_WORKERS) as pool:
-        found = list(pool.map(lambda it: looked_up(it, overview), entries))
+    found = in_parallel(lambda it: looked_up(it, overview), entries)
     text = material.casefold()
     searched: list[Person] = []
     for it, (answer, seen) in zip(entries, found):
@@ -310,3 +305,23 @@ def home_page(name: str, url: str | None) -> str | None:
         log.info("overview: dropped page %s of %r, it does not load", url, name)
         return None
     return url
+
+
+def page_html(url: str) -> str:
+    """The page's HTML; empty if it does not load."""
+    try:
+        return web.fetched(encoded(url)).decode("utf-8", "replace")
+    except (OSError, ValueError) as error:
+        log.info("overview: could not read %s (%s)", url, error)
+        return ""
+
+
+def loads(url: str, name: str | None = None) -> bool:
+    """Whether the page loads and, if a name is given, names them."""
+    body = plain_text(page_html(url))
+    if not body:
+        return False
+    if name and not mentions(body, name):
+        log.info("overview: dropped link %s, it does not name %s", url, name)
+        return False
+    return True

@@ -3,9 +3,8 @@ import re
 
 from report_generator.llm.utils import SCHEME, host
 from report_generator.report.schemas import Report
-from report_generator.sections.phase_02_introduction.utils import HOSTS, address
 from report_generator.sections.phase_03_relevant_articles.schemas import Article
-from report_generator.sections.utils import plain
+from report_generator.sections.utils import HOSTS, address, plain
 
 log = logging.getLogger(__name__)
 

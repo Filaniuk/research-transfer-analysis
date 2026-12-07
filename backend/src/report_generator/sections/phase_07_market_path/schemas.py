@@ -1,7 +1,7 @@
 from pydantic import BaseModel, Field, field_validator
 
-from report_generator.sections.phase_02_introduction.schemas import Term
-from report_generator.sections.phase_06_competition.schemas import Candidate
+from report_generator.sections.schemas import Term
+from report_generator.sections.utils import absolute
 
 
 class Help(BaseModel):
@@ -20,11 +20,7 @@ class Pick(BaseModel):
     does: str = Field(description="What it does or offers here, one plain German sentence, at most 20 words")
     quote: str = Field(description="The sentence or phrase of the results that shows it, at most 30 words, verbatim")
 
-    @field_validator("url")
-    @classmethod
-    def absolute(cls, url: str) -> str:
-        """Adds https:// to a bare site."""
-        return Candidate.absolute(url)
+    _absolute = field_validator("url")(absolute)
 
 
 class Bodies(BaseModel):

@@ -26,6 +26,7 @@ log = logging.getLogger(__name__)
 
 MAX_RESULTS = 5
 PARALLEL_SEARCHES = 10
+PARALLEL_READS = 8
 READ_PAGES = 5
 READ_CHARS = 12_000
 MIN_SCORE = 0.3
@@ -257,6 +258,16 @@ def extract_pages(urls: list[str]) -> dict[str, str]:
     """Reads up to 20 pages in parallel and returns their text by URL."""
     in_time(read_page, [url for url in urls[:20] if url not in pages_read], "reading")
     return {url: pages_read[url] for url in urls[:20] if url in pages_read}
+
+
+def read_results(urls: list[str], seen: dict[str, dict]) -> dict[str, str]:
+    """Reads each page, with its search result in front."""
+    with ThreadPoolExecutor(PARALLEL_READS) as pool:
+        texts = list(pool.map(extract, urls))
+    found = {url: f"{seen[url].get('title', '')}\n{seen[url]['content']}" for url in urls if url in seen}
+    return {
+        url: "\n".join(filter(None, [found.get(url), text])) for url, text in zip(urls, texts) if text or url in found
+    }
 
 
 def read_page(url: str) -> None:

@@ -6,14 +6,13 @@ from collections import Counter
 from collections.abc import Callable
 from urllib.parse import quote, unquote, urljoin, urlsplit
 
-from report_generator.llm import web
+from report_generator.llm.utils import TAG
 from report_generator.sections.phase_01_overview.schemas import Institution, Kpi, Person
-from report_generator.sections.utils import surroundings
+from report_generator.sections.utils import TITLES, surroundings, words
 
 log = logging.getLogger(__name__)
 
 ROLES = ("coordinator", "partner", "funder")
-TITLES = {"dr", "prof", "ing", "habil", "dipl", "phd", "msc"}
 DEGREE = re.compile(r",\s*(?:[MB]\.?\s?(?:Sc|Eng|A)\b\.?|Ph\.?\s?D\b\.?)")
 PARTICLES = {"von", "van", "de", "der", "den", "zu", "da", "di", "del", "la", "le"}
 UMLAUTS = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss"})
@@ -24,7 +23,6 @@ GENERIC = set(
 PERSON_PAGE = re.compile(r"kontakt|contact|phonebook|person|profil|team|mitarbeit|staff|people", re.IGNORECASE)
 OWN_PAGE = re.compile(r"detail|profil|/person/|/people/|/staff/|/~", re.IGNORECASE)
 ANCHOR = re.compile(r"<a\s[^>]*?href=[\"']([^\"']+)[\"'][^>]*>(.*?)</a>", re.IGNORECASE | re.DOTALL)
-TAG = re.compile(r"<[^>]+>")
 MAILTO = re.compile(r"mailto:([^\"'?\s>]+@[^\"'?\s>]+)")
 MAX_UNITS, MAX_ROWS, MAX_PASSAGES = 6, 8, 3
 KPI_VALUE = re.compile(
@@ -88,14 +86,6 @@ def checked(kpis: list[Kpi], material: str) -> list[Kpi]:
         else:
             log.info("overview: dropped KPI %s = %r (source %s)", kpi.label, kpi.value, kpi.source)
     return kept
-
-
-def words(name: str) -> set[str]:
-    """Name words without titles and initials."""
-    found = re.findall(r"[^\W\d_]{2,}", name)
-    return {
-        word.casefold() for word in found if word.casefold() not in TITLES and not (len(word) <= 2 and word.isupper())
-    }
 
 
 def named(name: str, text: str) -> bool:
@@ -431,32 +421,12 @@ def staff_page(name: str, urls: list[str], read: Callable[[str], str]) -> str | 
     return None
 
 
-def page_html(url: str) -> str:
-    """The page's HTML; empty if it does not load."""
-    try:
-        return web.fetched(encoded(url)).decode("utf-8", "replace")
-    except (OSError, ValueError) as error:
-        log.info("overview: could not read %s (%s)", url, error)
-        return ""
-
-
 def encoded(url: str) -> str:
     return quote(url, safe=":/?#[]@!$&'()*+,;=%~")
 
 
 def plain_text(page: str) -> str:
     return html.unescape(TAG.sub(" ", page)).casefold()
-
-
-def loads(url: str, name: str | None = None) -> bool:
-    """Whether the page loads and, if a name is given, names them."""
-    body = plain_text(page_html(url))
-    if not body:
-        return False
-    if name and not mentions(body, name):
-        log.info("overview: dropped link %s, it does not name %s", url, name)
-        return False
-    return True
 
 
 def linkedin_in(hits: list[dict], name: str, institution: str | None) -> str | None:

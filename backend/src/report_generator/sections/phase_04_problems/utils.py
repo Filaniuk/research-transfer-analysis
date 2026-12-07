@@ -4,17 +4,13 @@ from urllib.parse import urlparse
 
 from report_generator.llm.utils import host, results_text, shown
 from report_generator.retrieval.schemas import Document
-from report_generator.sections.phase_01_overview.utils import words
-from report_generator.sections.phase_02_introduction.utils import proper
 from report_generator.sections.phase_04_problems.schemas import Advice, Problem, Remaining, Risk
-from report_generator.sections.utils import plain, separate_pages
+from report_generator.sections.utils import REFERENCE, parts, proper, quoted, separate_pages, whole, words
 
 log = logging.getLogger(__name__)
 
 STATUSES = ("solved", "partial", "open")
 MAX_PROBLEMS, MAX_RISKS, PER_STEP, UNSOLVED_PER_SOURCE = 13, 4, 4, 3
-ELLIPSIS = re.compile(r"…|\.\.\.")
-REFERENCE = re.compile(r"\s*\([^()]*\)\s*$")
 ADDRESS = re.compile(r"https?://\S+")
 YEAR = re.compile(r"\b(?:19|20)\d{2}\b")
 CREDIT = re.compile(rf"\bet al\b\.?|{YEAR.pattern}", re.IGNORECASE)
@@ -69,17 +65,6 @@ def listed(entry: tuple[str, Problem]) -> str:
 
 def quote_of(item: Problem | Risk) -> str:
     return item.evidence if isinstance(item, Problem) else item.basis
-
-
-def parts(quote: str) -> list[str]:
-    """The parts of a quote between ellipses."""
-    return [plain(part) for part in ELLIPSIS.split(REFERENCE.sub("", quote))]
-
-
-def quoted(quote: str, text: str) -> bool:
-    """Whether every part of the quote is in the text."""
-    found = parts(quote)
-    return any(found) and all(part in text for part in found if part)
 
 
 def grounded_problems(problems: list[Problem], texts: dict[str, str], steps: list[str]) -> list[Problem]:
@@ -151,11 +136,6 @@ def credited(entries: list[Problem | Risk], pages: dict[str, str]) -> None:
         if entry.url and not (found and named):
             log.info("problems: dropped link %s, its page does not name %r", entry.url, entry.source)
             entry.source, entry.url = None, None
-
-
-def whole(name: str, text: str) -> bool:
-    """Whether the text holds the whole name."""
-    return bool(name.strip()) and bool(re.search(rf"(?<!\w){re.escape(name.casefold())}(?!\w)", text.casefold()))
 
 
 def advise(entries: dict[str, Problem | Risk], advice: list[Advice], seen: dict[str, dict], own: list[str]) -> None:

@@ -4,7 +4,8 @@ from report_generator.report.schemas import Report
 from report_generator.sections.phase_03_relevant_articles import prompts
 from report_generator.sections.phase_03_relevant_articles.schemas import RelevantArticles
 from report_generator.sections.phase_03_relevant_articles.utils import checked, own, results, topics
-from report_generator.sections.utils import fit, sheet, within_budget
+from report_generator.sections.service import fit
+from report_generator.sections.utils import sheet, within_budget
 
 SEARCHES = 20
 TOPIC = "related work state literature study method approach Stand Technik Literatur Studie Methode Ansatz"

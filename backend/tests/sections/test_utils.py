@@ -1,9 +1,9 @@
 from report_generator.context.schemas import Context
-from report_generator.evidence.service import separate_pages
-from report_generator.retrieval.schemas import Document, Page
+from report_generator.retrieval.schemas import Document, Page, Visual
 from report_generator.sections import utils
 from report_generator.sections.phase_00_profile.schemas import Profile
 from report_generator.sections.phase_00_profile.schemas import Source as DocumentSource
+from report_generator.sections.utils import separate_pages
 
 LIMITS = Page(number=1, text="Grenzen des Prototyps: Fehler bei Nässe.")
 THANKS = Page(number=2, text="Danksagung.")
@@ -55,6 +55,17 @@ def test_own_documents_are_all_documents_without_a_profile_or_when_all_are_marke
 
     assert utils.own_documents(OWN_CONTEXT, None) == [REPORT, CANVAS, WEBSITE]
     assert utils.own_documents(without_page, Profile(documents=background)) == [REPORT, CANVAS]
+
+
+def test_separate_pages_names_each_document_and_page_and_puts_visuals_after_the_page_text():
+    chart = Visual(kind="chart", title="Funding", lines=["| 2024 | 12 % |"])
+    document = Document(
+        name="workshop.pdf", pages=[Page(number=1, text=" Kunden "), Page(number=2, text="", visuals=[chart])]
+    )
+
+    assert separate_pages([document]) == (
+        "# Document: workshop.pdf\n\n[page 1]\nKunden\n\n[page 2]\n\nVisual (chart): Funding\n| 2024 | 12 % |"
+    )
 
 
 def test_documents_that_fit_the_budget_are_sent_as_they_are():

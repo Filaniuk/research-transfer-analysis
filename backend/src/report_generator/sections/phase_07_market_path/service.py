@@ -7,6 +7,7 @@ from report_generator.context.schemas import Context
 from report_generator.llm import service as llm
 from report_generator.llm import web
 from report_generator.report.schemas import Report
+from report_generator.sections import logos
 from report_generator.sections.phase_07_market_path import prompts
 from report_generator.sections.phase_07_market_path.schemas import (
     Bodies,
@@ -28,10 +29,10 @@ from report_generator.sections.phase_07_market_path.utils import (
     placed,
     proven,
     readable,
-    tidy,
     titled,
 )
-from report_generator.sections.utils import line, own_documents, plain, separate_pages, within_budget
+from report_generator.sections.service import fit, glossary
+from report_generator.sections.utils import in_parallel, line, own_documents, plain, separate_pages, within_budget
 
 log = logging.getLogger(__name__)
 
@@ -49,6 +50,7 @@ MAX_INVESTORS = 8
 MIN_INVESTORS = 3
 MAX_COMPANIES = 12
 MIN_COMPANIES = 6
+DOES_WORDS = 20
 
 
 def build(context: Context, report: Report) -> MarketPath:
@@ -142,15 +144,13 @@ def checked(
 def read(picks: list[Pick]) -> dict[str, dict]:
     """Reads the picks' own pages as text."""
     urls = list(dict.fromkeys(it.url for it in picks if it.url.startswith("http")))
-    with ThreadPoolExecutor(config.LLM_WORKERS) as pool:
-        texts = list(pool.map(web.opened, urls))
+    texts = in_parallel(web.opened, urls)
     return {url: {"content": text} for url, page in zip(urls, texts) if page and (text := readable(page))}
 
 
 def requoted(picks: list[Pick], seen: dict[str, dict], read: dict[str, dict]) -> list[Pick]:
     """Quotes again from its own page every pick whose quote is not found."""
-    with ThreadPoolExecutor(config.LLM_WORKERS) as pool:
-        return list(pool.map(lambda pick: requote(pick, seen, read), picks))
+    return in_parallel(lambda pick: requote(pick, seen, read), picks)
 
 
 def requote(pick: Pick, seen: dict[str, dict], read: dict[str, dict]) -> Pick:
@@ -165,8 +165,7 @@ def requote(pick: Pick, seen: dict[str, dict], read: dict[str, dict]) -> Pick:
 
 def live(entries: list[Entry]) -> list[Entry]:
     """The entries whose link answers, linked to their own site where possible."""
-    with ThreadPoolExecutor(config.LLM_WORKERS) as pool:
-        return [it for it in pool.map(owned, entries) if it]
+    return [it for it in in_parallel(owned, entries) if it]
 
 
 def owned(entry: Entry) -> Entry | None:
@@ -204,3 +203,16 @@ def standing(context: Context, report: Report) -> Here:
     if not (here := placed(answer, facts, seen, texts)).stage:
         log.warning("market path: the project is placed on no step, no quote stands in its facts or the results")
     return here
+
+
+def tidy(section: MarketPath, title: str) -> MarketPath:
+    """Adds logos, fits the texts to their word limits and explains their terms."""
+    every: list[Entry] = [*section.bodies, *section.investors, *section.companies]
+    mine = [it for it in every if it.own]
+    for it, icon in zip(mine, in_parallel(logos.logo, [it.url for it in mine])):
+        it.logo = icon
+    fit([(it, "does", DOES_WORDS) for it in every])
+    used = " ".join(it.does for it in every)
+    called = " ".join(it.name for it in every)
+    section.glossary = glossary(section.glossary, used, f"{title} {called}")
+    return section

@@ -1,7 +1,7 @@
 from pydantic import BaseModel, Field, model_validator
 from pydantic.json_schema import SkipJsonSchema
 
-from report_generator.sections.phase_02_introduction.schemas import Term
+from report_generator.sections.schemas import Term
 
 
 class Asset(BaseModel):

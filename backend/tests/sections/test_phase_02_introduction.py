@@ -20,10 +20,10 @@ from report_generator.sections.phase_02_introduction.schemas import (
     Results,
     Stakeholders,
     Step,
-    Term,
     Verdict,
     Verdicts,
 )
+from report_generator.sections.schemas import Term
 from report_generator.sections.utils import plain
 
 DOCUMENTS = [Document(name="antrag.pdf", pages=[Page(number=1, text="DARE stärkt Europas Autonomie ab 2024")])]
@@ -445,7 +445,6 @@ def test_the_results_explain_their_own_names_in_the_glossary(monkeypatch):
         raise AssertionError("no model call for a term a result explains")
 
     monkeypatch.setattr(service.llm, "complete", complete)
-    monkeypatch.setattr(utils.llm, "complete", complete)
     vex = Item(kind="prototypes", name="VEX", about="Vektorrecheneinheit für Supercomputer")
     introduction = Introduction(
         summary="S", logic=LOGIC, status="VEX läuft.", outputs=[Output(kind="prototypes", items=[vex])]
@@ -513,7 +512,7 @@ def test_a_link_given_to_two_results_stays_with_the_one_its_page_names(monkeypat
 
 
 def test_an_ar5iv_page_is_linked_at_its_arxiv_abstract():
-    assert phase_utils.address("https://ar5iv.labs.arxiv.org/html/1803.10892") == "https://arxiv.org/abs/1803.10892"
+    assert utils.address("https://ar5iv.labs.arxiv.org/html/1803.10892") == "https://arxiv.org/abs/1803.10892"
 
 
 def test_a_link_glued_onto_another_address_is_read_at_its_own(monkeypatch):
@@ -674,8 +673,8 @@ def test_a_paper_listed_under_two_titles_counts_once_with_its_link(monkeypatch):
 
 
 def test_none_written_as_an_address_is_no_address_and_a_list_suffix_no_part_of_a_title():
-    assert phase_utils.address("none") is None
-    assert phase_utils.address(" null ") is None
+    assert utils.address("none") is None
+    assert utils.address(" null ") is None
     [publications] = phase_utils.grouped([Item(kind="publications", name="Semantic Segmentation | Request PDF")])
     assert publications.items[0].name == "Semantic Segmentation"
 

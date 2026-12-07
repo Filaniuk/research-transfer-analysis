@@ -6,10 +6,9 @@ import pytest
 from report_generator.context.schemas import Context
 from report_generator.report.schemas import Report
 from report_generator.retrieval.schemas import Document, Page
-from report_generator.sections import logos, utils
+from report_generator.sections import logos
 from report_generator.sections.phase_00_profile.schemas import Fact, Profile, Source
 from report_generator.sections.phase_01_overview.schemas import Institution, Overview
-from report_generator.sections.phase_02_introduction.schemas import Term
 from report_generator.sections.phase_05_business_models.schemas import Asset, BusinessModels
 from report_generator.sections.phase_06_competition.schemas import Competition, Competitor
 from report_generator.sections.phase_07_market_path import prompts, service
@@ -24,7 +23,8 @@ from report_generator.sections.phase_07_market_path.schemas import (
     Requote,
     Standing,
 )
-from report_generator.sections.phase_07_market_path.utils import PUBLIC, UNION, kept, tidy
+from report_generator.sections.phase_07_market_path.utils import PUBLIC, UNION, kept
+from report_generator.sections.schemas import Term
 
 EXIST = "https://www.exist.example/"
 EIC = "https://eic.example/"
@@ -76,7 +76,9 @@ def body(name, url, country, quote, steps):
 
 @pytest.fixture(autouse=True)
 def offline(monkeypatch):
-    monkeypatch.setattr(utils.llm, "condense", lambda texts: [" ".join(text.split()[:words]) for text, words in texts])
+    monkeypatch.setattr(
+        service.llm, "condense", lambda texts: [" ".join(text.split()[:words]) for text, words in texts]
+    )
     monkeypatch.setattr(service.web, "fetched", lambda url: b"<html></html>")
     monkeypatch.setattr(service.llm, "complete", lambda messages, schema, thinking=True: schema())
 
@@ -193,7 +195,7 @@ def test_only_an_entry_on_its_own_site_gets_the_logo_of_that_site(monkeypatch):
     )
     monkeypatch.setattr(logos, "logo", lambda url: f"logo of {url}")
 
-    tidied = tidy(section, "Titel")
+    tidied = service.tidy(section, "Titel")
 
     assert [it.logo for it in tidied.companies] == ["logo of https://www.werke.example/", ""]
 

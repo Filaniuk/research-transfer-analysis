@@ -1,15 +1,14 @@
 import logging
 
 from report_generator.context.schemas import Context
-from report_generator.evidence.service import separate_pages
 from report_generator.llm import service as llm
 from report_generator.llm import web
 from report_generator.llm.utils import results_text
 from report_generator.report.schemas import Report
 from report_generator.sections.phase_00_profile import prompts
-from report_generator.sections.phase_00_profile.schemas import Findings, Profile, Reading
-from report_generator.sections.phase_00_profile.utils import own_facts, quoted, supported, topics
-from report_generator.sections.utils import line, within_budget
+from report_generator.sections.phase_00_profile.schemas import Check, Fact, Findings, Profile, Reading
+from report_generator.sections.phase_00_profile.utils import own_facts, quoted, topics
+from report_generator.sections.utils import line, separate_pages, within_budget
 
 log = logging.getLogger(__name__)
 
@@ -65,3 +64,16 @@ def build(context: Context, report: Report) -> Profile:
     unknown = [topic for topic in prompts.TOPICS if topic not in found]
     log.info("profile: %d facts, unknown: %s", len(facts), ", ".join(unknown) or "nothing")
     return Profile(documents=reading.documents, website=website, facts=facts, gaps=unknown)
+
+
+def supported(facts: list[Fact], name: str) -> list[Fact]:
+    """Keeps facts whose quote really says what the fact claims."""
+    if not facts:
+        return []
+    listed = "\n".join(f'{number}. {fact.topic}: {fact.value} — "{fact.quote}"' for number, fact in enumerate(facts, 1))
+    task = prompts.CHECK_TASK.format(name=name, topics=topics(), facts=listed)
+    rejected = {it.number: it.reason for it in llm.complete([{"role": "user", "content": task}], Check).rejected}
+    for number, reason in rejected.items():
+        if 0 < number <= len(facts):
+            log.info("profile: dropped %s %r, %s", facts[number - 1].topic, facts[number - 1].value, reason)
+    return [fact for number, fact in enumerate(facts, 1) if number not in rejected]

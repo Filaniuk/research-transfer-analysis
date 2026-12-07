@@ -2,23 +2,18 @@ import html
 import logging
 import re
 from collections.abc import Sequence
-from concurrent.futures import ThreadPoolExecutor
 
-from report_generator import config
-from report_generator.llm.utils import host, results_text, shown
-from report_generator.sections import logos
+from report_generator.llm.utils import TAG, host, results_text, shown
 from report_generator.sections.phase_00_profile.schemas import Fact
-from report_generator.sections.phase_06_competition.schemas import Check, Competitor, Finding
-from report_generator.sections.phase_06_competition.utils import located
+from report_generator.sections.phase_06_competition.schemas import Competitor
 from report_generator.sections.phase_07_market_path import prompts
-from report_generator.sections.phase_07_market_path.schemas import Entry, Here, MarketPath, Pick, Standing
-from report_generator.sections.utils import EU, Source, fit, glossary, plain, verbatim
+from report_generator.sections.phase_07_market_path.schemas import Entry, Here, Pick, Standing
+from report_generator.sections.utils import EU, MIN_QUOTE_WORDS, Source, holder, plain, verbatim
 
 log = logging.getLogger(__name__)
 
 UNION = EU | {"EU"}
 PUBLIC = {"DE", "EU"}
-DOES_WORDS = 20
 MAX_STEPS = 3
 TITLE = re.compile(r"<title[^>]*>(.*?)</title>", re.IGNORECASE | re.DOTALL)
 SMALL = set("the of for and und der die das de la le".split())
@@ -28,7 +23,6 @@ GENERIC = (
 )
 FILLER = {"home", "startseite", "welcome", "willkommen"}
 HIDDEN = re.compile(r"<(script|style|noscript)\b.*?</\1\s*>", re.IGNORECASE | re.DOTALL)
-TAG = re.compile(r"<[^>]+>")
 LINKED = re.compile(r"\s*\[https?://[^\]\s]*\]\s*$")
 
 
@@ -69,7 +63,7 @@ def placed(answer: Standing, facts: list[Fact], seen: dict[str, dict], documents
     if not proof:
         log.info("market path: step %d not placed, %r is in no document fact or result", answer.stage, quote)
         return Here()
-    return Here(stage=answer.stage, quote=proof[0].quote, source=proof[0].url)
+    return Here(stage=answer.stage, quote=quote, source=proof.url)
 
 
 def acquainted(name: str, documents: str) -> bool:
@@ -114,16 +108,18 @@ def kept(
                 country=code,
                 steps=backed(pick, on),
                 does=pick.does,
-                quote=proof[0].quote,
-                source=proof[0].url,
+                quote=" ".join(pick.quote.split()),
+                source=proof.url,
             )
         )
     return entries[:limit]
 
 
-def proven(quote: str, sources: list[Source]) -> list[Check]:
-    """The quote with the first source holding it; empty if none does."""
-    return located([Finding(feature=1, quote=quote)], sources, 1)
+def proven(quote: str, sources: list[Source]) -> Source | None:
+    """The first source holding the quote; None if none does or the quote is too short."""
+    if len(quote.split()) < MIN_QUOTE_WORDS:
+        return None
+    return holder(plain(quote), sources, [plain(it.text) for it in sources], [plain(it.body) for it in sources])
 
 
 def kin(name: str, url: str, other: str, address: str) -> bool:
@@ -173,17 +169,3 @@ def titled(name: str, page: str) -> bool:
     if not shown - FILLER:
         return True
     return acronym(name) in shown or named(name, title)
-
-
-def tidy(section: MarketPath, title: str) -> MarketPath:
-    every: list[Entry] = [*section.bodies, *section.investors, *section.companies]
-    with ThreadPoolExecutor(config.LLM_WORKERS) as pool:
-        mine = [it for it in every if it.own]
-        for it, icon in zip(mine, pool.map(logos.logo, (it.url for it in mine))):
-            it.logo = icon
-    fit([(it, "does", DOES_WORDS) for it in every])
-    used = " ".join(it.does for it in every)
-    called = " ".join(it.name for it in every)
-    section.glossary = glossary(section.glossary, used, f"{title} {called}")
-    fit([(entry, "explanation", 12) for entry in section.glossary])
-    return section
