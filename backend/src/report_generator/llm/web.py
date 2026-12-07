@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 from report_generator import config
 from report_generator.llm import prompts
 from report_generator.llm import service as llm
-from report_generator.llm.utils import format_result
+from report_generator.llm.utils import format_result, html_text
 
 log = logging.getLogger(__name__)
 
@@ -52,16 +52,16 @@ class Plan(BaseModel):
 
 
 def research[T: BaseModel](
-    task: str, schema: type[T], max_searches: int, results: int = MAX_RESULTS, rounds: int = 3
+    task: str, schema: type[T], max_searches: int, results: int = MAX_RESULTS, rounds: int = 3, thinking: bool = True
 ) -> tuple[T, dict[str, dict]]:
-    """Researches the task on the web; reuses a cached answer if there is one."""
+    """Researches the task on the web, or returns the cached answer."""
     key = hashlib.sha256(f"{schema.__name__}\n{max_searches}\n{results}\n{rounds}\n{task}".encode()).hexdigest()
     path = config.LOCAL_DATA_DIR / "research" / f"{key}.json"
     if path.exists():
         log.info("web %s: reusing the answer of an earlier run", schema.__name__)
         kept = json.loads(path.read_text())
         return schema.model_validate(kept["answer"]), kept["seen"]
-    answer, seen = investigate(task, schema, max_searches, results, rounds)
+    answer, seen = investigate(task, schema, max_searches, results, rounds, thinking)
     if seen:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps({"answer": answer.model_dump(mode="json"), "seen": seen}, ensure_ascii=False))
@@ -74,9 +74,9 @@ def forget() -> None:
 
 
 def investigate[T: BaseModel](
-    task: str, schema: type[T], max_searches: int, results: int = MAX_RESULTS, rounds: int = 3
+    task: str, schema: type[T], max_searches: int, results: int = MAX_RESULTS, rounds: int = 3, thinking: bool = True
 ) -> tuple[T, dict[str, dict]]:
-    """Searches and reads pages for a few rounds, then answers the task from what it found."""
+    """Searches and reads pages for a few rounds, then answers the task."""
     seen: dict[str, dict] = {}
     read: set[str] = set()
     searches, start, name = 0, time.monotonic(), schema.__name__
@@ -108,7 +108,7 @@ def investigate[T: BaseModel](
             seen[url] = {**seen.get(url, {"url": url, "title": url}), "content": text[:READ_CHARS]}
     material = "\n\n".join(map(format_result, seen.values())) or "None."
     prompt = prompts.ANSWER_PROMPT.format(today=today, task=task, results=material)
-    answer = llm.complete([{"role": "user", "content": prompt}], schema)
+    answer = llm.complete([{"role": "user", "content": prompt}], schema, thinking=thinking)
     log.info(
         "web %s: answered after %d searches and %d pages in %.1f s", name, searches, len(read), time.monotonic() - start
     )
@@ -126,13 +126,14 @@ def gather(queries: list[str], results: int = MAX_RESULTS) -> dict[str, dict]:
 
 
 def in_time[T, R](function: Callable[[T], R], items: list[T], what: str) -> list[R | None]:
-    """Runs function on all items in parallel; an item not done within TIMEOUT gets None."""
+    """Runs function on all items in parallel; an item that takes too long gets None."""
     pool = ThreadPoolExecutor(PARALLEL_SEARCHES)
     running = [pool.submit(function, item) for item in items]
-    finished, _ = wait(running, timeout=TIMEOUT)
+    deadline = TIMEOUT * -(-len(items) // PARALLEL_SEARCHES)
+    finished, _ = wait(running, timeout=deadline)
     pool.shutdown(wait=False, cancel_futures=True)
     if late := [item for item, future in zip(items, running) if future not in finished]:
-        log.warning("web: skipped %s %s, no answer within %s s", what, late, TIMEOUT)
+        log.warning("web: skipped %s %s, no answer within %s s", what, late, deadline)
     return [future.result() if future in finished else None for future in running]
 
 
@@ -148,7 +149,7 @@ def readable(seen: dict[str, dict]) -> list[str]:
 
 
 def numbered(seen: dict[str, dict], addresses: list[str]) -> str:
-    """Numbers the results and links, so the model picks pages by number instead of writing URLs."""
+    """Numbers the results and links so the model can pick pages by number."""
     results = "\n\n".join(f"{number}. {format_result(hit)}" for number, hit in enumerate(seen.values(), 1)) or "None."
     links = "\n".join(f"{number}. {url}" for number, url in enumerate(addresses[len(seen) :], len(seen) + 1))
     return f"{results}\n\n# Links in them\n{links}" if links else results
@@ -169,7 +170,7 @@ def searched(query: str, results: int = MAX_RESULTS, domains: tuple[str, ...] = 
 
 @functools.lru_cache(maxsize=1024)
 def search(query: str, results: int = MAX_RESULTS, domains: tuple[str, ...] = ()) -> list[dict]:
-    """Searches the web and returns the relevant results, only from the given domains if any."""
+    """Searches the web and returns the relevant results."""
     payload = {"query": query, "max_results": results, "include_published_date": True}
     if domains:
         payload["include_domains"] = list(domains)
@@ -194,7 +195,7 @@ def crawled_pages(url: str) -> list[str]:
 
 
 def sitemap_pages(url: str, files: int = 6) -> list[str]:
-    """Lists the pages from the site's sitemaps, reading at most `files` sitemap files."""
+    """Lists the pages from the site's sitemaps."""
     root = home(url)
     try:
         queue = DECLARED.findall(fetched(f"{root}robots.txt").decode("utf-8", "replace"))
@@ -229,7 +230,7 @@ def home(url: str) -> str:
 
 
 def fetched(url: str, limit: int = MAX_FETCH_BYTES) -> bytes:
-    """Downloads a page or file; raises ValueError if it is larger than limit bytes."""
+    """Downloads a page or file of at most limit bytes."""
     request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; report-generator)"})
     with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
         data = response.read(limit + 1)
@@ -265,10 +266,13 @@ def read_page(url: str) -> None:
 
 
 def extract(url: str) -> str:
-    """Returns the text of a page: via Siftdog, PDFs via PyMuPDF, else via Tavily."""
+    """Returns the text of a web page or PDF."""
     if not url.startswith(("http://", "https://")):
         return ""
     text, failed = raw(siftdog, url)
+    if "pdf" not in failed.lower() and len(own := html_page(url)) > len(text):
+        log.info("web: read %s from its HTML, Siftdog gave %d chars", url, len(text))
+        text = own
     if not text and "pdf" in failed.lower():
         text = read_pdf(url)
     if not text and config.TAVILY_API_KEY:
@@ -288,6 +292,16 @@ def raw(service: Callable[[str, dict], dict], url: str) -> tuple[str, str]:
         return "", str(error)
     failed = " ".join(str(it.get("error", "")) for it in found.get("failed_results", []))
     return (found["results"][0]["raw_content"] if found["results"] else ""), failed
+
+
+def html_page(url: str) -> str:
+    """The visible text of a page's HTML; '' if it fails."""
+    try:
+        data = fetched(url)
+    except (OSError, ValueError) as error:
+        log.info("web: could not download %s: %s", url, error)
+        return ""
+    return "" if data.startswith(b"%PDF") else html_text(data.decode("utf-8", "replace"))
 
 
 def read_pdf(url: str) -> str:

@@ -23,11 +23,16 @@ class Answer(BaseModel):
     urls: list[str]
 
 
+def offline(url, limit=web.MAX_FETCH_BYTES):
+    raise OSError("offline")
+
+
 @pytest.fixture(autouse=True)
 def data_dir(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "LOCAL_DATA_DIR", tmp_path)
     monkeypatch.setattr(config, "TAVILY_API_KEY", "")
     monkeypatch.setattr(web, "pages_read", {})
+    monkeypatch.setattr(web, "fetched", offline)
 
 
 def test_the_first_round_keeps_a_third_of_the_searches_and_a_round_that_plans_nothing_ends_the_research(monkeypatch):
@@ -56,6 +61,20 @@ def test_the_first_round_keeps_a_third_of_the_searches_and_a_round_that_plans_no
     assert "[https://riscv.org/about] About RISC-V\nfree to use" in asked[2][1]
     assert answer == Answer(royalty_free=True, urls=[RISCV["url"]])
     assert list(seen) == [RISCV["url"]]
+
+
+def test_research_without_thinking_answers_without_thinking_too(monkeypatch):
+    asked = []
+
+    def complete(messages, schema, thinking=True):
+        asked.append((schema, thinking))
+        return web.Plan() if schema is web.Plan else Answer(royalty_free=True, urls=[])
+
+    monkeypatch.setattr(web.llm, "complete", complete)
+
+    web.research("Is RISC-V royalty-free?", Answer, 3, thinking=False)
+
+    assert asked == [(web.Plan, False), (Answer, False)]
 
 
 def test_a_later_round_reads_pages_of_the_results_in_full_once_and_searches_again(monkeypatch, caplog):
@@ -140,10 +159,20 @@ def test_a_search_batch_waits_no_longer_than_its_deadline_and_keeps_what_came_in
     assert time.monotonic() - start < 1
     assert list(found) == ["https://riscv.org/fast"]
     assert "skipped searching ['slow'], no answer within 0.2 s" in caplog.text
-    # the skipped search still runs; it ends here, not after the test, where its log line would go astray
+    # let the skipped search end inside the test
     released.set()
     answered.wait(2)
     time.sleep(0.05)
+
+
+def test_a_batch_larger_than_the_parallel_searches_gets_a_deadline_per_wave(monkeypatch):
+    monkeypatch.setattr(web, "TIMEOUT", 0.2)
+    monkeypatch.setattr(web, "PARALLEL_SEARCHES", 2)
+    monkeypatch.setattr(web, "search", lambda query, results, domains: time.sleep(0.15) or [{**RISCV, "url": query}])
+
+    found = web.gather(["a", "b", "c"])
+
+    assert list(found) == ["a", "b", "c"]
 
 
 def test_reading_pages_waits_no_longer_than_its_deadline_and_keeps_what_came_in(monkeypatch, caplog):
@@ -165,7 +194,7 @@ def test_reading_pages_waits_no_longer_than_its_deadline_and_keeps_what_came_in(
     assert time.monotonic() - start < 1
     assert texts == {"https://acme.example/fast": "Text of https://acme.example/fast"}
     assert "skipped reading ['https://acme.example/slow'], no answer within 0.2 s" in caplog.text
-    # the skipped read still runs; it ends here, not after the test, where it would write to the next test's pages
+    # let the skipped read end inside the test
     released.set()
     answered.wait(2)
     time.sleep(0.05)
@@ -262,7 +291,7 @@ def test_search_asks_siftdog_for_the_given_number_of_full_snippets_and_keeps_onl
 
 
 def answering(monkeypatch, answers):
-    """Each request gets the next of answers, an exception raised; returns the requests as (url, body, key)."""
+    """Answers each request with the next answer; returns the requests."""
     asked = []
 
     def urlopen(request, timeout):
@@ -387,6 +416,43 @@ def test_extract_returns_the_page_text_or_nothing_when_the_page_cannot_be_read(m
 
     assert web.extract("https://hm.edu/project") == "x" * web.MAX_PAGE_CHARS
     assert web.extract("https://hm.edu/gone") == ""
+
+
+PROJECT_HTML = b"""<html><head><title>Projekt</title><style>.x{color:red}</style></head><body>
+<nav><a href="/">Start</a></nav><script>var tracking = 1;</script>
+<h1>MUSTER</h1><dl><dt>Laufzeit:</dt><dd>01.03.2024 - 28.02.2030</dd>
+<dt>Projektleitung:</dt><dd>Prof. Dr. Erika Muster</dd></dl>
+<p>Das Projekt baut offene Prozessoren &amp; Werkzeuge.</p>
+<h2>Projektpartner</h2><ul><li>Universit&auml;t Beispielstadt</li><li>Muster GmbH</li></ul></body></html>"""
+
+
+def test_a_page_siftdog_reads_only_in_part_is_read_from_its_html(monkeypatch):
+    answering(monkeypatch, [{"results": [{"url": "https://uni.example/p", "raw_content": "Das Projekt baut."}]}])
+    monkeypatch.setattr(web, "fetched", lambda url, limit=web.MAX_FETCH_BYTES: PROJECT_HTML)
+
+    text = web.extract("https://uni.example/p")
+
+    assert "Laufzeit:\n01.03.2024 - 28.02.2030" in text
+    assert "Projektleitung:\nProf. Dr. Erika Muster" in text
+    assert "Das Projekt baut offene Prozessoren & Werkzeuge." in text
+    assert "Universität Beispielstadt\nMuster GmbH" in text
+    assert "tracking" not in text
+    assert "color" not in text
+
+
+def test_a_long_page_siftdog_reads_only_in_part_is_read_from_its_html_too(monkeypatch):
+    html = b"<html><body><p>" + b"Partner " * 1000 + b"</p><p>Projekttraeger: Muster GmbH</p></body></html>"
+    answering(monkeypatch, [{"results": [{"url": "https://uni.example/p", "raw_content": "Partner " * 600}]}])
+    monkeypatch.setattr(web, "fetched", lambda url, limit=web.MAX_FETCH_BYTES: html)
+
+    assert "Projekttraeger: Muster GmbH" in web.extract("https://uni.example/p")
+
+
+def test_a_page_siftdog_reads_more_of_than_its_html_shows_keeps_siftdogs_text(monkeypatch):
+    answering(monkeypatch, [{"results": [{"url": "https://uni.example/p", "raw_content": "Text " * 1000}]}])
+    monkeypatch.setattr(web, "fetched", lambda url, limit=web.MAX_FETCH_BYTES: b"<html><body>Text</body></html>")
+
+    assert web.extract("https://uni.example/p") == ("Text " * 1000)
 
 
 @pytest.mark.parametrize("url", ["none", "", "/relative/page", "mailto:info@hm.edu"])
