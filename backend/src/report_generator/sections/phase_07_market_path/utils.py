@@ -5,7 +5,6 @@ from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 
 from report_generator import config
-from report_generator.evidence.service import plain
 from report_generator.llm.utils import host, results_text, shown
 from report_generator.sections import logos
 from report_generator.sections.phase_00_profile.schemas import Fact
@@ -13,7 +12,7 @@ from report_generator.sections.phase_06_competition.schemas import Check, Compet
 from report_generator.sections.phase_06_competition.utils import located
 from report_generator.sections.phase_07_market_path import prompts
 from report_generator.sections.phase_07_market_path.schemas import Entry, Here, MarketPath, Pick, Standing
-from report_generator.sections.utils import EU, Source, fit, glossary, verbatim
+from report_generator.sections.utils import EU, Source, fit, glossary, plain, verbatim
 
 log = logging.getLogger(__name__)
 
@@ -30,6 +29,7 @@ GENERIC = (
 FILLER = {"home", "startseite", "welcome", "willkommen"}
 HIDDEN = re.compile(r"<(script|style|noscript)\b.*?</\1\s*>", re.IGNORECASE | re.DOTALL)
 TAG = re.compile(r"<[^>]+>")
+LINKED = re.compile(r"\s*\[https?://[^\]\s]*\]\s*$")
 
 
 def results(seen: dict[str, dict]) -> list[Source]:
@@ -37,7 +37,7 @@ def results(seen: dict[str, dict]) -> list[Source]:
 
 
 def pages(pick: Pick, seen: dict[str, dict], read: dict[str, dict] | None = None) -> list[Source]:
-    """Results and read pages naming the pick (also as 'EIC') or from its site."""
+    """The results and read pages about the pick."""
     site, letters = host(pick.url), acronym(pick.name)
 
     def naming(text: str) -> bool:
@@ -47,7 +47,7 @@ def pages(pick: Pick, seen: dict[str, dict], read: dict[str, dict] | None = None
 
 
 def named(name: str, text: str) -> bool:
-    """Every distinctive word of the name is a word of the text: 'DB InfraGO' names DB InfraGO AG."""
+    """Whether the text holds every distinctive word of the name."""
     words = [word for word in re.findall(r"\w+", name.casefold()) if word not in GENERIC]
     if not words:
         return name.casefold() in text.casefold()
@@ -55,19 +55,27 @@ def named(name: str, text: str) -> bool:
     return all(word in shown for word in words)
 
 
-def placed(answer: Standing, facts: list[Fact], seen: dict[str, dict]) -> Here:
-    """The step, sourced by a document fact holding its quote, else a result; a fact's URL is never trusted."""
+def placed(answer: Standing, facts: list[Fact], seen: dict[str, dict], documents: dict[str, str] | None = None) -> Here:
+    """The step with the source that holds its quote."""
     if not 1 <= answer.stage <= len(prompts.STEPS):
         return Here()
-    quote = " ".join(answer.quote.split())
+    quote = " ".join(LINKED.sub("", answer.quote).split())
     held = (fact for fact in facts if not fact.source.startswith("http") and verbatim(quote, plain(fact.quote)))
     if fact := next(held, None):
         return Here(stage=answer.stage, quote=quote, source=fact.source)
+    if name := next((name for name, text in (documents or {}).items() if verbatim(quote, text)), None):
+        return Here(stage=answer.stage, quote=quote, source=name)
     proof = proven(quote, results(seen))
     if not proof:
         log.info("market path: step %d not placed, %r is in no document fact or result", answer.stage, quote)
         return Here()
     return Here(stage=answer.stage, quote=proof[0].quote, source=proof[0].url)
+
+
+def acquainted(name: str, documents: str) -> bool:
+    """Whether the documents name the company."""
+    letters = acronym(name)
+    return named(name, documents) or (len(letters) > 1 and letters in re.findall(r"\w+", documents.casefold()))
 
 
 def names(entries: Sequence[Entry | Competitor]) -> set[str]:
@@ -84,7 +92,7 @@ def kept(
     skip: set[str] = frozenset(),
     read: dict[str, dict] | None = None,
 ) -> list[Entry]:
-    """Shown, verbatim-quoted picks from the countries, not skipped, one per organisation, up to limit."""
+    """The picks with a verbatim quote, one per organisation, up to limit."""
     found = results_text(seen).casefold()
     entries: list[Entry] = []
     for pick in picks:
@@ -119,7 +127,7 @@ def proven(quote: str, sources: list[Source]) -> list[Check]:
 
 
 def kin(name: str, url: str, other: str, address: str) -> bool:
-    """Same organisation: same site, one name in the other, or initials ('DB')."""
+    """Whether two entries are the same organisation."""
     site, other_site = host(url), host(address)
     if site == other_site or site.endswith(f".{other_site}") or other_site.endswith(f".{site}"):
         return True
@@ -127,7 +135,7 @@ def kin(name: str, url: str, other: str, address: str) -> bool:
 
 
 def starts(name: str, other: str) -> bool:
-    """Whether the other name starts with the name's initials: 'DB Systemtechnik' for Deutsche Bahn."""
+    """Whether the other name starts with the name's initials."""
     return len(acronym(name)) > 1 and re.findall(r"\w+", other.casefold())[:1] == [acronym(name)]
 
 
@@ -137,7 +145,7 @@ def ours(name: str, institutions: list[str]) -> bool:
 
 
 def acronym(name: str) -> str:
-    """Initials without filler words and legal forms: 'db' for Deutsche Bahn AG."""
+    """A name's initials without filler words and legal forms."""
     return "".join(word[0] for word in re.findall(r"\w+", name.casefold()) if word not in SMALL | LEGAL)
 
 
@@ -158,7 +166,7 @@ def backed(pick: Pick, sources: list[Source]) -> list[int]:
 
 
 def titled(name: str, page: str) -> bool:
-    """Title names it, by words or initials; a title naming nothing passes."""
+    """Whether the title names it."""
     found = TITLE.search(page)
     title = html.unescape(found.group(1)).casefold() if found else ""
     shown = set(re.findall(r"\w+", title))

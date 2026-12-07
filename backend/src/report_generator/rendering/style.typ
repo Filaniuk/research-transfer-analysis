@@ -124,6 +124,7 @@
     col-does: "Was das Unternehmen tut",
     col-steps: "Schritte",
     entry-kinds: (organisation: "Organisation", programme: "Programm", investor: "Geldgeber", company: "Unternehmen"),
+    contact: "Bereits im Kontakt",
     path-steps: (
       (title: "Rechte und Reife klären", goal: "Wem gehören die Ergebnisse? Was soll geschützt werden?"),
       (title: "Technik prüfen und vorführen", goal: "Einen Prototyp bauen, der außerhalb des Labors funktioniert."),
@@ -247,6 +248,7 @@
     col-does: "What the company does",
     col-steps: "Steps",
     entry-kinds: (organisation: "Organisation", programme: "Programme", investor: "Investor", company: "Company"),
+    contact: "Already in contact",
     path-steps: (
       (title: "Clarify rights and readiness", goal: "Who owns the results? What should be protected?"),
       (title: "Test and demonstrate the technology", goal: "Build a prototype that works outside the lab."),

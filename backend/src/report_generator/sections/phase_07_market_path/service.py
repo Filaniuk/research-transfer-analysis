@@ -1,5 +1,6 @@
 import logging
 from concurrent.futures import ThreadPoolExecutor
+from typing import NamedTuple
 
 from report_generator import config
 from report_generator.context.schemas import Context
@@ -20,6 +21,7 @@ from report_generator.sections.phase_07_market_path.schemas import (
 from report_generator.sections.phase_07_market_path.utils import (
     PUBLIC,
     UNION,
+    acquainted,
     kept,
     names,
     pages,
@@ -29,18 +31,24 @@ from report_generator.sections.phase_07_market_path.utils import (
     tidy,
     titled,
 )
-from report_generator.sections.utils import line
+from report_generator.sections.utils import line, own_documents, plain, separate_pages, within_budget
 
 log = logging.getLogger(__name__)
 
-BODY_SEARCHES = 16
+TOPIC = (
+    "validation pilot prototype test trial demonstrator status progress partner industry transfer "
+    "Validierung Pilot Prototyp Erprobung Demonstrator Stand Fortschritt Partner Industrie Transfer"
+)
+BODY_SEARCHES = 14
 INVESTOR_SEARCHES = 16
-COMPANY_SEARCHES = 30
-STANDING_SEARCHES = 5
-RESULTS_PER_SEARCH = 8
+COMPANY_SEARCHES = 20
+STANDING_SEARCHES = 10
+RESULTS_PER_SEARCH = 5
 MAX_BODIES = 7
 MAX_INVESTORS = 8
+MIN_INVESTORS = 3
 MAX_COMPANIES = 12
+MIN_COMPANIES = 6
 
 
 def build(context: Context, report: Report) -> MarketPath:
@@ -58,21 +66,29 @@ def build(context: Context, report: Report) -> MarketPath:
         "institutions": institutions,
         "steps": prompts.STEPS_LISTED,
         "rivals": ", ".join(it.name for it in competitors) or "none",
+        "tried": "none",
     }
     tasks = (
-        (prompts.BODY_TASK.format(**base), Bodies, BODY_SEARCHES),
-        (prompts.INVESTOR_TASK.format(**base), Bodies, INVESTOR_SEARCHES),
-        (prompts.COMPANY_TASK.format(**base), Firms, COMPANY_SEARCHES),
+        (prompts.BODY_TASK.format(**base), Bodies, BODY_SEARCHES, True),
+        (prompts.INVESTOR_TASK.format(**base), Bodies, INVESTOR_SEARCHES, True),
+        (prompts.COMPANY_TASK.format(**base), Firms, COMPANY_SEARCHES, True),
     )
     with ThreadPoolExecutor(config.LLM_WORKERS) as pool:
-        here = pool.submit(standing, report)
+        here = pool.submit(standing, context, report)
         (bodies, found), (funds, backed), (firms, seen) = pool.map(
-            lambda task: web.research(*task, RESULTS_PER_SEARCH), tasks
+            lambda task: web.research(*task[:3], RESULTS_PER_SEARCH, thinking=task[3]), tasks
         )
     public = checked(bodies.entries, found, PUBLIC, MAX_BODIES, skip={it.name for it in overview.institutions})
-    investors = checked(funds.entries, backed, UNION, MAX_INVESTORS, "investor", names(public))
-    companies = checked(firms.entries, seen, UNION, MAX_COMPANIES, "company", names(competitors))
-    public, investors, companies = live(public), live(investors), live(companies)
+    investors = live(checked(funds.entries, backed, UNION, MAX_INVESTORS, "investor", names(public)))
+    if len(investors) < MIN_INVESTORS:
+        investors += again(INVESTORS, base, funds.entries, investors, names(public))
+    companies = live(checked(firms.entries, seen, UNION, MAX_COMPANIES, "company", names(competitors)))
+    if len(companies) < MIN_COMPANIES:
+        companies += again(COMPANIES, base, firms.entries, companies, names(competitors))
+    public = live(public)
+    documents = separate_pages(own_documents(context, report.profile))
+    for it in companies:
+        it.contact = acquainted(it.name, documents)
     if not (public or investors or companies):
         raise RuntimeError("market path: nothing passed the checks, the section is not saved; run again")
     section = MarketPath(
@@ -85,6 +101,31 @@ def build(context: Context, report: Report) -> MarketPath:
     return tidy(section, overview.title)
 
 
+class Kind(NamedTuple):
+    name: str
+    task: str
+    schema: type[Bodies | Firms]
+    searches: int
+    most: int
+    least: int
+
+
+INVESTORS = Kind("investor", prompts.INVESTOR_TASK, Bodies, INVESTOR_SEARCHES, MAX_INVESTORS, MIN_INVESTORS)
+COMPANIES = Kind("company", prompts.COMPANY_TASK, Firms, COMPANY_SEARCHES, MAX_COMPANIES, MIN_COMPANIES)
+
+
+def again(kind: Kind, base: dict[str, str], tried: list[Pick], kept: list[Entry], skip: set[str]) -> list[Entry]:
+    """Searches once more for the kind, without the names tried."""
+    log.info("market path: only %d %s entries passed the checks, searching again", len(kept), kind.name)
+    task = kind.task.format(**base | {"tried": ", ".join(it.name for it in tried)})
+    answer, seen = web.research(task, kind.schema, kind.searches, RESULTS_PER_SEARCH)
+    skip = skip | names(kept) | names(tried)
+    found = live(checked(answer.entries, seen, UNION, kind.most - len(kept), kind.name, skip))
+    if len(kept) + len(found) < kind.least:
+        log.warning("market path: only %d %s entries passed the checks", len(kept) + len(found), kind.name)
+    return found
+
+
 def checked(
     picks: list[Pick],
     seen: dict[str, dict],
@@ -93,13 +134,13 @@ def checked(
     kind: str = "",
     skip: set[str] = frozenset(),
 ) -> list[Entry]:
-    """kept() after reading the picks' own pages and quoting again from them."""
+    """kept() after reading the picks' own pages."""
     pages = read(picks)
     return kept(requoted(picks, seen, pages), seen, countries, limit, kind, skip, pages)
 
 
 def read(picks: list[Pick]) -> dict[str, dict]:
-    """The picks' own pages as text; costs no search credits."""
+    """Reads the picks' own pages as text."""
     urls = list(dict.fromkeys(it.url for it in picks if it.url.startswith("http")))
     with ThreadPoolExecutor(config.LLM_WORKERS) as pool:
         texts = list(pool.map(web.opened, urls))
@@ -107,7 +148,7 @@ def read(picks: list[Pick]) -> dict[str, dict]:
 
 
 def requoted(picks: list[Pick], seen: dict[str, dict], read: dict[str, dict]) -> list[Pick]:
-    """Quotes again, from its own page, every pick whose quote stands nowhere."""
+    """Quotes again from its own page every pick whose quote is not found."""
     with ThreadPoolExecutor(config.LLM_WORKERS) as pool:
         return list(pool.map(lambda pick: requote(pick, seen, read), picks))
 
@@ -129,7 +170,7 @@ def live(entries: list[Entry]) -> list[Entry]:
 
 
 def owned(entry: Entry) -> Entry | None:
-    """Links its own home page, else its quote's page; a programme keeps its page; None if both are dead."""
+    """Links the entry's home page, else its quote's page; None if both are dead."""
     url = entry.url if entry.kind == "programme" else web.home(entry.url)
     page = web.opened(url)
     if page is not None and (entry.kind == "programme" or titled(entry.name, page)):
@@ -142,14 +183,24 @@ def owned(entry: Entry) -> Entry | None:
     return entry.model_copy(update={"url": entry.source, "own": False})
 
 
-def standing(report: Report) -> Here:
-    """The step the project is in, from its facts and a short web search, with the quote that shows it."""
+def standing(context: Context, report: Report) -> Here:
+    """The project's current step, with the quote that shows it."""
     facts = report.profile.facts if report.profile else []
+    mine = own_documents(context, report.profile)
+    texts = {document.name: plain(separate_pages([document])) for document in mine}
+    if context.project_url and context.project_page:
+        texts[context.project_url] = plain(context.project_page)
     task = prompts.STANDING_TASK.format(
         title=report.overview.title,
         subtitle=report.overview.subtitle,
         steps=prompts.STEPS_LISTED,
+        status=report.introduction.status if report.introduction else "unknown",
         facts="\n".join(map(line, facts)) or "none",
+        url=context.project_url or "",
+        page=context.project_page or "(none)",
+        documents=within_budget(mine, TOPIC) or "none",
     )
     answer, seen = web.research(task, Standing, STANDING_SEARCHES, RESULTS_PER_SEARCH)
-    return placed(answer, facts, seen)
+    if not (here := placed(answer, facts, seen, texts)).stage:
+        log.warning("market path: the project is placed on no step, no quote stands in its facts or the results")
+    return here

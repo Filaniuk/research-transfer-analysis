@@ -230,6 +230,7 @@ REPORT = Report(
                 does="Stellt Testchips für erste Prototypen bereit.",
                 quote="q",
                 source=INFINEON,
+                contact=True,
             )
         ],
     ),
@@ -438,8 +439,10 @@ def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
         "UNTERNEHMEN · DE",
         "Stellt Testchips für erste Prototypen bereit.",
         "Verkauf und Wachstum",
+        "BEREITS IM KONTAKT",
     )
     assert all(text in seventh for text in path)
+    assert seventh.count("BEREITS IM KONTAKT") == 1
     assert seventh.count("BELEG") == 1
     assert not any(text in seventh for text in ("HIER STEHT", "WER GEBRAUCHT", "GELD UND FÖRDERUNG", "BESCHRIEBEN"))
     assert {IESE, FUND, INFINEON} <= market_links

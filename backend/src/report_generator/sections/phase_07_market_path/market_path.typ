@@ -46,6 +46,7 @@
         link(it.url, who(logo(it), [
           #text(weight: "bold")[#it.name~#text(size: small, fill: accent)[↗]] \
           #label(text-labels.entry-kinds.at(it.kind) + " · " + it.country)
+          #if it.at("contact", default: false) [\ #label(text-labels.contact, fill: accent)]
         ])),
         it.does,
         ..if steps { (it.steps.map(step-badge).join(h(0.3em)),) },

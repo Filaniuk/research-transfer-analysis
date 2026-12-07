@@ -87,13 +87,14 @@ Prefer investors that invest in the project's field or in deep tech from researc
 research spin-outs, also public-private ones, and the venture arms of large companies in the project's field. Only
 investors that take shares in return; never grants, public programmes or public bodies (they are listed elsewhere).
 Germany is the default country: search Germany first, then the rest of the Union. Never one outside the Union.
+These were suggested before, never list them: {tried}.
 
 - entries: at least 8 and at most 10, the best fit first, each with """
     + ENTRY
     + """, country (the ISO 3166-1 alpha-2
   code of its head office), """
     + STEPS_RULE
-    + """, does (what it invests in or offers, one sentence, at most 20 words,
+    + """, does (what it invests in or offers, in German, one sentence, at most 20 words,
   starting with a verb) and quote (the one sentence or phrase of the results that shows it, at most 30 words, copied
   verbatim, character for character; a slogan does not count).
 """
@@ -109,27 +110,21 @@ product? For a German transfer report read by a general audience.
     + """
 
 Think of the large, well-known companies that would use the product in their own work or business, as customers or pilot
-partners of a university spin-out: those that own, maintain or build what it is applied to (e.g. many buildings, plants,
-sites, networks or structures), and those whose services it would improve; not those that only use it, e.g. run trains
-on a network others own. Prefer the biggest and best-known ones: groups in the leading stock indices of their country
-and the largest state-owned and municipal companies. One entry per corporate group, named as
-the parent group (e.g. 'Deutsche Bahn', not 'DB Systemtechnik' or 'DB Regio'); never a subsidiary, business unit or
-regional company of a group, and never two entries of one group. Only companies whose own pages or the
-results state that they do the work the product serves (e.g. inspecting, maintaining or planning what it is applied
-to). Give a mix of state-owned or municipal companies (for example a railway, motorway, port, city or utility company)
-and large private corporations (for example a construction, real-estate, energy, telecom, automotive or industrial group
-that owns many such sites); at most 3 of the same kind of business (for example 3 railway companies). Never small firms
-or start-ups. Never a company
-that offers a similar product or service itself, whether listed here or not (known competitors: {rivals}), and never
-law firms, consultancies, investors, funds, authorities or ministries. Germany is the default country: search first
-for the largest German owners in each fitting kind of business (for example the national railway, a city's utility
-company, a telecom, automotive or energy group) and list them first; at least 7 entries from Germany, then the rest of
-the Union. Never one outside the Union.
+partners of a university spin-out: those that build, run or depend on what the product is applied to, and those whose
+products or services it would improve. Prefer the biggest and best-known ones: groups in the leading stock indices of
+their country and the largest state-owned and municipal companies. One entry per corporate group, named as the parent
+group (e.g. 'Deutsche Bahn', not 'DB Systemtechnik' or 'DB Regio'); never a subsidiary, business unit or regional company
+of a group, and never two entries of one group. Only companies whose own pages or the results state that they do the
+work the product serves. At most 3 of the same kind of business. Never small firms or start-ups. Never a company that
+offers a similar product or service itself, whether listed here or not (known competitors: {rivals}), and never law
+firms, consultancies, investors, funds, authorities or ministries. Germany is the default country: list German
+companies first, then the rest of the Union. Never one outside the Union.
+These were suggested before, never list them: {tried}.
 
-- entries: at least 12 and at most 16, the best fit first, each with """
+- entries: up to 12, but at least 6 the best fit first, only those the results support, each with """
     + ENTRY
     + """, country (the ISO 3166-1
-  alpha-2 code of its head office), does (what the company does that the product would serve, one sentence, at most 20
+  alpha-2 code of its head office), does (what the company does that the product would serve, in German, one sentence, at most 20
   words, starting with a verb in the third person singular, e.g. 'Betreibt …' or 'Hält … instand') and quote (the one sentence or phrase
   of the results that shows it, at most 30 words, copied verbatim, character for character; a slogan does not count;
   never written from memory, since a quote the results do not hold drops the company).
@@ -147,20 +142,33 @@ here: {does}
 {page}"""
 
 STANDING_TASK = """In which step on the way from research to market is the research project "{title}" ({subtitle})
-now? Below are the steps and the checked facts about the project. Search the web for its current state: a prototype
-used outside the lab, pilots with customers, patents, a licence or spin-out company, investors, sales.
+now? Below are the steps, a summary of the project's current state, the checked facts, the project page and the
+project's own documents: read them first, then search the web for what they lack: a prototype used outside the lab,
+pilots with customers, patents, a licence or spin-out company, investors, sales.
 
-A step counts only when a fact or a search result states that this project itself has done or is doing that step's
-work. The funding of the research itself (a research grant, its budget or duration, a funded research project) shows no
-step: it pays for the research, not for the way to market. Goals and plans show no step either. Choose the latest step
-shown this way; never guess.
+Always place the project on one step: the latest step whose work a fact or a search result states this project itself
+has done or is doing, e.g. results tested on a real building or with a partner show step 2, an assessment of what is
+new or protectable shows step 1. The funding of the research itself (a research grant, its budget or duration, a
+funded research project) and goals or plans show no step. A running research project that shows nothing later is on
+step 1 or 2: choose the one its results and tests best show.
 
-- stage: the step's number, 0 if nothing shows one.
-- quote: the one sentence of the facts or the search results that shows it, at most 30 words, copied verbatim,
-  character for character; empty if stage is 0.
+- stage: the step's number, 1 to 6.
+- quote: the one sentence of the facts, the project page, the documents or the search results that shows it, at most
+  30 words, copied verbatim, character for character in its own language, without a source link; never translated,
+  shortened or written yourself. Never quote the summary of the current state: it was written for this report and is
+  no source; find the sentence it rests on.
 
 # Steps
 {steps}
 
+# Summary of the current state (no source, never quote it)
+{status}
+
 # Facts
-{facts}"""
+{facts}
+
+# Project page {url}
+{page}
+
+# Documents
+{documents}"""

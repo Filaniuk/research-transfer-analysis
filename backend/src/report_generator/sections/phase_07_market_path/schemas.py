@@ -1,6 +1,7 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from report_generator.sections.phase_02_introduction.schemas import Term
+from report_generator.sections.phase_06_competition.schemas import Candidate
 
 
 class Help(BaseModel):
@@ -18,6 +19,12 @@ class Pick(BaseModel):
     steps: list[Help] = Field([], description="At most 3 steps it helps with most, the most important first")
     does: str = Field(description="What it does or offers here, one plain German sentence, at most 20 words")
     quote: str = Field(description="The sentence or phrase of the results that shows it, at most 30 words, verbatim")
+
+    @field_validator("url")
+    @classmethod
+    def absolute(cls, url: str) -> str:
+        """Adds https:// to a bare site."""
+        return Candidate.absolute(url)
 
 
 class Bodies(BaseModel):
@@ -37,7 +44,7 @@ class Requote(BaseModel):
 
 
 class Standing(BaseModel):
-    stage: int = Field(description="The number of the step the project is in, 0 if nothing shows it")
+    stage: int = Field(description="The number of the step the project is in, 1 to 6")
     quote: str = Field("", description="The sentence of the facts or results that shows it, at most 30 words, verbatim")
 
 
@@ -48,6 +55,7 @@ class Entry(BaseModel):
     country: str
     logo: str = ""
     own: bool = Field(True, description="Whether url is on its own site, whose logo it may show")
+    contact: bool = Field(False, description="Whether the project's documents name it")
     steps: list[int] = []
     does: str
     quote: str
