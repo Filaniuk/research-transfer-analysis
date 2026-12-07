@@ -1,13 +1,16 @@
 import logging
+import math
 import re
+from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from typing import NamedTuple
 
 from report_generator import config
-from report_generator.evidence.service import plain
+from report_generator.evidence.service import plain, separate_pages
 from report_generator.llm import service as llm
 from report_generator.llm.utils import shown
+from report_generator.retrieval.schemas import Document
 from report_generator.sections import prompts as section_prompts
 from report_generator.sections.phase_00_profile import prompts
 from report_generator.sections.phase_00_profile.schemas import Fact, Profile
@@ -25,6 +28,7 @@ EUROPE = EU | set("AD AL BA BY CH GB IS LI MC MD ME MK NO RS SM UA VA".split())
 MIN_PART = 6
 HEADER_CHARS = 300
 CONTEXT_CHARS = 300
+MATERIAL_CHARS = 320_000
 
 
 class Source(NamedTuple):
@@ -45,6 +49,39 @@ def sheet(profile: Profile) -> str:
         facts="\n".join(map(line, profile.facts)) or "none",
         gaps=", ".join(profile.gaps) or "nothing",
     )
+
+
+def within_budget(documents: list[Document], topic: str, chars: int = MATERIAL_CHARS) -> str:
+    """All documents as one text, cut to the pages that best match the topic."""
+    whole = separate_pages(documents)
+    if len(whole) <= chars:
+        return whole
+    pages = [(document, page) for document in documents for page in document.pages]
+    texts = [separate_pages([document.model_copy(update={"pages": [page]})]) for document, page in pages]
+    found = [stems(text) & stems(topic) for text in texts]
+    spread = Counter(word for words in found for word in words)
+    scores = [sum(math.log(len(pages) / spread[word]) for word in words) for words in found]
+    web = [document.name.startswith("http") for document, _ in pages]
+    picked, named, size = set(), set(), -2
+    for index in sorted(range(len(pages)), key=lambda index: (not web[index], -scores[index])):
+        document, page = pages[index]
+        header = len(f"# Document: {document.name}")
+        cost = len(texts[index]) - header + (header + 2 if document.name not in named else 0)
+        if web[index] or size + cost <= chars:
+            picked.add(id(page))
+            named.add(document.name)
+            size += cost
+    chosen = [
+        document.model_copy(update={"pages": [p for p in document.pages if id(p) in picked]}) for document in documents
+    ]
+    text = separate_pages(chosen)
+    log.info("material: %d of %d pages, %d of %d chars", len(picked), len(pages), len(text), len(whole))
+    return text
+
+
+def stems(text: str) -> set[str]:
+    # ponytail: six-letter prefixes stand in for a stemmer (Grenze/Grenzen); a real one if ranking falls short
+    return {word[:6] for word in re.findall(r"\w{4,}", text.casefold())}
 
 
 def line(fact: Fact) -> str:

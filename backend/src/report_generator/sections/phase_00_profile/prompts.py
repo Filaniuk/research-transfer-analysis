@@ -17,11 +17,19 @@ TOPICS = {
 DOCUMENTS_TASK = """Read the documents a user uploaded about a research project, which they call "{title}", and collect
 the facts about the project itself for its fact sheet.
 
-- documents: for each document its name, what kind it is ('proposal', 'report', 'paper', 'presentation', 'website' or
-  'other') and what it is about in at most 12 words.
+- documents: every document below, none left out, each with its name exactly as given, what kind it is ('proposal',
+  'report', 'paper', 'presentation', 'website' or 'other'), what it is about in at most 12 words, and own: true only if
+  it is mainly about this project itself (its proposal, reports, slides, its own papers or page); false if it is
+  background the user added about other projects, companies, products or the field, e.g. a competitor's business
+  model, a market study, a paper by others or a briefing on the field, also when it mentions this project.
 - facts: every fact about the project on these topics, one entry per fact: topic, the value in short, source (the
   document name and page) and quote (the sentence stating it, copied verbatim from the document):
 {topics}
+- The project page below is the project's own source and outranks the documents: take every fact it states, e.g. the
+  period, the project lead, the institutions, the funding and every partner it lists, each with its line from the page
+  as the quote and the page's URL as the source.
+- Facts only from the project page and the documents about this project itself, never from background documents: the
+  authors of a paper by others or the staff of another company are not the project's team.
 - One fact per person, partner, goal and result, each with the sentence or list line that names it; never combine
   several sentences into one quote.
 - Write each name as the documents do; never complete an initial to a first name: the author line 'Fröhlich, D.'
@@ -30,14 +38,14 @@ the facts about the project itself for its fact sheet.
 - Only what the documents state about this project. Methods and experiments are not project facts; a dataset, tool or
   work of others that the project only uses is not one of its outputs.
 
+# Project page {url}
+{page}
+
 # Documents
 {documents}"""
 
-PAGE_TASK = """Find the web page of the research project "{name}": the project's own website, or its page at a
-participating institution or at the funding body. What the documents say about it:
-{known}
-
-Give its URL exactly as in the search results, or none if you cannot find a page about this project."""
+DOCUMENTS_AGAIN = """Your answer lists no document. Answer again: every document above with its own flag, and every fact
+the project page and the project's own documents state."""
 
 WEB_TASK = """Complete the fact sheet of the research project "{name}" for a German research report. The documents
 already state the facts below; find the missing ones on the web.

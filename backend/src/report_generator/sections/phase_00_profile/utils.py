@@ -3,13 +3,13 @@ import logging
 from report_generator.evidence.service import plain
 from report_generator.llm import service as llm
 from report_generator.sections.phase_00_profile import prompts
-from report_generator.sections.phase_00_profile.schemas import Check, Fact
+from report_generator.sections.phase_00_profile.schemas import Check, Fact, Source
 
 log = logging.getLogger(__name__)
 
 
 def quoted(facts: list[Fact], material: str) -> list[Fact]:
-    """Facts on a known topic whose quote appears in the material, word for word."""
+    """Keeps facts whose quote stands word for word in the material."""
     text = plain(material)
     kept = [fact for fact in facts if fact.topic in prompts.TOPICS and (quote := plain(fact.quote)) and quote in text]
     for fact in facts:
@@ -19,8 +19,7 @@ def quoted(facts: list[Fact], material: str) -> list[Fact]:
 
 
 def supported(facts: list[Fact], name: str) -> list[Fact]:
-    """Facts whose quote says what the fact claims: a quote can be real and still not mean it, e.g. a thanked
-    institution filed as a partner or a dataset the project only uses filed as its output."""
+    """Keeps facts whose quote really says what the fact claims."""
     if not facts:
         return []
     listed = "\n".join(f'{number}. {fact.topic}: {fact.value} — "{fact.quote}"' for number, fact in enumerate(facts, 1))
@@ -30,6 +29,18 @@ def supported(facts: list[Fact], name: str) -> list[Fact]:
         if 0 < number <= len(facts):
             log.info("profile: dropped %s %r, %s", facts[number - 1].topic, facts[number - 1].value, reason)
     return [fact for number, fact in enumerate(facts, 1) if number not in rejected]
+
+
+def own_facts(facts: list[Fact], documents: list[Source]) -> list[Fact]:
+    """Drops facts taken from background documents."""
+    background = [it.name.strip().casefold() for it in documents if not it.own]
+    kept = []
+    for fact in facts:
+        if any(fact.source.strip().casefold().startswith(name) for name in background):
+            log.info("profile: dropped %s %r, its source %s is about others", fact.topic, fact.value, fact.source)
+        else:
+            kept.append(fact)
+    return kept
 
 
 def topics(skip: set[str] = frozenset()) -> str:

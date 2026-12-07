@@ -1,10 +1,18 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class Source(BaseModel):
+    # required for the model; the default only loads older reports
+    model_config = ConfigDict(json_schema_extra=lambda schema: schema["required"].append("own"))
+
     name: str = Field(description="The document name as given")
     kind: str = Field(description="'proposal', 'report', 'paper', 'presentation', 'website' or 'other'")
     about: str = Field(description="What it is about, at most 12 words")
+    own: bool = Field(
+        True,
+        description="true if it is about this project itself (its proposal, reports, slides, papers or page); false "
+        "if it is background about other projects, companies, products or the field",
+    )
 
 
 class Fact(BaseModel):
@@ -32,12 +40,8 @@ class Check(BaseModel):
     rejected: list[Rejection] = Field([], description="Only the facts whose quote does not state them")
 
 
-class ProjectPage(BaseModel):
-    url: str | None = Field(None, description="The project's own web page, exactly as in the search results")
-
-
 class Profile(BaseModel):
-    """The project fact sheet every later phase reads: checked facts with their sources, and what stayed unknown."""
+    """The project fact sheet: checked facts with their sources and the gaps."""
 
     documents: list[Source] = []
     website: str | None = None

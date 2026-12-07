@@ -10,7 +10,6 @@ from report_generator.sections.phase_00_profile.schemas import (
     Fact,
     Findings,
     Profile,
-    ProjectPage,
     Reading,
     Rejection,
     Source,
@@ -43,8 +42,7 @@ THANKED = Fact(topic="partners", value="Stadtwerke", source="paper.pdf, p. 1", q
 OFF_TOPIC = Fact(topic="method", value="YOLO", source="paper.pdf, p. 1", quote="Wir nutzen DACL10k.")
 
 
-@pytest.mark.parametrize("given", [SITE, None])
-def test_profile_keeps_quoted_facts_and_researches_the_gaps_from_the_project_page(monkeypatch, given):
+def test_profile_keeps_quoted_facts_and_researches_the_gaps_from_the_project_page(monkeypatch):
     tasks, checks = [], []
 
     def complete(messages, schema):
@@ -60,8 +58,7 @@ def test_profile_keeps_quoted_facts_and_researches_the_gaps_from_the_project_pag
 
     def research(task, schema, max_searches):
         tasks.append(task)
-        if schema is ProjectPage:
-            return schema(url=SITE), {SITE: {"url": SITE, "title": "Projekt", "content": "AInspect2Twin an der HM"}}
+        assert (schema, max_searches) == (Findings, 30)
         funding = Fact(topic="funding", value="Nemetschek", source=SITE, quote="von der Nemetschek Innovationsstiftung")
         guess = Fact(topic="team", value="Prof. X", source=SITE, quote="Prof. X leitet das Projekt.")
         return Findings(facts=[funding, guess]), {}
@@ -70,9 +67,9 @@ def test_profile_keeps_quoted_facts_and_researches_the_gaps_from_the_project_pag
     monkeypatch.setattr(service.web, "research", research)
     monkeypatch.setattr(service.web, "extract", lambda url: (url == SITE or pytest.fail(url)) and PAGE)
 
-    profile = service.build(context("AInspect2Twin Projekt", given), Report())
+    profile = service.build(context("AInspect2Twin Projekt", SITE), Report())
 
-    assert len(tasks) == (1 if given else 2)
+    assert len(tasks) == 1
     gaps = tasks[-1]
     assert 'research project "AInspect2Twin"' in gaps
     assert "  - budget:" in gaps
@@ -92,11 +89,58 @@ def test_profile_keeps_quoted_facts_and_researches_the_gaps_from_the_project_pag
     assert '- funding: Nemetschek [https://www.hm.edu/ainspect2twin/] "von der Nemetschek Innovationsstiftung"' in sheet
 
 
-def test_profile_without_a_found_page_reads_nothing(monkeypatch):
+def test_the_stored_project_page_is_read_with_the_documents_and_facts_of_background_documents_are_dropped(monkeypatch):
+    canvas = Document(name="canvas_rival.pdf", pages=[Page(number=1, text="Team: Max Rival leitet die Firma.")])
+    rival = Fact(topic="team", value="Max Rival", source="canvas_rival.pdf, p. 1", quote="Max Rival leitet die Firma.")
+    sources = [
+        Source(name="paper.pdf", kind="paper", about="Rissdetektion"),
+        Source(name="canvas_rival.pdf", kind="other", about="Geschäftsmodell eines Wettbewerbers", own=False),
+    ]
+    tasks = []
+
+    def complete(messages, schema):
+        if schema is Check:
+            return Check()
+        tasks.append(messages[0]["content"])
+        return Reading(documents=sources, facts=[NAME, rival])
+
+    monkeypatch.setattr(service.llm, "complete", complete)
+    monkeypatch.setattr(service.web, "research", lambda task, schema, max_searches: (Findings(), {}))
+    monkeypatch.setattr(service.web, "extract", lambda url: pytest.fail("the stored page is read again"))
+    stored = context("AInspect2Twin", SITE).model_copy(update={"project_page": PAGE, "documents": [*DOCUMENTS, canvas]})
+
+    profile = service.build(stored, Report())
+
+    assert f"# Project page {SITE}\n{PAGE}" in tasks[0]
+    assert [fact.value for fact in profile.facts] == ["AInspect2Twin"]
+
+
+def test_a_reading_without_any_document_is_asked_for_again(monkeypatch):
+    readings = [Reading(), reading(NAME)]
+    asked = []
+
+    def complete(messages, schema):
+        if schema is Check:
+            return Check()
+        asked.append([it["role"] for it in messages])
+        return readings[len(asked) - 1]
+
+    monkeypatch.setattr(service.llm, "complete", complete)
+    monkeypatch.setattr(service.web, "research", lambda task, schema, max_searches: (Findings(), {}))
+
+    profile = service.build(context("AInspect2Twin", None), Report())
+
+    assert asked == [["user"], ["user", "assistant", "user"]]
+    assert [it.name for it in profile.documents] == ["paper.pdf"]
+    assert profile.facts == [NAME]
+
+
+def test_a_context_stored_without_a_project_page_searches_for_none_and_reads_nothing(monkeypatch):
     replies = {Reading: reading(NAME), Check: Check()}
     monkeypatch.setattr(service.llm, "complete", lambda messages, schema: replies[schema])
-    pages = {ProjectPage: ProjectPage(url="https://invented.example"), Findings: Findings()}
-    monkeypatch.setattr(service.web, "research", lambda task, schema, max_searches: (pages[schema], {}))
+    monkeypatch.setattr(
+        service.web, "research", lambda task, schema, max_searches: ({Findings: Findings()}[schema], {})
+    )
     monkeypatch.setattr(service.web, "extract", lambda url: pytest.fail("nothing to read"))
 
     profile = service.build(context("AInspect2Twin", None), Report())
