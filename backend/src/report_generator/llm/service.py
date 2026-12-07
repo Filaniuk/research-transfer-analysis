@@ -25,7 +25,8 @@ MAX_CORRECTIONS = 2
 ENDING_CHARS = 300
 RUNAWAY_SPACES = 200
 RUNAWAY_TAIL = 300
-RUNAWAY_PIECE = 40
+RUNAWAY_PIECE = 100
+MAX_REPLY_CHARS = 70_000
 NO_THINKING = {"chat_template_kwargs": {"enable_thinking": False}}
 NO_SWITCH = ("mistral", "magistral")
 FAILED = (openai.APIError, httpx2.TransportError, TimeoutError)
@@ -108,7 +109,7 @@ def reply(messages: list[dict], model: str, label: str, **options) -> ChatComple
             with request as stream:
                 first = content = None
                 thought = answered = blank = 0
-                ending = tail = ""
+                ending = tail = thinking_tail = ""
                 try:
                     for event in within(stream, CHUNK_REPLY_SECONDS):
                         first = first or time.monotonic()
@@ -122,10 +123,15 @@ def reply(messages: list[dict], model: str, label: str, **options) -> ChatComple
                             ending = (ending + (reasoning or "") + piece)[-ENDING_CHARS:]
                             blank = blank + len(piece) if not piece.strip() else len(piece) - len(piece.rstrip())
                             tail = (tail + piece)[-RUNAWAY_TAIL:]
+                            thinking_tail = (thinking_tail + (reasoning or ""))[-RUNAWAY_TAIL:]
                             if blank >= RUNAWAY_SPACES:
                                 raise RunawayError(f"{blank} whitespace characters in a row")
                             if looping(tail):
                                 raise RunawayError(f"{tail[-20:]!r} repeated")
+                            if looping(thinking_tail):
+                                raise TimeoutError("the thinking repeats itself")
+                            if thought + answered > MAX_REPLY_CHARS:
+                                raise TimeoutError(f"more than {MAX_REPLY_CHARS} characters")
                     completion = stream.get_final_completion()
                 except RunawayError:
                     log.warning(

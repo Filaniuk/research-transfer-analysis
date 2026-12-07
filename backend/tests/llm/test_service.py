@@ -162,6 +162,42 @@ def test_a_long_list_of_alike_entries_is_no_runaway():
     assert service.looping(entries + ' "Risse",' * 40)
 
 
+def thought(reasoning, content):
+    """A streamed reply that thinks the reasoning in one chunk, then answers the content."""
+    chunk = {"id": "x", "object": "chat.completion.chunk", "created": 0, "model": "m"}
+    deltas = [{"reasoning_content": reasoning}, {"content": content}]
+    events = [{**chunk, "choices": [{"index": 0, "delta": delta}]} for delta in deltas]
+    payload = "".join(f"data: {json.dumps(event)}\n\n" for event in events).encode() + b"data: [DONE]\n\n"
+    return httpx2.Response(200, headers={"Content-Type": "text/event-stream"}, content=payload)
+
+
+def test_a_reply_over_the_character_limit_is_asked_again_unchanged(monkeypatch):
+    requests = gateway(monkeypatch, [thought("Let me think a long while.", '{"value": 1}'), reply('{"value": 7}')])
+    monkeypatch.setattr(service, "MAX_REPLY_CHARS", 30)
+
+    assert service.complete([{"role": "user", "content": "hi"}], Answer, model="m") == Answer(value=7)
+    assert len(requests) == 2
+    assert requests[0] == requests[1]
+
+
+def test_a_reply_over_the_character_limit_a_second_time_is_given_up(monkeypatch):
+    requests = gateway(monkeypatch, [thought("Let me think a long while.", '{"value": 1}') for _ in range(3)])
+    monkeypatch.setattr(service, "MAX_REPLY_CHARS", 30)
+
+    with pytest.raises(TimeoutError):
+        service.complete([{"role": "user", "content": "hi"}], Answer, model="m")
+    assert len(requests) == 2
+
+
+def test_thinking_that_repeats_a_sentence_without_end_is_asked_again_unchanged(monkeypatch):
+    loop = "I'll use `https://www.example.de`? I'll just use `https://www.example.de`? " * 10
+    requests = gateway(monkeypatch, [thought(loop, '{"value": 1}'), reply('{"value": 7}')])
+
+    assert service.complete([{"role": "user", "content": "hi"}], Answer, model="m") == Answer(value=7)
+    assert len(requests) == 2
+    assert requests[0] == requests[1]
+
+
 def test_a_reply_running_away_without_the_json_grammar_too_is_given_up(monkeypatch):
     requests = gateway(monkeypatch, [reply(RUNAWAY), reply(RUNAWAY), reply('{"value": 7}')])
 
