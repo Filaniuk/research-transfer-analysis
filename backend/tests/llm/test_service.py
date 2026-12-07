@@ -135,6 +135,33 @@ def test_a_reply_running_away_in_whitespace_is_cut_and_asked_again_without_the_j
     assert any("ran away" in message for message in caplog.messages)
 
 
+def test_a_reply_repeating_one_piece_without_end_is_cut_and_asked_again(monkeypatch, caplog):
+    requests = gateway(monkeypatch, [reply('{"value": {' + " }" * 200), reply('{"value": 7}')])
+
+    with caplog.at_level(logging.WARNING, logger=service.log.name):
+        assert service.complete([{"role": "user", "content": "hi"}], Answer, model="m") == Answer(value=7)
+
+    assert len(requests) == 2
+    assert any("ran away" in message for message in caplog.messages)
+
+
+def test_a_reply_repeating_one_word_without_end_is_cut_and_asked_again(monkeypatch):
+    requests = gateway(monkeypatch, [reply('{"value": "' + "Demonstrator-" * 60), reply('{"value": 7}')])
+
+    assert service.complete([{"role": "user", "content": "hi"}], Answer, model="m") == Answer(value=7)
+    grammar, plain = requests
+    assert "response_format" in grammar
+    assert "response_format" not in plain
+
+
+def test_a_long_list_of_alike_entries_is_no_runaway():
+    entries = ", ".join(f'"Prüft Bauwerk {n} auf Risse"' for n in range(20))
+
+    assert len(entries) > service.RUNAWAY_TAIL
+    assert not service.looping(entries)
+    assert service.looping(entries + ' "Risse",' * 40)
+
+
 def test_a_reply_running_away_without_the_json_grammar_too_is_given_up(monkeypatch):
     requests = gateway(monkeypatch, [reply(RUNAWAY), reply(RUNAWAY), reply('{"value": 7}')])
 
@@ -192,6 +219,15 @@ def test_a_call_without_thinking_switches_it_off_and_a_normal_call_leaves_it_to_
     assert off["temperature"] == on["temperature"] == 0.5
     assert off["chat_template_kwargs"] == {"enable_thinking": False}
     assert "chat_template_kwargs" not in on
+
+
+def test_a_mistral_model_without_a_thinking_switch_gets_no_switch_sent(monkeypatch):
+    requests = gateway(monkeypatch, [reply('{"value": 1}')])
+
+    service.complete([{"role": "user", "content": "hi"}], Answer, model="GaleneAI/Magistral-Small-2509", thinking=False)
+
+    [request] = requests
+    assert "chat_template_kwargs" not in request
 
 
 def test_client_caps_parallel_requests_at_llm_workers(monkeypatch):

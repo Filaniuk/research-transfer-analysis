@@ -18,18 +18,21 @@ log = logging.getLogger(__name__)
 
 TEMPERATURE = 0.5
 CHUNK_SILENCE_SECONDS = 90
-CHUNK_REPLY_SECONDS = 300
+CHUNK_REPLY_SECONDS = 400
 MAX_RETRIES = 2
 OVERRUN_RETRIES = 1
 MAX_CORRECTIONS = 2
 ENDING_CHARS = 300
 RUNAWAY_SPACES = 200
+RUNAWAY_TAIL = 300
+RUNAWAY_PIECE = 40
 NO_THINKING = {"chat_template_kwargs": {"enable_thinking": False}}
+NO_SWITCH = ("mistral", "magistral")
 FAILED = (openai.APIError, httpx2.TransportError, TimeoutError)
 
 
 class RunawayError(TimeoutError):
-    """Endless whitespace in the answer, which the gateway's JSON grammar lets Qwen write."""
+    """The answer repeats whitespace or one piece endlessly."""
 
 
 @functools.cache
@@ -46,22 +49,22 @@ def client() -> OpenAI:
 
 @functools.cache
 def slots() -> threading.BoundedSemaphore:
-    """Caps parallel gateway requests at LLM_WORKERS; waiting here does not count against the silence limit."""
+    """Limits the number of parallel gateway requests."""
     return threading.BoundedSemaphore(config.LLM_WORKERS)
 
 
 def complete[T: BaseModel](messages: list[dict], schema: type[T], model: str | None = None, thinking: bool = True) -> T:
-    """Schema-bound chat completion; invalid output goes back to the model to correct. A whitespace runaway is asked
-    again without the JSON grammar, with the schema in the prompt."""
+    """Asks the model for an answer in the schema and lets it correct invalid output."""
     options = {
         "response_format": {
             "type": "json_schema",
             "json_schema": {"name": schema.__name__, "schema": schema.model_json_schema()},
         }
     }
-    if not thinking:
-        options["extra_body"] = NO_THINKING
     model = model or config.LLM_BASE_MODEL
+    # Mistral tokenizers refuse the switch with a 400; those models have none
+    if not thinking and not any(name in model.casefold() for name in NO_SWITCH):
+        options["extra_body"] = NO_THINKING
     messages = list(messages)
     for attempt in range(1, MAX_CORRECTIONS + 2):
         try:
@@ -78,7 +81,7 @@ def complete[T: BaseModel](messages: list[dict], schema: type[T], model: str | N
         if isinstance(result, schema):
             return result
         log.warning("llm: invalid %s (attempt %d/%d): %s", schema.__name__, attempt, MAX_CORRECTIONS + 1, result)
-        # a plain retry can repeat the same mistake; the error lets the model correct it
+        # the error lets the model correct its mistake
         messages += [
             {"role": "assistant", "content": content},
             {"role": "user", "content": prompts.CORRECTION_PROMPT.format(error=result)},
@@ -87,8 +90,7 @@ def complete[T: BaseModel](messages: list[dict], schema: type[T], model: str | N
 
 
 def reply(messages: list[dict], model: str, label: str, **options) -> ChatCompletionMessage:
-    """One streamed reply, logged with its waits and tokens; asked again if it falls silent or breaks off, only once
-    if it runs over CHUNK_REPLY_SECONDS."""
+    """Streams one reply and asks again if it stalls, breaks off or takes too long."""
     prompt = conversation(messages)
     log.debug("llm: %s %s prompt, %d chars:\n%s", model, label, len(prompt), prompt)
     overruns = 0
@@ -106,7 +108,7 @@ def reply(messages: list[dict], model: str, label: str, **options) -> ChatComple
             with request as stream:
                 first = content = None
                 thought = answered = blank = 0
-                ending = ""
+                ending = tail = ""
                 try:
                     for event in within(stream, CHUNK_REPLY_SECONDS):
                         first = first or time.monotonic()
@@ -119,12 +121,16 @@ def reply(messages: list[dict], model: str, label: str, **options) -> ChatComple
                             thought, answered = thought + len(reasoning or ""), answered + len(piece)
                             ending = (ending + (reasoning or "") + piece)[-ENDING_CHARS:]
                             blank = blank + len(piece) if not piece.strip() else len(piece) - len(piece.rstrip())
+                            tail = (tail + piece)[-RUNAWAY_TAIL:]
                             if blank >= RUNAWAY_SPACES:
                                 raise RunawayError(f"{blank} whitespace characters in a row")
+                            if looping(tail):
+                                raise RunawayError(f"{tail[-20:]!r} repeated")
                     completion = stream.get_final_completion()
                 except RunawayError:
                     log.warning(
-                        "llm: %s %s ran away after %.1f s: whitespace without end, %d chars of thinking and %d of answer",
+                        "llm: %s %s ran away after %.1f s: whitespace or one piece without end, %d chars of thinking "
+                        "and %d of answer",
                         model,
                         label,
                         time.monotonic() - start,
@@ -166,12 +172,19 @@ def reply(messages: list[dict], model: str, label: str, **options) -> ChatComple
         return completion.choices[0].message
 
 
+def looping(tail: str) -> bool:
+    """Whether the text ends in one short piece repeated over and over."""
+    return len(tail) >= RUNAWAY_TAIL and any(
+        tail[-RUNAWAY_TAIL + size :] == tail[-RUNAWAY_TAIL:-size] for size in range(1, RUNAWAY_PIECE + 1)
+    )
+
+
 def since(start: float, moment: float | None) -> str:
     return "-" if moment is None else f"{moment - start:.1f}"
 
 
 def conversation(messages: list[dict]) -> str:
-    """The messages as the debug log shows them: every text, an image only as a mark, not its data."""
+    """The messages for the debug log, without image data."""
     return "\n\n".join(
         f"{message['role']}:\n"
         + (
@@ -188,7 +201,7 @@ class Condensed(BaseModel):
 
 
 def condense(texts: list[tuple[str, int]]) -> list[str]:
-    """Each text within its word limit: the model rewrites the ones that are too long, never cut off with '…'."""
+    """Has the model shorten the texts over their word limit."""
     long = [(index, text, words) for index, (text, words) in enumerate(texts) if len(text.split()) > words]
     result = [text for text, _ in texts]
     if not long:
