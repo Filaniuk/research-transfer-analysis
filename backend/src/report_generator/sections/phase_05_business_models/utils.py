@@ -1,30 +1,38 @@
 import logging
+import re
 
-from report_generator.evidence.service import plain
-from report_generator.llm.utils import results_text
-from report_generator.sections.phase_05_business_models.schemas import Asset, Link, Model, Rationale, Support
-from report_generator.sections.utils import sourced, verbatim
+from report_generator.sections.phase_04_problems.utils import quoted
+from report_generator.sections.phase_05_business_models.schemas import Asset, Bullet, Category, Model
+from report_generator.sections.utils import plain, verbatim
 
 log = logging.getLogger(__name__)
 
 ACCESS = ("open", "protected", "unclear")
 CRITERIA = ("relevance", "scalability", "fit", "feasibility", "entry")
 TOP = 5
+MAX_BULLETS = 3
+LABEL = re.compile(r"^\s*document:\s*", re.IGNORECASE)
 
 
 def grounded(asset: Asset, documents: str) -> Asset | None:
-    """The core asset if the documents show it; its access stays unclear unless they show that too."""
+    """The core asset if the documents show it."""
     text = plain(documents)
     if not verbatim(asset.quote, text):
-        log.warning("business models: the documents do not show the core asset %r", asset.name)
+        log.warning("business models: the documents do not show the core asset %r, quote %r", asset.name, asset.quote)
         return None
     if asset.access not in ACCESS or asset.access != "unclear" and not verbatim(asset.access_quote, text):
         asset.access = "unclear"
     return asset
 
 
-def scored(models: list[Model], categories: int, found: str, own: list[str]) -> list[Model]:
-    """Models of listed categories, each once, at most 4, in category order; only sources the search showed."""
+def labelled(categories: list[Category]) -> None:
+    """Removes the full stop from option names."""
+    for it in categories:
+        it.name = it.name.strip().rstrip(".").strip()
+
+
+def scored(models: list[Model], categories: int) -> list[Model]:
+    """Valid models, each once, at most 4, scores 1 to 5."""
     kept: dict[int, Model] = {}
     for model in models:
         if model.category not in range(1, categories + 1):
@@ -33,35 +41,35 @@ def scored(models: list[Model], categories: int, found: str, own: list[str]) -> 
         for name in CRITERIA:
             rationale = getattr(model, name)
             rationale.score = min(max(rationale.score, 1), TOP)
-            rationale.sources = [it for it in rationale.sources if sourced(it.name, it.url, found, own)][:3]
         kept.setdefault(model.category, model)
     return sorted(kept.values(), key=lambda model: model.category)[:4]
 
 
+def backed(bullets: list[Bullet], seen: dict[str, dict], documents: dict[str, str]) -> list[Bullet]:
+    """The first bullets whose quote stands in their source."""
+    kept: list[Bullet] = []
+    for bullet in bullets:
+        bullet.source = LABEL.sub("", bullet.source).strip(" []")
+        hit = seen.get(bullet.source)
+        text = plain(f"{hit.get('title', '')} {hit['content']}") if hit else documents.get(bullet.source, "")
+        if not (bullet.text.strip() and quoted(bullet.quote, text)):
+            log.info("business models: dropped %r, %s does not state %r", bullet.text, bullet.source, bullet.quote)
+        elif bullet not in kept:
+            kept.append(bullet)
+    return kept[:MAX_BULLETS]
+
+
 def tempered(models: list[Model]) -> None:
-    """A top score without a source drops by one."""
+    """A top score without a backed bullet drops by one."""
     for model in models:
         for name in CRITERIA:
-            if (rationale := getattr(model, name)).score == TOP and not rationale.sources:
+            if (rationale := getattr(model, name)).score == TOP and not rationale.points:
                 rationale.score = TOP - 1
                 log.info("business models: %s %r lowered to %d, no source states it", name, rationale.why, TOP - 1)
 
 
-def cited(models: list[Model]) -> dict[str, tuple[Model, Rationale, Link]]:
-    """Each source with its model and reason, keyed S1, S2, …"""
-    reasons = [(model, getattr(model, name)) for model in models for name in CRITERIA]
-    return {f"S{n}": it for n, it in enumerate([(m, r, s) for m, r in reasons for s in r.sources], 1)}
-
-
-def results(seen: dict[str, dict], urls: list[str]) -> str:
-    """The search results of these urls as text."""
-    return results_text({url: seen[url] for url in dict.fromkeys(urls) if url in seen})
-
-
-def supported(keyed: dict[str, tuple[Model, Rationale, Link]], items: list[Support], seen: dict[str, dict]) -> None:
-    """Keeps a source only if the review quotes it from its result."""
-    quotes = {it.key.strip().upper(): it.quote for it in items}
-    for key, (_, reason, source) in keyed.items():
-        if not verbatim(quotes.get(key, ""), plain(results(seen, [source.url]))):
-            reason.sources.remove(source)
-            log.info("business models: dropped source %r, its result does not state %r", source.name, reason.why)
+def flat(models: list[Model]) -> None:
+    """Logs the criteria on which all models score the same."""
+    for name in CRITERIA:
+        if len(models) > 1 and len({getattr(model, name).score for model in models}) == 1:
+            log.warning("business models: all %d models score the same on %s", len(models), name)

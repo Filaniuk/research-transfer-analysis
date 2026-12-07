@@ -84,7 +84,11 @@
     ),
     assessment: "Bewertung",
     example-offer: "Beispielangebot",
-    unsourced: "Einschätzung",
+    business-evidence: "Belege zur Bewertung",
+    business-evidence-note: "Warum jede Bewertung so ausfällt, jeder Punkt mit seiner Quelle.",
+    business-evidence-basis: "Begründung des Modells",
+    business-evidence-back: "zur Bewertung",
+    no-evidence: "keine Belege gefunden",
     competition: "Wettbewerb",
     competition-subtitle: "Wer Ähnliches anbietet, belegt durch Quellen",
     competitors: "Wer bietet Ähnliches an",
@@ -200,7 +204,11 @@
     ),
     assessment: "Assessment",
     example-offer: "Example offer",
-    unsourced: "assessment",
+    business-evidence: "Evidence for the assessment",
+    business-evidence-note: "Why each score is as it is, every point with its source.",
+    business-evidence-basis: "model reasoning",
+    business-evidence-back: "to the assessment",
+    no-evidence: "no evidence found",
     competition: "Competition",
     competition-subtitle: "Who offers something similar, backed by sources",
     competitors: "Who offers something similar",
@@ -285,6 +293,28 @@
     #text(font: serif, weight: "regular", style: "italic", fill: muted)[#subtitle]
   ]
 }
+
+// Title of an evidence appendix, centred: what it rests on in brackets, one button back to what it explains
+#let evidence-heading(title, basis, note, target, back) = block(
+  width: 100%,
+  below: 0.8em,
+  inset: (bottom: 0.45em),
+  stroke: (bottom: 0.8pt + accent),
+  align(center, {
+    label(title, fill: accent)
+    h(0.4em)
+    text(font: sans, size: small, fill: muted)[(#basis)]
+    h(0.8em)
+    link(target, box(
+      stroke: 0.6pt + accent,
+      radius: 3pt,
+      inset: (x: 0.5em, y: 0.25em),
+      text(font: sans, size: small, weight: "bold", fill: accent)[#back ↑],
+    ))
+    linebreak()
+    text(font: sans, size: small, fill: muted, note)
+  }),
+)
 
 // "2.1 TITLE", numbered by the template, never by the model
 #let subsection-title(section, title) = block(above: 1.8em, below: 0.9em, {

@@ -35,14 +35,16 @@ earn money today, which business models work well there and how they compare, e.
 or licences grows without more staff, while services and work per job grow only with more people. Search results
 confirm or correct this view; they never decide a score alone, and one source's figures never stand for a market.
 
-Judge realistically, neither optimistically nor cautiously. Fit and entry start from what exists today, as the
-project status shows, e.g. a research prototype of a university team, and from what this team would still need for
-each model, e.g. a finished and supported product, staff for every job, certified experts, liability or a company
-that sells it. Relevance, scalability and feasibility follow from how the model works and how this field buys, as
-common sense and the search show; the team's status does not lower them. Compare the four models with each other on
-every criterion: where one is clearly better, its score is higher; equal scores only where they truly do not differ.
-Use the whole scale from 1 to 5. A 5 needs a search result that states the reason. No model wins customers within
-months unless a source shows that customers buy such an offer this way today.
+Judge realistically, neither optimistically nor cautiously. Each criterion judges one thing only, never another
+criterion's: what must still be built or run (e.g. a finished, supported product or a platform) counts only for
+feasibility; what the team would still need to sell (a company, sales staff, certified experts, liability) only for
+entry, which starts from what exists today, as the project status shows, e.g. a research prototype of a university
+team. Relevance, scalability and fit follow from how the model works, how this field buys and what the asset is; the
+team's status does not lower them. Before scoring, rank the four models against each other on every criterion, then
+score along that ranking: the model clearly best on a criterion gets the highest score, a clearly weaker one a lower
+score; equal scores only where two models truly do not differ, never the same score for all four. Use the whole
+scale from 1 to 5. No model wins customers within months unless a source shows that customers buy such an offer this
+way today.
 
 A business model is defined by what the customer gets and who does the work, never by how the price is calculated.
 Every business model earns money with the core asset itself and says how the customer gets to it. Derive the
@@ -53,6 +55,8 @@ model. A licence is a business model of its own only when other companies build 
 Consulting or training without the asset is no business model of the asset; it may only be part of another model,
 e.g. onboarding included in a complete solution. Wrong, because these are one model or no model of the asset:
 - 'Software im Abo' and 'Software-Lizenzverkauf' as two models: the customer gets the same software either way;
+- 'Prüfsoftware im Abo' and 'Bestandsplattform' as two models: both are software the customer uses itself, in the
+  browser or on a platform, for a few buildings or a whole portfolio; one option, whichever the customers;
 - 'Simulationssoftware im Abo' and 'Simulationssoftware als Lizenz' as two models: only the price differs;
 - 'Gutachten pro Auftrag' and 'Gutachten im Rahmenvertrag' as two models: the same report, priced differently;
 - 'Schulung und Einweisung' as a model: training without the asset.
@@ -61,8 +65,9 @@ e.g. onboarding included in a complete solution. Wrong, because these are one mo
   money. The first is always software customers use themselves, e.g. an app or an online platform, often with
   artificial intelligence built on the asset; today a main way to earn money with research results. Each clearly
   distinct in what the customer gets or who does the work; no category may be part of another, e.g. training that a
-  complete solution already includes. name: 1 to 3 plain German words, named for this field, e.g. 'Prüfsoftware im
-  Abo'.
+  complete solution already includes. Only one category is software the customer uses itself. name: a label of 1 to 3
+  plain German words that names the offer, named for this field, e.g. 'Prüfsoftware im Abo', never a sentence such
+  as 'Kunden nutzen Software'.
 - models: exactly 4 different categories with the strongest potential for this asset, always including the first,
   software, rated as fairly as the others. category: its number in your list.
   meaning: what the customer gets, how they get to the core asset and who does the work, clear on its own and
@@ -71,26 +76,28 @@ e.g. onboarding included in a complete solution. Wrong, because these are one mo
   words. revenue: how the money flows, including pricing variants, e.g. 'Jahresabo oder Preis pro Nutzung', 1 to 6
   words. example_offer: an example of a concrete offer sold under this model, at most 12 words, never a discount or
   free trial.
-- Rate every model on five criteria, each with score 1 to 5, why and sources:
-  - relevance: how well this model matches how its customers work and buy today, 5 they routinely buy such offers
-    this way, 1 they hardly buy it this way;
+- Rate every model on five criteria, each with score 1 to 5 and why:
+  - relevance: how well this model matches how its payers work and buy today, compared with the other three models,
+    5 they routinely buy such offers this way and it is the usual way in this field, 3 some buy this way, 1 they
+    hardly buy it this way; e.g. operators may routinely commission inspection reports but rarely license data;
   - scalability: how far revenue can grow without costs and staff growing as fast, 5 software sold many times, 3 a
     product or licence that needs some work per customer, 1 work that needs people for every job, e.g. a report or
     a project per building;
-  - fit: how well it fits the core asset, its access and what the project team can do, 5 the team could offer it
-    with what it has, 1 it needs skills or a company the team lacks;
+  - fit: how well the model suits the kind of core asset, its access and the team's skills: a digital asset such as
+    software, an AI model, a knowledge graph or data suits software, licences and data offers; an asset that needs
+    expert work on site suits services; 5 the model sells the asset in its own form and uses the team's core skills,
+    1 the asset must become something else or the model needs a core skill the team lacks; never lowered because a
+    product is not finished yet (feasibility) or a company or sales are missing (entry);
   - feasibility: how little must be built, integrated and run technically for this model, 5 little, e.g. a report
     per job, 1 a lot, e.g. an online platform with hosting, updates and support; why names what must be built;
   - entry: how fast the first paying customers can be won, e.g. sales cycles, tenders, certifications or contracts
     they need, 5 within months, 3 about a year, 1 several years.
-  why: the main reason for the score, concrete for this option and its customers, at most 20 words, e.g. how they
-  buy, what they pay today, what offers exist, what a platform costs to run. sources: 1 to 3 search results whose
-  text states this very fact for the same customers and field, name and url exactly as found. A page about another
-  industry or other customers, a general definition or lexicon entry, or a page about the project itself is no
-  source; none if no result states the fact.
+  why: the main reason for this option's own score, about this option and its customers only, at most 20 words, e.g.
+  how they buy it, what they pay today, what offers exist, what a platform costs to run; never a comparison of the
+  options and never the same sentence for two options.
 - Search to confirm or correct your reasons: how these payers buy such offers today, e.g. tenders, framework
   contracts or price lists, and which companies already sell such an offer in this field. Search for the field and
-  its customers, never for the project itself; a reason needs no source to count.
+  its customers, never for the project itself.
 - Never recommend a model or rank them; the readers decide.
 - Fit the asset's access: an open asset earns through what is built around it; a protected one through selling or
   licensing it.
@@ -109,17 +116,29 @@ Status: {status}
 Team: {team}
 Who benefits: {beneficiaries}"""
 
-SOURCES_TASK = """Reasons for the scores of business models of the research project "{title}", each with one search
-result cited for it, and the texts of these results. For each reason and source, judge from that result alone whether
-it states the reason's fact for the same customers and field.
+EVIDENCE_TASK = """Find the facts behind the scores of one business model of the research project "{title}", for a
+German transfer report read by a general audience and the project leads. Core asset: {asset}
 
-- items: one per reason and source; key: its key, e.g. 'S1'; quote: one passage of the result that states the fact,
-  copied character for character in the result's language, never translated, without quotation marks or '…'.
-- quote stays empty if the result does not state the fact, is about another industry or other customers, only
-  defines terms in general or is about the project itself. When in doubt, empty.
+Option: {name}. {meaning} Payer: {payer}. Money flow: {revenue}.
+Scores from 1 (weak) to 5 (strong) and their main reasons:
+{scores}
 
-# Reasons
-{reasons}
+- For each criterion 2 or 3 bullets, each a fact a source states that explains why the score is as high or as low as
+  it is:
+  - relevance: how these payers buy such offers today, how common this way of buying is in their field;
+  - scalability: what each further customer costs in work, staff or operation for such offers;
+  - fit: what the core asset is and what the team has shown it can do, from the project documents, and which kind
+    of offer suits such an asset;
+  - feasibility: what must be built, integrated and run for such an offer;
+  - entry: how long and through which steps these customers buy, e.g. tenders, pilots, certifications.
+  Each bullet: text: the fact in plain German, at most 15 words, e.g. 'Bausoftware wird meist im Jahresabo
+  verkauft'; quote: the passage of the source that states it, at most 40 words, copied character for character in
+  the source's language, never translated, without quotation marks or '…'; source: the search result's URL exactly
+  as found, or the project document's name exactly as given below.
+- Only facts for the same payers and field or about this project; never a page about another industry, a general
+  definition or your own knowledge. A bullet whose quote its source does not hold is removed; fewer bullets are fine.
+- Search for each criterion: how these payers buy and use such offers, prices, tenders, sales cycles and providers
+  in this field.
 
-# Results
-{results}"""
+# Project documents
+{documents}"""

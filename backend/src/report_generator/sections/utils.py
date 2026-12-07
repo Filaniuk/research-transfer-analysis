@@ -10,7 +10,6 @@ from report_generator import config
 from report_generator.context.schemas import Context
 from report_generator.evidence.service import plain, separate_pages
 from report_generator.llm import service as llm
-from report_generator.llm.utils import shown
 from report_generator.retrieval.schemas import Document
 from report_generator.sections import prompts as section_prompts
 from report_generator.sections.phase_00_profile import prompts
@@ -118,12 +117,6 @@ def surroundings(text: str, quote: str) -> str:
     flat = " ".join(text.split())
     at = flat.casefold().find(" ".join(quote.split()).casefold())
     return flat[max(0, at - CONTEXT_CHARS) : at + len(quote) + CONTEXT_CHARS] if at >= 0 else ""
-
-
-def sourced(name: str, url: str, found: str, own: list[str]) -> bool:
-    """A named search result that is not the project or one of its partners."""
-    own_name = any(it and it.casefold() in name.casefold() for it in own)
-    return bool(name.strip()) and shown(url, found) and not own_name
 
 
 def batches(sources: list[Source], chars: int) -> list[list[Source]]:

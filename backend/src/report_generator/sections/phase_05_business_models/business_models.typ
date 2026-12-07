@@ -37,65 +37,86 @@
     }),
 )
 
-// One line per option
+// One line per option: what the customer gets, an example offer, who pays and how
 #let overview(models, categories, text-labels) = table(
-  columns: (auto, 1.1fr, 1.4fr),
+  columns: (auto, 1.5fr, 1fr),
   inset: (x: 0.5em, y: 0.65em),
-  align: left + horizon,
+  align: (left + horizon, left + top, left + top),
   stroke: (x, y) => (bottom: 0.4pt + rule),
   table.header([], label(text-labels.option), label(text-labels.money-flow)),
   ..models
     .map(model => (
       code-badge(mark(model.category), radius: 0.8em),
-      text(font: sans, size: 11pt, weight: "bold", name-of(model, categories)),
+      text(font: sans, size: 10pt)[
+        #text(size: 11pt, weight: "bold", name-of(model, categories)) \
+        #model.meaning \
+        #text(size: small, fill: muted)[#text-labels.example-offer: #model.example_offer]
+      ],
       text(font: sans, size: 10pt)[#model.payer #h(0.2em) #text(fill: accent, weight: "bold")[→] #h(0.2em) #model.revenue],
     ))
     .flatten(),
 )
 
-// One criterion with its reason and sources
-#let reason(name, it, text-labels) = (
-  label(text-labels.criteria.at(name)),
-  dots(it.score),
-  [
-    #it.why
-    #if it.sources.len() > 0 {
-      h(0.2em)
-      it.sources.map(source => link(source.url, box(text(size: small, fill: accent)[#source.name ↗]))).join(text(fill: muted)[ · ])
-    } else { text(size: small, fill: muted)[(#text-labels.unsourced)] }
-  ],
+// The options as rows, the criteria as columns of dots
+#let scores(models, categories, text-labels) = table(
+  columns: (auto, 1fr) + (auto,) * criteria.len(),
+  inset: (x: 0.45em, y: 0.6em),
+  align: (x, y) => if x < 2 { left + horizon } else { center + horizon },
+  stroke: (x, y) => (bottom: 0.4pt + rule),
+  table.header([], label(text-labels.option), ..criteria.map(name => label(text-labels.criteria.at(name)))),
+  ..models
+    .map(model => (
+      code-badge(mark(model.category), radius: 0.7em),
+      text(font: sans, size: 10pt, weight: "bold", name-of(model, categories)),
+      ..criteria.map(name => dots(model.at(name).score)),
+    ))
+    .flatten(),
 )
 
-// One option in full
-#let assessment(model, categories, text-labels) = block(
-  width: 100%,
-  breakable: false,
-  inset: (y: 0.9em),
-  stroke: (bottom: 0.4pt + rule),
-  {
-    set text(font: sans, size: 10pt)
-    set par(justify: false, leading: 0.6em)
-    grid(
+// Source of a bullet: a web page as its site, else a project document by name
+#let bullet-source(source) = if source.starts-with("http") {
+  link(source, box(text(fill: accent)[#bare(source).split("/").first() ↗]))
+} else { text(fill: muted, source) }
+
+// Per option and criterion the score, its reason and the facts behind it, each with its source; placed at the end of
+// the report
+#let business-evidence(it, text-labels) = {
+  set text(font: sans, size: 10pt)
+  set par(justify: false)
+  evidence-heading(
+    text-labels.business-evidence,
+    text-labels.business-evidence-basis,
+    text-labels.business-evidence-note,
+    <business-assessment>,
+    text-labels.business-evidence-back,
+  )
+  for model in it.models {
+    block(above: 1.1em, below: 0.5em, sticky: true, grid(
       columns: (auto, 1fr),
       column-gutter: 0.6em,
       align: horizon,
-      code-badge(mark(model.category)),
-      text(size: 12pt, weight: "bold", name-of(model, categories)),
-    )
-    v(0.5em)
-    text(size: 10.5pt, model.meaning)
-    v(0.35em)
-    [#label(text-labels.example-offer, fill: accent) #h(0.3em) #model.example_offer]
-    v(0.6em)
+      code-badge(mark(model.category), radius: 0.75em),
+      text(weight: "bold", name-of(model, it.categories)),
+    ))
     grid(
-      columns: (auto, auto, 1fr),
-      column-gutter: 0.9em,
-      row-gutter: 0.75em,
-      align: (left + top, left + top, left + top),
-      ..criteria.map(name => reason(name, model.at(name), text-labels)).flatten(),
+      columns: (2.6cm, auto, 1fr),
+      column-gutter: 0.6em,
+      row-gutter: 0.55em,
+      align: left + top,
+      ..criteria
+        .map(name => (
+          label(text-labels.criteria.at(name)),
+          dots(model.at(name).score),
+          stack(spacing: 0.4em, model.at(name).why, ..if model.at(name).points.len() == 0 {
+            (text(size: small, fill: muted, text-labels.no-evidence),)
+          } else {
+            model.at(name).points.map(point => [– #point.text #h(0.2em) #text(size: small, bullet-source(point.source))])
+          }),
+        ))
+        .flatten(),
     )
-  },
-)
+  }
+}
 
 // Core asset, options, assessment
 #let business-models(it, text-labels) = {
@@ -118,10 +139,9 @@
       category-strip(it.categories, it.models.map(model => model.category))
       v(0.9em)
       overview(it.models, it.categories, text-labels)
+      [#metadata(none)<business-assessment>]
       subsection-title(5, text-labels.assessment)
-      for model in it.models {
-        assessment(model, it.categories, text-labels)
-      }
+      scores(it.models, it.categories, text-labels)
     }
   })
 }

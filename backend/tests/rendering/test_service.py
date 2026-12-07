@@ -17,9 +17,9 @@ from report_generator.sections.phase_03_relevant_articles.schemas import Article
 from report_generator.sections.phase_04_problems.schemas import Problem, Problems, Risk
 from report_generator.sections.phase_05_business_models.schemas import (
     Asset,
+    Bullet,
     BusinessModels,
     Category,
-    Link,
     Model,
     Rationale,
 )
@@ -145,12 +145,16 @@ REPORT = Report(
                 relevance=Rationale(
                     score=3,
                     why="Der Markt für offene Kerne wächst stark.",
-                    sources=[Link(name="RISC-V International", url=DACL)],
+                    points=[Bullet(text="Offene Kerne werden stark nachgefragt", quote="q", source=DACL)],
                 ),
-                scalability=Rationale(score=1, why="Jedes Projekt braucht eigene Leute.", sources=[]),
-                fit=Rationale(score=3, why="Offene Kerne brauchen Anpassung.", sources=[]),
-                feasibility=Rationale(score=3, why="Nur Schulungsunterlagen sind nötig.", sources=[]),
-                entry=Rationale(score=2, why="Ein kleines Team reicht.", sources=[Link(name="Studie", url=DACL)]),
+                scalability=Rationale(score=1, why="Jedes Projekt braucht eigene Leute."),
+                fit=Rationale(score=3, why="Offene Kerne brauchen Anpassung."),
+                feasibility=Rationale(score=3, why="Nur Schulungsunterlagen sind nötig."),
+                entry=Rationale(
+                    score=2,
+                    why="Ein kleines Team reicht.",
+                    points=[Bullet(text="Das Team baute schon Testchips", quote="q", source="paper.pdf")],
+                ),
                 example_offer="Einrichtung und Schulung für das erste Projekt",
             )
         ],
@@ -232,13 +236,15 @@ REPORT = Report(
 
 def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
     with pymupdf.open(stream=render(REPORT)) as pdf:
-        first, second, third, fourth, fifth, sixth, table, *rest, last = (page.get_text() for page in pdf)
+        first, second, third, fourth, fifth, sixth, table, *rest, reasons, last = (page.get_text() for page in pdf)
         seventh = "".join(rest)
-        market_links = {link["uri"] for pdf_page in pdf[7:-1] for link in pdf_page.get_links() if "uri" in link}
-        market_areas = [link["from"] for pdf_page in pdf[7:-1] for link in pdf_page.get_links() if "uri" in link]
+        market_links = {link["uri"] for pdf_page in pdf[7:-2] for link in pdf_page.get_links() if "uri" in link}
+        market_areas = [link["from"] for pdf_page in pdf[7:-2] for link in pdf_page.get_links() if "uri" in link]
+        reason_links = {link["uri"] for link in pdf[-2].get_links() if "uri" in link}
         competition_links = {link["uri"] for pdf_page in pdf[5:7] for link in pdf_page.get_links() if "uri" in link}
         ticks = [link["page"] for link in pdf[6].get_links() if link["kind"] == pymupdf.LINK_GOTO]
         backs = [link["page"] for link in pdf[-1].get_links() if link["kind"] == pymupdf.LINK_GOTO]
+        reason_backs = [link["page"] for link in pdf[-2].get_links() if link["kind"] == pymupdf.LINK_GOTO]
         evidence_links = {link["uri"] for link in pdf[-1].get_links() if "uri" in link}
         evidence_page = pdf.page_count - 1
         matrix_images = len(pdf[6].get_images())
@@ -250,7 +256,7 @@ def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
         fonts = {font[3].split("+")[-1] for page in pdf for font in page.get_fonts()}
 
     expected = ("FORSCHUNGSBERICHT · 05/2023 – 04/2026", "PROJEKTE", "PROJEKTLEITUNG", "Professorin", "Prof. Bob")
-    assert all(text in first for text in (*expected, "BETEILIGTE INSTITUTIONEN", "Seite 1 von 9"))
+    assert all(text in first for text in (*expected, "BETEILIGTE INSTITUTIONEN", "Seite 1 von 10"))
     contacts = ("ada@hm.edu", "Profil auf hm.edu ↗", "info@bsc.es", "PROJEKTSEITE")
     assert all(text in first for text in contacts)
     assert "linkedin.com/in/ada" not in first
@@ -337,14 +343,27 @@ def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
         "SKALIERBARKEIT",
         "UMSETZBARKEIT",
         "5.2 BEWERTUNG",
-        "BEISPIELANGEBOT",
-        "RISC-V International ↗",
-        "(Einschätzung)",
-        "Studie ↗",
+        "Kunden erhalten Anpassung und Support für die offenen Kerne.",
+        "Beispielangebot: Einrichtung und Schulung",
     )
     assert all(text in fifth for text in business)
-    assert not any(text in fifth for text in ("EMPFEHLUNG", "FAZIT", "/21", "POTENZIAL", "WETTBEWERB"))
-    assert business_links == {DACL}
+    hidden = ("Einschätzung", "BELEGE ZUR BEWERTUNG", "Der Markt für offene Kerne wächst stark.")
+    assert not any(text in fifth for text in (*hidden, "EMPFEHLUNG", "FAZIT", "/21", "POTENZIAL", "WETTBEWERB"))
+    assert business_links == set()
+    evidence_of_scores = (
+        "BELEGE ZUR BEWERTUNG",
+        "(Begründung des Modells)",
+        "zur Bewertung ↑",
+        "Der Markt für offene Kerne wächst stark.",
+        "– Offene Kerne werden stark nachgefragt",
+        "openaccess.thecvf.com ↗",
+        "– Das Team baute schon Testchips",
+        "paper.pdf",
+        "keine Belege gefunden",
+    )
+    assert all(text in reasons for text in evidence_of_scores)
+    assert reason_links == {DACL}
+    assert reason_backs == [4]
     competition = (
         "06",
         "WETTBEWERB",

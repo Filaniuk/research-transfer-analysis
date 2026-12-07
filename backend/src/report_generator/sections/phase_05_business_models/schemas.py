@@ -1,4 +1,5 @@
 from pydantic import BaseModel, Field, model_validator
+from pydantic.json_schema import SkipJsonSchema
 
 from report_generator.sections.phase_02_introduction.schemas import Term
 
@@ -18,15 +19,16 @@ class Category(BaseModel):
     name: str = Field(description="A business model, named for this field, 1 to 3 plain German words")
 
 
-class Link(BaseModel):
-    name: str = Field(description="Who reports it or the company, at most 5 words, as in the search results")
-    url: str = Field(description="The search result's page, exactly as found")
+class Bullet(BaseModel):
+    text: str = Field(description="A fact behind the score, one plain German phrase, at most 15 words")
+    quote: str = Field(description="The passage of the source that states it, copied exactly, never translated")
+    source: str = Field(description="The search result's URL exactly as found, or the project document's name as given")
 
 
 class Rationale(BaseModel):
     score: int = Field(description="1 (weak) to 5 (strong)")
-    why: str = Field(description="One concrete fact that explains the score, plain German, at most 20 words")
-    sources: list[Link] = Field([], description="1 to 3 search results that show it")
+    why: str = Field(description="The main reason for the score, plain German, at most 20 words")
+    points: SkipJsonSchema[list[Bullet]] = []
 
 
 class Model(BaseModel):
@@ -49,7 +51,7 @@ class Models(BaseModel):
 
     @model_validator(mode="after")
     def comparable(self) -> "Models":
-        """6 to 10 listed, 4 different rated, software among them."""
+        """Checks that 6 to 10 models are listed and 4 rated, software among them."""
         if not 6 <= len(self.categories) <= 10:
             raise ValueError(f"name 6 to 10 business models, not {len(self.categories)}")
         rated = {model.category for model in self.models if 1 <= model.category <= len(self.categories)}
@@ -58,13 +60,13 @@ class Models(BaseModel):
         return self
 
 
-class Support(BaseModel):
-    key: str = Field(description="The key of the reason and its source, e.g. 'S1'")
-    quote: str = Field("", description="A passage of the source that states the reason, copied exactly; else empty")
-
-
-class Supports(BaseModel):
-    items: list[Support] = Field([], description="One per reason and source")
+class Evidence(BaseModel):
+    # fields, not one list: each criterion gets its own short list
+    relevance: list[Bullet] = Field([], description="2 or 3 sourced facts behind the relevance score")
+    scalability: list[Bullet] = Field([], description="2 or 3 sourced facts behind the scalability score")
+    fit: list[Bullet] = Field([], description="2 or 3 sourced facts behind the fit score")
+    feasibility: list[Bullet] = Field([], description="2 or 3 sourced facts behind the feasibility score")
+    entry: list[Bullet] = Field([], description="2 or 3 sourced facts behind the entry score")
 
 
 class BusinessModels(BaseModel):

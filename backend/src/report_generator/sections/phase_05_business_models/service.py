@@ -3,40 +3,60 @@ import logging
 from pydantic import ValidationError
 
 from report_generator.context.schemas import Context
-from report_generator.evidence.service import separate_pages
 from report_generator.llm import service as llm
 from report_generator.llm import web
-from report_generator.llm.utils import results_text
 from report_generator.report.schemas import Report
 from report_generator.sections.phase_05_business_models import prompts
-from report_generator.sections.phase_05_business_models.schemas import Asset, BusinessModels, Model, Models, Supports
+from report_generator.sections.phase_05_business_models.schemas import (
+    Asset,
+    BusinessModels,
+    Category,
+    Evidence,
+    Model,
+    Models,
+)
 from report_generator.sections.phase_05_business_models.utils import (
     CRITERIA,
-    cited,
+    backed,
+    flat,
     grounded,
-    results,
+    labelled,
     scored,
-    supported,
     tempered,
 )
-from report_generator.sections.utils import fit, glossary
+from report_generator.sections.utils import (
+    fit,
+    glossary,
+    in_parallel,
+    own_documents,
+    plain,
+    separate_pages,
+    within_budget,
+)
 
 log = logging.getLogger(__name__)
 
+TOPIC = (
+    "application product platform service customer user market industry cost benefit license transfer "
+    "Anwendung Produkt Plattform Dienstleistung Kunde Nutzer Markt Industrie Kosten Nutzen Lizenz Transfer"
+)
 MAX_SEARCHES = 30
+EVIDENCE_SEARCHES = 6
 WORDS = {"name": 5, "product": 20, "solution": 20, "meaning": 20, "payer": 6, "revenue": 6, "example_offer": 12}
 
 
 def build(context: Context, report: Report) -> BusinessModels:
-    """The core asset from the documents, then the business models scored with sourced reasons from the web."""
+    """Finds the core asset, then scores business models with sourced reasons."""
     overview, introduction, documents = report.overview, report.introduction, separate_pages(context.documents)
+    budgeted = within_budget(context.documents, TOPIC)
+    mine = within_budget(own_documents(context, report.profile), TOPIC)
     outputs = "\n".join(f"- {output.kind}: {item.name}" for output in introduction.outputs for item in output.items)
     task = prompts.ASSET_TASK.format(
         title=overview.title,
         subtitle=overview.subtitle,
         steps="\n".join(f"{n}. {step.title}: {step.text}" for n, step in enumerate(introduction.steps, 1)),
         outputs=outputs or "none",
-        documents=documents,
+        documents=mine,
     )
     messages = [{"role": "user", "content": task}]
     answer = llm.complete(messages, Asset)
@@ -61,34 +81,39 @@ def build(context: Context, report: Report) -> BusinessModels:
         beneficiaries="; ".join(f"{it.group}: {', '.join(it.benefits)}" for it in introduction.beneficiaries)
         or "unknown",
     )
-    found, seen = web.research(task, Models, MAX_SEARCHES)
-    own = [overview.title, *(institution.name for institution in overview.institutions)]
-    models = scored(found.models, len(found.categories), results_text(seen).casefold(), own)
-    review(models, seen, overview.title)
+    found, _ = web.research(task, Models, MAX_SEARCHES)
+    labelled(found.categories)
+    models = scored(found.models, len(found.categories))
+    flat(models)
+    texts = {document.name: plain(separate_pages([document])) for document in context.documents}
+    asset_line = f"{asset.name}: {asset.product} {asset.solution}"
+    in_parallel(lambda it: evidence(it, found.categories, asset_line, overview.title, budgeted, texts), models)
     tempered(models)
     section = BusinessModels(asset=asset, categories=found.categories, models=models, glossary=found.glossary)
     return tidy(section, overview.title)
 
 
-def review(models: list[Model], seen: dict[str, dict], title: str) -> None:
-    """Keeps the sources whose result states their reason; all if the review fails."""
-    keyed = cited(models)
-    if not keyed:
-        return
-    task = prompts.SOURCES_TASK.format(
+def evidence(
+    model: Model, categories: list[Category], asset: str, title: str, documents: str, texts: dict[str, str]
+) -> None:
+    """Researches sourced facts for each criterion of one model."""
+    task = prompts.EVIDENCE_TASK.format(
         title=title,
-        reasons="\n".join(
-            f"{key}. {reason.why} (Option: {model.meaning} Payer: {model.payer}) Source: {source.url}"
-            for key, (model, reason, source) in keyed.items()
-        ),
-        results=results(seen, [source.url for _, _, source in keyed.values()]),
+        asset=asset,
+        name=categories[model.category - 1].name,
+        meaning=model.meaning,
+        payer=model.payer,
+        revenue=model.revenue,
+        scores="\n".join(f"- {name}: {getattr(model, name).score}/5, {getattr(model, name).why}" for name in CRITERIA),
+        documents=documents,
     )
     try:
-        items = llm.complete([{"role": "user", "content": task}], Supports).items
+        found, seen = web.research(task, Evidence, EVIDENCE_SEARCHES)
     except (*llm.FAILED, ValidationError) as error:
-        log.warning("business models: sources not checked against their results (%r)", error)
+        log.warning("business models: no evidence for %r (%r)", categories[model.category - 1].name, error)
         return
-    supported(keyed, items, seen)
+    for name in CRITERIA:
+        getattr(model, name).points = backed(getattr(found, name), seen, texts)
 
 
 def tidy(section: BusinessModels, title: str) -> BusinessModels:
@@ -100,7 +125,7 @@ def tidy(section: BusinessModels, title: str) -> BusinessModels:
             *[(it, name, words) for it in items for name, words in WORDS.items() if getattr(it, name, None)],
             *[(category, "name", 3) for category in section.categories],
             *[(reason, "why", 20) for reason in reasons],
-            *[(source, "name", 5) for reason in reasons for source in reason.sources],
+            *[(point, "text", 15) for reason in reasons for point in reason.points],
         ]
     )
     used = " ".join(
@@ -108,9 +133,9 @@ def tidy(section: BusinessModels, title: str) -> BusinessModels:
             *(getattr(it, name, None) or "" for it in items for name in WORDS),
             *(it.name for it in section.categories),
             *(reason.why for reason in reasons),
+            *(point.text for reason in reasons for point in reason.points),
         ]
     )
-    named = " ".join(source.name for reason in reasons for source in reason.sources)
-    section.glossary = glossary(section.glossary, used, f"{title} {named}")
+    section.glossary = glossary(section.glossary, used, title)
     fit([(entry, "explanation", 12) for entry in section.glossary])
     return section

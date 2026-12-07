@@ -5,7 +5,7 @@
 #import "/sections/phase_02_introduction/introduction.typ": introduction
 #import "/sections/phase_03_relevant_articles/relevant_articles.typ": relevant-articles
 #import "/sections/phase_04_problems/problems.typ": problems
-#import "/sections/phase_05_business_models/business_models.typ": business-models
+#import "/sections/phase_05_business_models/business_models.typ": business-evidence, business-models
 #import "/sections/phase_06_competition/competition.typ": competition, evidence
 #import "/sections/phase_07_market_path/market_path.typ": market-path
 
@@ -60,6 +60,11 @@
 #if data.market_path != none and (data.market_path.bodies.len() + data.market_path.investors.len() + data.market_path.companies.len()) > 0 {
   pagebreak()
   market-path(data.market_path, data.overview.institutions, text-labels)
+}
+
+#if data.business_models != none and data.business_models.asset != none and data.business_models.models.len() > 0 {
+  pagebreak()
+  business-evidence(data.business_models, text-labels)
 }
 
 #if data.competition != none and data.competition.competitors.len() > 0 and data.competition.features.len() > 0 {

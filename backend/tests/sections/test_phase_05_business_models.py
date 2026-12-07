@@ -4,22 +4,21 @@ from pydantic import ValidationError
 from report_generator.context.schemas import Context
 from report_generator.report.schemas import Report
 from report_generator.retrieval.schemas import Document, Page
-from report_generator.sections import utils
-from report_generator.sections.phase_00_profile.schemas import Profile
+from report_generator.sections.phase_00_profile.schemas import Profile, Source
 from report_generator.sections.phase_01_overview.schemas import Overview
 from report_generator.sections.phase_02_introduction.schemas import Beneficiary, Introduction, Logic, Step
 from report_generator.sections.phase_05_business_models import service
 from report_generator.sections.phase_05_business_models.schemas import (
     Asset,
+    Bullet,
     BusinessModels,
     Category,
-    Link,
+    Evidence,
     Model,
     Models,
     Rationale,
-    Support,
-    Supports,
 )
+from report_generator.sections.phase_05_business_models.utils import backed, flat, labelled
 
 BENTLEY = "https://www.bentley.com/software/itwin"
 BAST = "https://www.bast.de/pruefung"
@@ -51,11 +50,11 @@ ASSET = Asset(
 )
 
 
-def reason(score, *sources):
-    return Rationale(score=score, why="w", sources=list(sources))
+def reason(score):
+    return Rationale(score=score, why="w")
 
 
-def model(category, scores, sources=()):
+def model(category, scores):
     relevance, scalability, fit, feasibility, entry = scores
     return Model(
         category=category,
@@ -66,7 +65,7 @@ def model(category, scores, sources=()):
         scalability=reason(scalability),
         fit=reason(fit),
         feasibility=reason(feasibility),
-        entry=reason(entry, *sources),
+        entry=reason(entry),
         example_offer="e",
     )
 
@@ -81,80 +80,126 @@ def dump(items):
 
 @pytest.fixture(autouse=True)
 def condense(monkeypatch):
-    monkeypatch.setattr(utils.llm, "condense", lambda texts: [" ".join(text.split()[:words]) for text, words in texts])
+    monkeypatch.setattr(
+        service.llm, "condense", lambda texts: [" ".join(text.split()[:words]) for text, words in texts]
+    )
 
 
-def research(task, schema, max_searches):
-    assert "Bauwerkszwilling (access: open)" in task
-    assert "Bauwerksbetreiber: Schnellere Prüfung" in task
-    sources = [
-        Link(name="BASt", url=BAST),
-        Link(name="Blog", url="https://invented.example"),
-        Link(name="AInspect2Twin", url=BENTLEY),
-        Link(name="Bentley", url=BENTLEY),
-    ]
-    models = [
-        model(3, (2, 1, 2, 2, 1)),
-        model(2, (3, 3, 3, 3, 9), sources),
-        model(9, (3, 3, 3, 3, 3)),
-        model(1, (5, 2, 2, 2, 3)),
-        model(3, (3, 3, 3, 3, 3)),
-        model(5, (1, 1, 1, 1, 1)),
-    ]
-    return Models(categories=WAYS, models=models), SEEN
+MODELS = [
+    model(3, (2, 1, 2, 2, 1)),
+    model(2, (3, 3, 3, 3, 9)),
+    model(9, (3, 3, 3, 3, 3)),
+    model(1, (5, 2, 2, 2, 3)),
+    model(3, (3, 3, 3, 3, 3)),
+    model(5, (1, 1, 1, 1, 1)),
+]
+BACKED = Bullet(text="Brücken werden regelmäßig geprüft", quote="Brücken werden alle sechs  Jahre geprüft", source=BAST)
+DOCUMENTED = Bullet(text="Der Code ist offen", quote="All code is released as open source", source="a.pdf")
+INVENTED = Bullet(text="Erfunden", quote="Bridges are never inspected", source=BAST)
+UNSEEN = Bullet(text="Unbekannt", quote="Digital twin platform", source="https://unseen.example")
 
 
-def answers(review):
-    """A fake model: the asset, then the given review of the sources."""
-    asked = []
+def research(evidence=lambda task: Evidence()):
+    """The models research, then one evidence research per model; returns the tasks given."""
+    tasks = []
 
-    def complete(messages, schema):
-        asked.append(messages[-1]["content"])
-        return ASSET.model_copy() if schema is Asset else review()
+    def fake(task, schema, max_searches):
+        tasks.append((schema, task))
+        if schema is Evidence:
+            return evidence(task), SEEN
+        assert "Bauwerkszwilling (access: open)" in task
+        assert "Bauwerksbetreiber: Schnellere Prüfung" in task
+        return Models(categories=[*WAYS, Category(name="Neu")], models=[it.model_copy(deep=True) for it in MODELS]), {}
 
-    return complete, asked
+    return fake, tasks
 
 
-def test_business_models_keep_category_order_bounded_scores_and_sources_whose_result_states_the_reason(monkeypatch):
-    quotes = [
-        Support(key="S1", quote="Brücken werden alle sechs Jahre geprüft"),
-        Support(key="s2", quote="Market leader"),
-    ]
-    complete, asked = answers(lambda: Supports(items=quotes))
-    monkeypatch.setattr(service.llm, "complete", complete)
-    monkeypatch.setattr(service.web, "research", research)
+def test_business_models_keep_category_order_bounded_scores_and_bullets_their_source_states(monkeypatch):
+    def evidence(task):
+        if "Option: Auftrag" not in task:
+            return Evidence()
+        return Evidence(relevance=[BACKED, INVENTED, UNSEEN, DOCUMENTED, BACKED], fit=[DOCUMENTED])
+
+    fake, tasks = research(evidence)
+    monkeypatch.setattr(service.llm, "complete", lambda messages, schema: ASSET.model_copy())
+    monkeypatch.setattr(service.web, "research", fake)
 
     section = service.build(CONTEXT, REPORT)
 
     assert section.asset.access == "open"
     assert [it.category for it in section.models] == [1, 2, 3, 5]
     second = section.models[1]
-    assert (second.entry.score, [source.name for source in second.entry.sources]) == (5, ["BASt"])
-    assert second.fit.sources == []
-    assert "Digital twin platform for infrastructure." in asked[1]
+    assert second.relevance.points == [BACKED, DOCUMENTED]
+    assert second.fit.points == [DOCUMENTED]
+    assert second.scalability.points == []
+    evidence_tasks = [task for schema, task in tasks if schema is Evidence]
+    assert len(evidence_tasks) == 4
+    [auftrag] = [task for task in evidence_tasks if "Option: Auftrag" in task]
+    assert "- relevance: 3/5, w" in auftrag
+    assert PAPER in auftrag
 
 
-def test_business_models_score_5_only_with_a_source(monkeypatch):
-    complete, _ = answers(lambda: Supports(items=[Support(key="S1", quote="Brücken werden alle sechs Jahre geprüft")]))
-    monkeypatch.setattr(service.llm, "complete", complete)
-    monkeypatch.setattr(service.web, "research", research)
+def test_business_models_score_5_only_with_a_backed_bullet(monkeypatch):
+    def evidence(task):
+        return Evidence(entry=[BACKED]) if "Option: Auftrag" in task else Evidence()
+
+    fake, _ = research(evidence)
+    monkeypatch.setattr(service.llm, "complete", lambda messages, schema: ASSET.model_copy())
+    monkeypatch.setattr(service.web, "research", fake)
 
     first, second, *_ = service.build(CONTEXT, REPORT).models
 
     assert [first.relevance.score, first.entry.score, second.fit.score, second.entry.score] == [4, 3, 3, 5]
 
 
-def test_business_models_keep_the_shown_sources_when_their_review_fails(monkeypatch):
-    def review():
-        raise TimeoutError("gateway")
+def test_business_models_keep_their_scores_when_the_evidence_research_of_one_fails(monkeypatch):
+    def evidence(task):
+        if "Option: Auftrag" in task:
+            raise TimeoutError("gateway")
+        return Evidence(fit=[DOCUMENTED])
 
-    complete, _ = answers(review)
-    monkeypatch.setattr(service.llm, "complete", complete)
-    monkeypatch.setattr(service.web, "research", research)
+    fake, _ = research(evidence)
+    monkeypatch.setattr(service.llm, "complete", lambda messages, schema: ASSET.model_copy())
+    monkeypatch.setattr(service.web, "research", fake)
 
     section = service.build(CONTEXT, REPORT)
 
-    assert [source.name for source in section.models[1].entry.sources] == ["BASt", "Bentley"]
+    assert [model.fit.points for model in section.models] == [[DOCUMENTED], [], [DOCUMENTED], [DOCUMENTED]]
+
+
+def test_a_bullet_quoted_in_parts_counts_when_each_part_stands_in_its_source():
+    seen = {BAST: {"title": "Bauwerksprüfung", "content": "Brücken werden alle sechs Jahre und nach Schäden geprüft."}}
+    parts = Bullet(text="Regelmäßige Prüfung", quote="Brücken werden ... nach Schäden geprüft", source=BAST)
+    wrong = Bullet(text="Erfunden", quote="Brücken werden ... nie geprüft", source=BAST)
+
+    assert backed([parts, wrong], seen, {}) == [parts]
+
+
+def test_a_source_written_as_the_material_labels_it_still_finds_its_text():
+    seen = {BAST: {"title": "Bauwerksprüfung", "content": "Brücken werden alle sechs Jahre geprüft."}}
+    documents = {"a.pdf": "allcodeisreleasedasopensourceongithub"}
+    web = BACKED.model_copy(update={"source": f"[{BAST}]"})
+    labelled_document = DOCUMENTED.model_copy(update={"source": "Document: a.pdf"})
+
+    assert [it.source for it in backed([web, labelled_document], seen, documents)] == [BAST, "a.pdf"]
+
+
+def test_an_option_named_like_a_sentence_loses_its_full_stop():
+    categories = [Category(name="Kunden nutzen Software."), Category(name="Prüfsoftware im Abo")]
+
+    labelled(categories)
+
+    assert [it.name for it in categories] == ["Kunden nutzen Software", "Prüfsoftware im Abo"]
+
+
+def test_a_criterion_on_which_all_models_score_the_same_is_logged(caplog):
+    models = [model(category, (4, 2, n, 2, 2)) for n, category in enumerate((1, 2, 3, 4), 1)]
+
+    flat(models)
+
+    assert "relevance" in caplog.text
+    assert "scalability" in caplog.text
+    assert "fit" not in caplog.text
 
 
 def test_business_models_need_a_core_asset_the_documents_show(monkeypatch):
@@ -163,6 +208,24 @@ def test_business_models_need_a_core_asset_the_documents_show(monkeypatch):
     monkeypatch.setattr(service.web, "research", lambda *args: pytest.fail("no asset, nothing to search for"))
 
     assert service.build(CONTEXT, REPORT) == BusinessModels()
+
+
+def test_the_core_asset_is_read_from_the_projects_own_documents_only(monkeypatch):
+    canvas = Document(name="canvas_rival.pdf", pages=[Page(number=1, text="Rival lizenziert fertige Kerne.")])
+    context = CONTEXT.model_copy(update={"documents": [*CONTEXT.documents, canvas]})
+    background = Source(name="canvas_rival.pdf", kind="other", about="Wettbewerber", own=False)
+    report = REPORT.model_copy(update={"profile": Profile(documents=[background])})
+    tasks = []
+    monkeypatch.setattr(service.llm, "complete", lambda messages, schema: tasks.append(messages[0]["content"]) or ASSET)
+    found = Models(categories=WAYS, models=four())
+    monkeypatch.setattr(
+        service.web, "research", lambda task, schema, searches: (found if schema is Models else Evidence(), {})
+    )
+
+    service.build(context, report)
+
+    assert PAPER in tasks[0]
+    assert "Rival lizenziert" not in tasks[0]
 
 
 def test_business_models_answer_may_name_its_own_categories_and_rate_any_of_them_with_software():
@@ -202,7 +265,9 @@ def test_business_models_ask_once_more_for_a_quote_the_documents_show(monkeypatc
 
     monkeypatch.setattr(service.llm, "complete", complete)
     found = Models(categories=WAYS, models=four())
-    monkeypatch.setattr(service.web, "research", lambda *args: (found, {}))
+    monkeypatch.setattr(
+        service.web, "research", lambda task, schema, searches: (found if schema is Models else Evidence(), {})
+    )
 
     section = service.build(CONTEXT, REPORT)
 
