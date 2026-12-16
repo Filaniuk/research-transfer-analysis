@@ -19,7 +19,6 @@ GENERIC = {"llm", "llms", "ki", "ai", "kamera", "kameras", "sensor", "sensoren",
 
 
 def names(name: str, text: str) -> bool:
-    """Whether the text names the result."""
     found = words(proper(name))
     every = bool(found) and all(whole(word, text) for word in found)
     return every or (len(name.split()) > 1 and plain(name) in plain(text))
@@ -83,7 +82,7 @@ def written(items: list[Item], documents: str) -> list[Item]:
 
 
 def passage(text: str, name: str, chars: int = PASSAGE_CHARS) -> str:
-    """The text around the first place that names the result, for checking what it is."""
+    """The text around the first mention, for checking what it is."""
     at = text.casefold().find(name.casefold())
     return text[max(0, at - chars // 2) : at + len(name) + chars // 2] if at >= 0 else ""
 

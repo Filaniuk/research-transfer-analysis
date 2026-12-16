@@ -146,7 +146,7 @@ def verified(items: list[Item], material: str, overview: Overview, seen: dict[st
 
 
 def listed_publications(seen: dict[str, dict], title: str) -> tuple[list[Item], dict[str, str]]:
-    """The project's publications from the publication lists that name it."""
+    """Publications from the lists that name the project."""
     found = [url for url in seen if LISTS.search(url)]
     urls = [url for url in found if title.casefold() in f"{url} {seen[url].get('content', '')}".casefold()][:MAX_LISTS]
     lists = web.read_results(urls, seen)
@@ -158,7 +158,7 @@ def listed_publications(seen: dict[str, dict], title: str) -> tuple[list[Item], 
 
 
 def papers_on(url: str, text: str, title: str) -> list[Paper]:
-    """The project's publications on one part of a list; none if the call fails."""
+    """Publications on one part of a list; none if the call fails."""
     task = prompts.LISTS_TASK.format(title=title, pages=f"# {url}\n{text}")
     try:
         return llm.complete([{"role": "user", "content": task}], Listing).papers
@@ -179,7 +179,7 @@ def judged(items: list[Item], pages: dict[str, str], title: str, material: str) 
 
 
 def judged_batch(items: list[Item], pages: dict[str, str], title: str, material: str) -> list[Item]:
-    """Has the model check each result against its page or passage."""
+    """Checks each result against its page or passage."""
     listed = "\n\n".join(
         f"{number}. {item.kind}: {item.name} — {item.url or 'no page'}\n"
         f"{' '.join((pages[item.url] if item.url else passage(material, item.name)).split())[:EXCERPT_CHARS]}"

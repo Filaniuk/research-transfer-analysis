@@ -20,7 +20,7 @@ WEB_SEARCHES = 30
 
 
 def build(context: Context, report: Report) -> Profile:
-    """Collects facts from the documents, then searches the web for the gaps."""
+    """Facts from the documents, then web search for the gaps."""
     material = separate_pages(context.documents)
     budgeted = within_budget(context.documents, TOPIC)
     stored = context.project_page if context.project_url else None
@@ -67,7 +67,7 @@ def build(context: Context, report: Report) -> Profile:
 
 
 def supported(facts: list[Fact], name: str) -> list[Fact]:
-    """Keeps facts whose quote really says what the fact claims."""
+    """Keeps facts their quote supports."""
     if not facts:
         return []
     listed = "\n".join(f'{number}. {fact.topic}: {fact.value} — "{fact.quote}"' for number, fact in enumerate(facts, 1))

@@ -12,7 +12,7 @@ TOPIC = "related work state literature study method approach Stand Technik Liter
 
 
 def build(context: Context, report: Report) -> RelevantArticles:
-    """Finds the most relevant articles by other researchers, each with a checked link."""
+    """The most relevant articles by others, each with a checked link."""
     people, ours, sites = own(report)
     subjects = "; ".join(topics(report))
     task = prompts.ARTICLES_TASK.format(

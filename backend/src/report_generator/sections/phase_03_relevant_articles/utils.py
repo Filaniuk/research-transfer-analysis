@@ -37,7 +37,7 @@ def topics(report: Report) -> list[str]:
 def checked(
     articles: list[Article], seen: dict[str, dict], ours: tuple[str, ...], sites: frozenset[str]
 ) -> list[Article]:
-    """The articles by others, each checked against its own results, most relevant first."""
+    """Articles by others, checked against own results, most relevant first."""
     kept: dict[str, Article] = {}
     for article in articles:
         urls = results(article, seen)

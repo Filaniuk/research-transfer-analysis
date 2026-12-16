@@ -93,7 +93,6 @@ def named(name: str, text: str) -> bool:
 
 
 def untitled(name: str) -> str:
-    """The name without academic titles."""
     return " ".join(part for part in name.split() if not set(re.findall(r"[^\W\d_]+", part.casefold())) <= TITLES)
 
 
@@ -330,7 +329,6 @@ def passages(name: str, project: str, texts: list[str]) -> list[str]:
 
 
 def ascii_folded(text: str) -> str:
-    """Removes accents from letters."""
     return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
 
 
@@ -353,7 +351,6 @@ def profile_of(url: str, name: str) -> bool:
 
 
 def mentions(text: str, name: str) -> bool:
-    """Whether the text names the person."""
     parts = untitled(name).split()
     if len(parts) < 2 or len(parts[0].rstrip(".")) > 2:
         return carries(text, " ".join(parts[:1] + parts[-1:]))

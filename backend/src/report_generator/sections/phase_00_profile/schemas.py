@@ -41,7 +41,7 @@ class Check(BaseModel):
 
 
 class Profile(BaseModel):
-    """The project fact sheet: checked facts with their sources and the gaps."""
+    """The project fact sheet: checked facts, sources and gaps."""
 
     documents: list[Source] = []
     website: str | None = None

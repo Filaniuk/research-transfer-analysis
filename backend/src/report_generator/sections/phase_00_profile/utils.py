@@ -8,7 +8,7 @@ log = logging.getLogger(__name__)
 
 
 def quoted(facts: list[Fact], material: str) -> list[Fact]:
-    """Keeps facts whose quote stands word for word in the material."""
+    """Keeps facts whose quote is verbatim in the material."""
     text = plain(material)
     kept = [fact for fact in facts if fact.topic in prompts.TOPICS and verbatim(fact.quote, text)]
     for fact in facts:

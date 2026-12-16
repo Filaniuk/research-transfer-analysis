@@ -173,7 +173,7 @@ def authors(project: str, material: str) -> list[Person]:
 
 
 def colleagues(project: str, overview: Overview, url: str | None, page: str) -> tuple[list[Person], dict[str, dict]]:
-    """Searches the web for the project's researchers at each institution."""
+    """Web search for the project's researchers per institution."""
     places = "\n".join(
         f"- {it.name}" + (f" ({', '.join(it.units)})" if it.units else "") for it in overview.institutions
     )
@@ -211,7 +211,7 @@ def researching(people: list[Person], project: str, texts: list[str]) -> list[Pe
 
 
 def contact(overview: Overview, material: str) -> None:
-    """Finds a checked contact for each person and institution."""
+    """Checked contact for each person and institution."""
     people = [*overview.leads, *overview.researchers]
     domain = domain_of(overview.website) if overview.website else None
     where, read = own_pages(people, domain) if domain else ([[] for _ in people], page_html)
@@ -257,7 +257,7 @@ def contact(overview: Overview, material: str) -> None:
 
 
 def own_pages(people: list[Person], domain: str) -> tuple[list[list[str]], Callable[[str], str]]:
-    """Finds each person's own page on the project's site."""
+    """Each person's own page on the project's site."""
     with ThreadPoolExecutor(PARALLEL_CHECKS) as pool:
         found = list(pool.map(lambda it: web.searched(untitled(it.name), STAFF_PAGE_RESULTS, (domain,)), people))
         lists = list(dict.fromkeys(hit["url"] for hits in found for hit in hits if person_page(hit["url"])))
@@ -270,7 +270,7 @@ def own_pages(people: list[Person], domain: str) -> tuple[list[list[str]], Calla
 
 
 def looked_up(it: Person | Institution, overview: Overview) -> tuple[Contact, dict[str, dict]]:
-    """Looks up the contact of one person or institution; none if the call fails."""
+    """Contact of one person or institution; none if the call fails."""
     if isinstance(it, Person):
         who = f'"{untitled(it.name)}" ({it.institution or "unknown institution"})'
         places = "; ".join(place.name for place in overview.institutions)
