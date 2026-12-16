@@ -79,7 +79,7 @@ def process_context(context_id: str) -> None:
 
 
 def web_documents(context: Context) -> list[Document]:
-    """Reads the project page and the context URLs as documents."""
+    """The project page and context URLs as documents."""
     return [
         retrieval.read_url(url) for url in dict.fromkeys(filter(None, [context.project_url, *context.context_urls]))
     ]
@@ -92,7 +92,7 @@ def project_page(context: Context, documents: list[Document]) -> str | None:
 
 
 def read_pages(context: Context) -> None:
-    """Reads the project page and the context URLs again and stores them."""
+    """Rereads the web pages and stores them."""
     pages = web_documents(context)
     names = {it.name for it in pages}
     context.documents = [it for it in context.documents or [] if it.name not in names] + pages

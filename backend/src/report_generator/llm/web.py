@@ -55,7 +55,7 @@ class Plan(BaseModel):
 def research[T: BaseModel](
     task: str, schema: type[T], max_searches: int, results: int = MAX_RESULTS, rounds: int = 3, thinking: bool = True
 ) -> tuple[T, dict[str, dict]]:
-    """Researches the task on the web, or returns the cached answer."""
+    """Web research on the task, cached."""
     key = hashlib.sha256(f"{schema.__name__}\n{max_searches}\n{results}\n{rounds}\n{task}".encode()).hexdigest()
     path = config.LOCAL_DATA_DIR / "research" / f"{key}.json"
     if path.exists():
@@ -70,14 +70,13 @@ def research[T: BaseModel](
 
 
 def forget() -> None:
-    """Deletes the cached research answers."""
     shutil.rmtree(config.LOCAL_DATA_DIR / "research", ignore_errors=True)
 
 
 def investigate[T: BaseModel](
     task: str, schema: type[T], max_searches: int, results: int = MAX_RESULTS, rounds: int = 3, thinking: bool = True
 ) -> tuple[T, dict[str, dict]]:
-    """Searches and reads pages for a few rounds, then answers the task."""
+    """Searches and reads pages for a few rounds, then answers."""
     seen: dict[str, dict] = {}
     read: set[str] = set()
     searches, start, name = 0, time.monotonic(), schema.__name__
@@ -117,7 +116,7 @@ def investigate[T: BaseModel](
 
 
 def gather(queries: list[str], results: int = MAX_RESULTS) -> dict[str, dict]:
-    """Runs the queries in parallel and returns all results by URL."""
+    """Runs the queries in parallel; results by URL."""
     start = time.monotonic()
     found = [hits or [] for hits in in_time(lambda query: searched(query, results), queries, "searching")]
     log.info(
@@ -127,7 +126,7 @@ def gather(queries: list[str], results: int = MAX_RESULTS) -> dict[str, dict]:
 
 
 def in_time[T, R](function: Callable[[T], R], items: list[T], what: str) -> list[R | None]:
-    """Runs function on all items in parallel; an item that takes too long gets None."""
+    """Runs in parallel; items that take too long give None."""
     pool = ThreadPoolExecutor(PARALLEL_SEARCHES)
     running = [pool.submit(function, item) for item in items]
     deadline = TIMEOUT * -(-len(items) // PARALLEL_SEARCHES)
@@ -139,7 +138,7 @@ def in_time[T, R](function: Callable[[T], R], items: list[T], what: str) -> list
 
 
 def readable(seen: dict[str, dict]) -> list[str]:
-    """Lists the result URLs and the page links found inside the results."""
+    """Result URLs and the links inside them."""
     links = (
         url
         for hit in seen.values()
@@ -150,14 +149,14 @@ def readable(seen: dict[str, dict]) -> list[str]:
 
 
 def numbered(seen: dict[str, dict], addresses: list[str]) -> str:
-    """Numbers the results and links so the model can pick pages by number."""
+    """Numbers results and links for the model to pick from."""
     results = "\n\n".join(f"{number}. {format_result(hit)}" for number, hit in enumerate(seen.values(), 1)) or "None."
     links = "\n".join(f"{number}. {url}" for number, url in enumerate(addresses[len(seen) :], len(seen) + 1))
     return f"{results}\n\n# Links in them\n{links}" if links else results
 
 
 def searched(query: str, results: int = MAX_RESULTS, domains: tuple[str, ...] = ()) -> list[dict]:
-    """Searches the query; returns no results if it is empty or the search fails."""
+    """Searches; no results if the query is empty or the search fails."""
     start = time.monotonic()
     try:
         hits = search(query, results, domains) if query else []
@@ -171,7 +170,7 @@ def searched(query: str, results: int = MAX_RESULTS, domains: tuple[str, ...] = 
 
 @functools.lru_cache(maxsize=1024)
 def search(query: str, results: int = MAX_RESULTS, domains: tuple[str, ...] = ()) -> list[dict]:
-    """Searches the web and returns the relevant results."""
+    """Relevant results for the query."""
     payload = {"query": query, "max_results": results, "include_published_date": True}
     if domains:
         payload["include_domains"] = list(domains)
@@ -184,7 +183,7 @@ def search(query: str, results: int = MAX_RESULTS, domains: tuple[str, ...] = ()
 
 
 def crawled_pages(url: str) -> list[str]:
-    """Lists the pages of the site by following its links; empty if that fails."""
+    """Pages found by following the site's links; empty on failure."""
     payload = {"url": home(url), "max_depth": 2, "limit": MAP_LIMIT, "allow_external": False}
     try:
         found = answered("map", payload)
@@ -196,7 +195,7 @@ def crawled_pages(url: str) -> list[str]:
 
 
 def sitemap_pages(url: str, files: int = 6) -> list[str]:
-    """Lists the pages from the site's sitemaps."""
+    """Pages from the site's sitemaps."""
     root = home(url)
     try:
         queue = DECLARED.findall(fetched(f"{root}robots.txt").decode("utf-8", "replace"))
@@ -225,13 +224,12 @@ def sitemap_pages(url: str, files: int = 6) -> list[str]:
 
 
 def home(url: str) -> str:
-    """Returns the home page URL of the site."""
     parts = urlsplit(url)
     return f"{parts.scheme}://{parts.netloc}/"
 
 
 def fetched(url: str, limit: int = MAX_FETCH_BYTES) -> bytes:
-    """Downloads a page or file of at most limit bytes."""
+    """Downloads at most limit bytes."""
     request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; report-generator)"})
     with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
         data = response.read(limit + 1)
@@ -241,7 +239,7 @@ def fetched(url: str, limit: int = MAX_FETCH_BYTES) -> bytes:
 
 
 def opened(url: str) -> str | None:
-    """Downloads a page as text; '' if the page exists but blocks us, None if it is dead."""
+    """Page text; '' if it blocks us, None if it is dead."""
     try:
         return fetched(url).decode("utf-8", "replace")
     except HTTPError as error:
@@ -255,7 +253,7 @@ def opened(url: str) -> str | None:
 
 
 def extract_pages(urls: list[str]) -> dict[str, str]:
-    """Reads up to 20 pages in parallel and returns their text by URL."""
+    """Reads up to 20 pages in parallel; text by URL."""
     in_time(read_page, [url for url in urls[:20] if url not in pages_read], "reading")
     return {url: pages_read[url] for url in urls[:20] if url in pages_read}
 
@@ -271,13 +269,13 @@ def read_results(urls: list[str], seen: dict[str, dict]) -> dict[str, str]:
 
 
 def read_page(url: str) -> None:
-    """Reads one page and stores its text in pages_read."""
+    """Stores the page text in pages_read."""
     if text := extract(url):
         pages_read[url] = text
 
 
 def extract(url: str) -> str:
-    """Returns the text of a web page or PDF."""
+    """The text of a web page or PDF."""
     if not url.startswith(("http://", "https://")):
         return ""
     text, failed = raw(siftdog, url)
@@ -296,7 +294,7 @@ def extract(url: str) -> str:
 
 
 def raw(service: Callable[[str, dict], dict], url: str) -> tuple[str, str]:
-    """Asks an extract endpoint for the page; returns its content and the error."""
+    """Page content and error from an extract endpoint."""
     try:
         found = service("extract", {"urls": [url]})
     except OSError as error:
@@ -316,7 +314,7 @@ def html_page(url: str) -> str:
 
 
 def read_pdf(url: str) -> str:
-    """Downloads a PDF and returns its text; '' if that fails."""
+    """A PDF's text; '' on failure."""
     try:
         with pymupdf.open(stream=fetched(url, MAX_PDF_BYTES), filetype="pdf") as document:
             return "\n".join(page.get_text() for page in document)
@@ -326,12 +324,12 @@ def read_pdf(url: str) -> str:
 
 
 def page_text(content: str) -> str:
-    """Removes images from the text and cuts it to MAX_PAGE_CHARS."""
+    """Drops images and cuts to MAX_PAGE_CHARS."""
     return IMAGE.sub("", content)[:MAX_PAGE_CHARS]
 
 
 def answered(endpoint: str, payload: dict, extra: dict | None = None) -> dict:
-    """Asks Siftdog; if that fails and a Tavily key is set, asks Tavily."""
+    """Asks Siftdog, then Tavily if that fails and a key is set."""
     try:
         return siftdog(endpoint, payload | (extra or {}))
     except OSError as error:
@@ -342,7 +340,7 @@ def answered(endpoint: str, payload: dict, extra: dict | None = None) -> dict:
 
 
 def siftdog(endpoint: str, payload: dict) -> dict:
-    """Sends one request to Siftdog; stops the run if Siftdog is not running."""
+    """One Siftdog request; stops the run if Siftdog is down."""
     try:
         return posted(f"{config.SEARCH_URL}/{endpoint}", payload)
     except URLError as error:
@@ -352,12 +350,10 @@ def siftdog(endpoint: str, payload: dict) -> dict:
 
 
 def tavily(endpoint: str, payload: dict) -> dict:
-    """Sends one request to Tavily."""
     return posted(f"https://api.tavily.com/{endpoint}", payload, {"Authorization": f"Bearer {config.TAVILY_API_KEY}"})
 
 
 def posted(url: str, payload: dict, headers: dict[str, str] | None = None) -> dict:
-    """Posts JSON to url and returns the JSON answer."""
     request = urllib.request.Request(
         url, data=json.dumps(payload).encode(), headers={"Content-Type": "application/json", **(headers or {})}
     )

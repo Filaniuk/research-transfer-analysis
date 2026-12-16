@@ -36,7 +36,7 @@ type Jobs = list[tuple[Page, bytes]]
 
 
 def read_files(paths: list[Path]) -> tuple[list[Document], Jobs]:
-    """Reads the text of every page and the page images to describe."""
+    """Page texts and the page images to describe."""
     documents, jobs = [], []
     for path in paths:
         document, images = read_file(path)
@@ -46,7 +46,7 @@ def read_files(paths: list[Path]) -> tuple[list[Document], Jobs]:
 
 
 def read_url(url: str) -> Document:
-    """Reads a web page as one more document."""
+    """A web page as a document."""
     text = web.extract(url)
     return Document(name=url, pages=[Page(number=1, text=text)]) if text else Document(name=url, error="not readable")
 
@@ -60,7 +60,7 @@ def describe_pages(jobs: Jobs) -> None:
 
 
 def describe_part(jobs: Jobs, model: str) -> None:
-    """Describes the page images with one model, in batches with pauses."""
+    """Describes images with one model, in batches with pauses."""
     for start in range(0, len(jobs), VISION_BATCH):
         if start:
             log.info("vision: %s described %d of %d images, pausing %d s", model, start, len(jobs), VISION_PAUSE)

@@ -10,14 +10,14 @@ log = logging.getLogger(__name__)
 
 
 def fit(fields: list[tuple[object, str, int]]) -> None:
-    """Shortens each text that is over its word limit."""
+    """Shortens texts over their word limit."""
     texts = llm.condense([(getattr(owner, name), words) for owner, name, words in fields])
     for (owner, name, _), text in zip(fields, texts):
         setattr(owner, name, text)
 
 
 def glossary(entries: list[Term], texts: str, skip: str = "", limit: int = 5, prose: str | None = None) -> list[Term]:
-    """The terms the texts use, each once and explained; the model explains missing jargon."""
+    """The terms the texts use, explained; the model adds missing jargon."""
     prose = prose or texts
     entries = [entry for entry in entries if entry.term.casefold() not in EVERYDAY]
     known = {entry.term.casefold() for entry in entries} | set(re.findall(r"\w+", skip.casefold()))

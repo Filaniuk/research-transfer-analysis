@@ -26,7 +26,7 @@ def html_text(page: str) -> str:
 
 
 def within[T](chunks: Iterable[T], seconds: float) -> Iterator[T]:
-    """Yields the reply's chunks until the time is up."""
+    """Yields chunks; raises when time is up."""
     deadline = time.monotonic() + seconds
     for chunk in chunks:
         if time.monotonic() > deadline:
@@ -50,7 +50,7 @@ def format_result(result: dict) -> str:
 
 
 def results_text(seen: dict[str, dict]) -> str:
-    """All results as one text, to check the model's output against."""
+    """All results as one text for checking output."""
     return "\n".join(f"{url} {result.get('title', '')} {result['content']}" for url, result in seen.items())
 
 

@@ -50,12 +50,12 @@ def client() -> OpenAI:
 
 @functools.cache
 def slots() -> threading.BoundedSemaphore:
-    """Limits the number of parallel gateway requests."""
+    """Caps parallel gateway requests."""
     return threading.BoundedSemaphore(config.LLM_WORKERS)
 
 
 def complete[T: BaseModel](messages: list[dict], schema: type[T], model: str | None = None, thinking: bool = True) -> T:
-    """Asks the model for an answer in the schema and lets it correct invalid output."""
+    """Asks the model for a schema answer, retrying invalid output."""
     options = {
         "response_format": {
             "type": "json_schema",
@@ -91,7 +91,7 @@ def complete[T: BaseModel](messages: list[dict], schema: type[T], model: str | N
 
 
 def reply(messages: list[dict], model: str, label: str, **options) -> ChatCompletionMessage:
-    """Streams one reply and asks again if it stalls, breaks off or takes too long."""
+    """Streams a reply; retries if it stalls, breaks off or runs long."""
     prompt = conversation(messages)
     log.debug("llm: %s %s prompt, %d chars:\n%s", model, label, len(prompt), prompt)
     overruns = 0
@@ -179,7 +179,7 @@ def reply(messages: list[dict], model: str, label: str, **options) -> ChatComple
 
 
 def looping(tail: str) -> bool:
-    """Whether the text ends in one short piece repeated over and over."""
+    """Whether the text ends in endless repetition."""
     return len(tail) >= RUNAWAY_TAIL and any(
         tail[-RUNAWAY_TAIL + size :] == tail[-RUNAWAY_TAIL:-size] for size in range(1, RUNAWAY_PIECE + 1)
     )
@@ -190,7 +190,7 @@ def since(start: float, moment: float | None) -> str:
 
 
 def conversation(messages: list[dict]) -> str:
-    """The messages for the debug log, without image data."""
+    """Messages for the debug log, without images."""
     return "\n\n".join(
         f"{message['role']}:\n"
         + (
@@ -207,7 +207,7 @@ class Condensed(BaseModel):
 
 
 def condense(texts: list[tuple[str, int]]) -> list[str]:
-    """Has the model shorten the texts over their word limit."""
+    """Shortens texts over their word limit."""
     long = [(index, text, words) for index, (text, words) in enumerate(texts) if len(text.split()) > words]
     result = [text for text, _ in texts]
     if not long:

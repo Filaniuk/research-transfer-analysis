@@ -58,7 +58,7 @@ def separate_pages(documents: list[Document]) -> str:
 
 
 def plain(text: str) -> str:
-    """Letters and digits only, lower case, so quotes match their source."""
+    """Letters and digits only, lower case, to match quotes."""
     return re.sub(r"[\W_]+", "", unicodedata.normalize("NFKC", text).casefold())
 
 
@@ -73,7 +73,7 @@ def own_documents(context: Context, profile: Profile | None) -> list[Document]:
 
 
 def sheet(profile: Profile) -> str:
-    """The fact sheet as material for the sections after it."""
+    """The fact sheet as material for later sections."""
     return prompts.SHEET.format(
         documents="\n".join(f"- {source.name}: {source.kind}, {source.about}" for source in profile.documents),
         website=profile.website or "unknown",
@@ -83,7 +83,7 @@ def sheet(profile: Profile) -> str:
 
 
 def within_budget(documents: list[Document], topic: str, chars: int = MATERIAL_CHARS) -> str:
-    """All documents as one text, cut to the pages that best match the topic."""
+    """Documents as one text, cut to the pages best matching the topic."""
     whole = separate_pages(documents)
     if len(whole) <= chars:
         return whole
@@ -120,7 +120,7 @@ def line(fact: Fact) -> str:
 
 
 def verbatim(quote: str, text: str) -> bool:
-    """Whether the quote is in the text, already passed through plain()."""
+    """Whether the quote is in the text, both through plain()."""
     return bool(plain(quote)) and plain(quote) in text
 
 
@@ -130,13 +130,12 @@ def parts(quote: str) -> list[str]:
 
 
 def quoted(quote: str, text: str) -> bool:
-    """Whether every part of the quote is in the text."""
     found = parts(quote)
     return any(found) and all(part in text for part in found if part)
 
 
 def holder(quote: str, sources: list[Source], texts: list[str], bodies: list[str]) -> Source | None:
-    """The first source that holds the quote, also running onto the next page; all texts through plain()."""
+    """First source holding the quote, also across a page break; texts through plain()."""
     source = next((source for source, text in zip(sources, texts) if quote and quote in text), None)
     return source or next(
         (
@@ -149,7 +148,7 @@ def holder(quote: str, sources: list[Source], texts: list[str], bodies: list[str
 
 
 def continued(quote: str, page: str, after: str) -> bool:
-    """Whether the quote runs on from the end of the page to the next one."""
+    """Whether the quote runs over to the next page."""
     for cut in range(len(quote) - MIN_PART, MIN_PART - 1, -1):
         if page.endswith(quote[:cut]):
             return quote[cut:] in after[: HEADER_CHARS + len(quote)]
@@ -194,14 +193,13 @@ def ended(period: str | None) -> bool:
 
 
 def surroundings(text: str, quote: str) -> str:
-    """The passage around the quote."""
     flat = " ".join(text.split())
     at = flat.casefold().find(" ".join(quote.split()).casefold())
     return flat[max(0, at - CONTEXT_CHARS) : at + len(quote) + CONTEXT_CHARS] if at >= 0 else ""
 
 
 def batches(sources: list[Source], chars: int) -> list[list[Source]]:
-    """Splits the sources into groups of at most chars characters."""
+    """Groups sources by at most chars characters."""
     groups: list[list[Source]] = []
     size = 0
     for source in sources:
@@ -214,13 +212,13 @@ def batches(sources: list[Source], chars: int) -> list[list[Source]]:
 
 
 def in_parallel[T, R](function: Callable[[T], R], items: list[T]) -> list[R]:
-    """Runs function on every item in parallel, keeping the order."""
+    """Maps in parallel, keeping the order."""
     with ThreadPoolExecutor(config.LLM_WORKERS) as pool:
         return list(pool.map(function, items))
 
 
 def pieces(text: str, chars: int) -> list[str]:
-    """Splits the text into parts of whole lines, each at most chars long."""
+    """Splits into whole-line parts of at most chars."""
     parts = [""]
     for line in text.splitlines(keepends=True):
         if parts[-1] and len(parts[-1]) + len(line) > chars:
