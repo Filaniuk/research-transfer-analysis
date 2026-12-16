@@ -195,7 +195,6 @@ def placed(competitor: Competitor) -> Competitor:
 
 
 def profiled(competitor: Competitor, profile: Profile, text: str) -> None:
-    """Fills in the profile from the text."""
     if profile.country.strip():
         competitor.country = profile.country
         placed(competitor)

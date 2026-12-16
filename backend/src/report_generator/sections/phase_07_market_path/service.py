@@ -142,7 +142,6 @@ def checked(
 
 
 def read(picks: list[Pick]) -> dict[str, dict]:
-    """Reads the picks' own pages as text."""
     urls = list(dict.fromkeys(it.url for it in picks if it.url.startswith("http")))
     texts = in_parallel(web.opened, urls)
     return {url: {"content": text} for url, page in zip(urls, texts) if page and (text := readable(page))}
@@ -206,7 +205,7 @@ def standing(context: Context, report: Report) -> Here:
 
 
 def tidy(section: MarketPath, title: str) -> MarketPath:
-    """Adds logos, fits the texts to their word limits and explains their terms."""
+    """Adds logos, fits texts to word limits and explains terms."""
     every: list[Entry] = [*section.bodies, *section.investors, *section.companies]
     mine = [it for it in every if it.own]
     for it, icon in zip(mine, in_parallel(logos.logo, [it.url for it in mine])):

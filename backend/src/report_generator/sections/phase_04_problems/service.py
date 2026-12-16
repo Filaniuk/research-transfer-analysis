@@ -45,7 +45,7 @@ WORDS = {"title": 6, "impact": 20, "reason": 15, "done": 20, "suggestion": 25, "
 
 
 def build(context: Context, report: Report) -> Problems:
-    """Finds the problems and risks in the sources and a solution for each open one."""
+    """Problems and risks in the sources, with a solution for each open one."""
     overview, introduction, past = report.overview, report.introduction, ended(report.overview.period)
     items = [item for output in introduction.outputs for item in output.items]
     project = {
@@ -137,7 +137,7 @@ def originals(items: list[Problem | Risk], raw: dict[str, str]) -> None:
 def review(
     problems: list[Problem], raw: dict[str, str], texts: dict[str, str], names: list[str], title: str
 ) -> list[Problem]:
-    """Has the model mark problems as partly solved or as duplicates."""
+    """Marks problems as partly solved or duplicate."""
     if not problems:
         return problems
     keyed = {f"P{n}": it for n, it in enumerate(problems, 1)}
@@ -156,7 +156,7 @@ def review(
 
 
 def tidy(section: Problems, title: str) -> Problems:
-    """Fits the texts to their word limits and explains their terms."""
+    """Fits texts to word limits and explains terms."""
     items = section.problems + section.risks
     fit([(it, name, words) for it in items for name, words in WORDS.items() if getattr(it, name, None)])
     used = " ".join(getattr(it, name, None) or "" for it in items for name in WORDS if name != "source")

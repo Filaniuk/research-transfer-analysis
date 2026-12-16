@@ -116,7 +116,7 @@ def evidence(
 
 
 def tidy(section: BusinessModels, title: str) -> BusinessModels:
-    """Fits the texts to their word limits and explains their terms."""
+    """Fits texts to word limits and explains terms."""
     items = [section.asset, *section.models]
     reasons = [getattr(model, name) for model in section.models for name in CRITERIA]
     fit(

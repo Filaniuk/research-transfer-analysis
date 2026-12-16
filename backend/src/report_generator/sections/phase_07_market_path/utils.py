@@ -67,7 +67,6 @@ def placed(answer: Standing, facts: list[Fact], seen: dict[str, dict], documents
 
 
 def acquainted(name: str, documents: str) -> bool:
-    """Whether the documents name the company."""
     letters = acronym(name)
     return named(name, documents) or (len(letters) > 1 and letters in re.findall(r"\w+", documents.casefold()))
 

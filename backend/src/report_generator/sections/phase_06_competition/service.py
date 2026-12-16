@@ -276,7 +276,7 @@ def project_pages(report: Report, features: list[Feature], asset: str) -> list[C
 
 
 def tidy(section: Competition, title: str) -> Competition:
-    """Fits the texts to their word limits and explains their terms."""
+    """Fits texts to word limits and explains terms."""
     competitors = section.competitors
     fit(
         [

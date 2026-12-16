@@ -113,7 +113,7 @@ def ranked[T: Problem | Risk](items: list[T], steps: list[str]) -> list[T]:
 
 
 def located[T: Problem | Risk](items: list[T], texts: dict[str, str]) -> list[T]:
-    """Keeps items whose quote stands in a source, with that source."""
+    """Keeps items quoted in a source, with that source."""
     kept = []
     for item in items:
         holders = [name for name, text in texts.items() if quoted(quote_of(item), text)]
