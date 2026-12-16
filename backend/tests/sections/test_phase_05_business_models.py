@@ -100,7 +100,7 @@ UNSEEN = Bullet(text="Unbekannt", quote="Digital twin platform", source="https:/
 
 
 def research(evidence=lambda task: Evidence()):
-    """The models research, then one evidence research per model; returns the tasks given."""
+    """Models research, then one evidence research each; returns the tasks."""
     tasks = []
 
     def fake(task, schema, max_searches):

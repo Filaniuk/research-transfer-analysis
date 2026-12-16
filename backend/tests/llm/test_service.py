@@ -19,7 +19,7 @@ class Answer(BaseModel):
 
 
 def body(content):
-    """A streamed reply: the content in two chunks, then the end."""
+    """A streamed reply: two content chunks, then the end."""
     chunk = {"id": "x", "object": "chat.completion.chunk", "created": 0, "model": "m"}
     halves = (content[: len(content) // 2], content[len(content) // 2 :])
     events = [{**chunk, "choices": [{"index": 0, "delta": {"content": half}}]} for half in halves]
@@ -31,7 +31,7 @@ def reply(content):
 
 
 def gateway(monkeypatch, responses):
-    """A fake gateway answering with responses in turn; returns the requests it got."""
+    """Fake gateway answering with responses in turn; returns the requests."""
     requests = []
 
     def handler(request):
@@ -163,7 +163,7 @@ def test_a_long_list_of_alike_entries_is_no_runaway():
 
 
 def thought(reasoning, content):
-    """A streamed reply that thinks the reasoning in one chunk, then answers the content."""
+    """A streamed reply: reasoning in one chunk, then the content."""
     chunk = {"id": "x", "object": "chat.completion.chunk", "created": 0, "model": "m"}
     deltas = [{"reasoning_content": reasoning}, {"content": content}]
     events = [{**chunk, "choices": [{"index": 0, "delta": delta}]} for delta in deltas]
