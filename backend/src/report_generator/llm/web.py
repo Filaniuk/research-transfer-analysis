@@ -5,6 +5,7 @@ import json
 import logging
 import re
 import shutil
+import socket
 import ssl
 import time
 import urllib.request
@@ -346,8 +347,9 @@ def siftdog(endpoint: str, payload: dict) -> dict:
     try:
         return posted(f"{config.SEARCH_URL}/{endpoint}", payload)
     except URLError as error:
-        if isinstance(error.reason, ConnectionRefusedError):
-            raise RuntimeError(f"web search is not running at {config.SEARCH_URL}: start it with `task search`")
+        if isinstance(error.reason, (ConnectionRefusedError, socket.gaierror)):
+            hint = "start it with `docker compose up -d siftdog`"
+            raise RuntimeError(f"web search is not running at {config.SEARCH_URL}: {hint}")
         raise
 
 

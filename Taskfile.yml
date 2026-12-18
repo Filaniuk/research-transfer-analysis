@@ -36,22 +36,17 @@ tasks:
       - task: backend:test
 
   qa:
-    desc: QA gate (format + lint)
+    desc: Format and lint
     cmds:
       - task: format
       - task: lint
 
   dev:
-    desc: Run the API with reload
+    desc: Run the whole setup (backend + search helpers)
     cmds:
-      - task: backend:dev
+      - docker compose up --build
 
-  search:
-    desc: Start the web search container on 127.0.0.1:8100
+  dev:backend:
+    desc: Run the backend only
     cmds:
-      - docker compose up -d --build
-
-  search-down:
-    desc: Stop the web search
-    cmds:
-      - docker compose down
+      - docker compose up --build --no-deps backend

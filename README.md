@@ -21,21 +21,35 @@ recorded as a gap (won't be invented).
 
 ## Requirements
 
-- [uv](https://docs.astral.sh/uv/) (installs Python 3.12+ and all packages)
+- [Docker](https://docs.docker.com/get-docker/): runs the API and the web search
+  ([Siftdog](https://github.com/khsarvar/siftdog) on [SearXNG](https://github.com/searxng/searxng), self-hosted, no key
+  or credits)
 - [Task](https://taskfile.dev)
+- [uv](https://docs.astral.sh/uv/) for development and the command line (installs Python 3.12+ and all packages)
 - An API key for the NHR@FAU LLM gateway
-- [Docker](https://docs.docker.com/get-docker/) for the web search: [Siftdog](https://github.com/khsarvar/siftdog) on
-  [SearXNG](https://github.com/searxng/searxng), self-hosted, no key or credits
 
 ## Quick start
 
 ```bash
-task install
-cp backend/.env.example backend/.env
-task search                            # web search on 127.0.0.1:8100; stop with task search-down
-task dev                               
+cp backend/.env.example backend/.env   # set LLM_API_KEY
+task dev                               # everything, in Docker
 ```
 
+The API docs are at http://127.0.0.1:8000/docs, the data in `backend/data`. Ctrl+C stops it.
+
+To run only the backend container:
+
+```bash
+task dev:backend
+```
+
+Reports also need the web search:
+
+```bash
+docker compose up -d siftdog   # stop: docker compose down
+```
+
+Upload a project:
 
 ```bash
 curl http://127.0.0.1:8000/contexts \
@@ -60,15 +74,6 @@ One context is processed at a time: a `POST` while another is `processing` retur
 
 The response contains the context `id`. Once `GET /contexts/{id}` shows `"context_status": "done"`, build the report:
 
-```bash
-cd backend
-uv run python -m report_generator.report --id=<id>
-```
-
-The PDF is written to `backend/data/report.pdf`.
-
-The API does the same:
-
 | Request | Result |
 |---|---|
 | `POST /contexts/{id}/report` | Starts the report and returns its status; `?fresh=true` builds all sections again |
@@ -76,9 +81,17 @@ The API does the same:
 | `GET /contexts/{id}/report` | The PDF, once the status is `done` |
 | `GET /reports` | All started or saved reports with their status and error |
 
+The command line builds it too (web search running, API not building) and writes `backend/data/report.pdf`:
+
+```bash
+task install
+cd backend
+uv run python -m report_generator.report --id=<id>
+```
+
 ## Configuration
 
-Set in `backend/.env`:
+Set in `backend/.env`. Docker passes it to the backend container; the command line reads it itself.
 
 | Variable | Default | Purpose |
 |---|---|---|
@@ -86,10 +99,11 @@ Set in `backend/.env`:
 | `LLM_BASE_URL` | `https://hub.nhr.fau.de/api/llmgw/v1` | OpenAI-compatible gateway |
 | `LLM_BASE_MODEL` | `Qwen/Qwen3.6-35B-A3B-FP8` | Model for text; planning, shortening and glossary calls run with thinking off |
 | `VISION_MODEL` | `Qwen/Qwen3.6-35B-A3B-FP8` | Model for images and figures; must read images |
+| `SECOND_VISION_MODEL` | `GaleneAI/Magistral-Small-2509-FP8-Dynamic` | Describes the second half of the page images |
 | `LLM_WORKERS` | `16` | Parallel gateway requests |
-| `SEARCH_URL` | `http://127.0.0.1:8100` | Web search (Siftdog) |
+| `SEARCH_URL` | `http://127.0.0.1:8100` | Web search (Siftdog); the container sets its own |
 | `TAVILY_API_KEY` | – | Optional: [Tavily](https://tavily.com) answers the searches Siftdog cannot, e.g. when search engines block it |
-| `DATA_DIR` | `data` | Database, uploads and reports |
+| `DATA_DIR` | `data` | Database, uploads and reports; the container always uses `backend/data` |
 | `LOG_LEVEL` | `INFO` | Log detail |
 
 ## Development

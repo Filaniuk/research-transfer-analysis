@@ -2,6 +2,7 @@ import io
 import json
 import logging
 import re
+import socket
 import ssl
 import threading
 import time
@@ -307,11 +308,12 @@ def answering(monkeypatch, answers):
     return asked
 
 
-def test_a_search_that_is_not_running_stops_the_run_at_once_instead_of_finding_nothing(monkeypatch):
+@pytest.mark.parametrize("reason", [ConnectionRefusedError(61, "Connection refused"), socket.gaierror(-2, "unknown")])
+def test_a_search_that_is_not_running_stops_the_run_at_once_instead_of_finding_nothing(monkeypatch, reason):
     monkeypatch.setattr(config, "TAVILY_API_KEY", "")
-    asked = answering(monkeypatch, [URLError(ConnectionRefusedError(61, "Connection refused"))])
+    asked = answering(monkeypatch, [URLError(reason)])
 
-    with pytest.raises(RuntimeError, match="task search"):
+    with pytest.raises(RuntimeError, match="docker compose up"):
         web.search("open ISA")
     assert len(asked) == 1
 

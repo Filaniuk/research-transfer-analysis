@@ -19,8 +19,8 @@ Research Intelligence Report System (bachelor thesis): turns project documents i
 - Task runner: [Task](https://taskfile.dev), run from the repo root; `task --list` shows everything.
 - Python via **uv** only, never pip or poetry.
 - Must run on any OS from a fresh clone: no hard-coded system paths, no external programs or services beyond Python
-  packages, the LLM gateway and the web search in Docker (`docker-compose.yml`: Siftdog on SearXNG, started with
-  `task search`), with Tavily as an optional fallback for searches Siftdog cannot answer. Siftdog is built from a
+  packages, the LLM gateway and Docker. `docker-compose.yml` runs the API and the web search (Siftdog on SearXNG),
+  started with `task dev`; Tavily is an optional fallback for searches Siftdog cannot answer. Siftdog is built from a
   pinned commit; change the commit only after reading its diff.
 
 ## Commits

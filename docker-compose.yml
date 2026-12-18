@@ -1,6 +1,21 @@
-name: report-search
+name: report-generator
 
 services:
+  backend:
+    build: ./backend
+    ports:
+      - "127.0.0.1:8000:8000"
+    env_file:
+      - path: ./backend/.env
+        required: true
+    environment:
+      SEARCH_URL: http://siftdog:8000
+      DATA_DIR: /app/data
+    volumes:
+      - ./backend/data:/app/data
+    depends_on:
+      - siftdog
+
   siftdog:
     build: https://github.com/khsarvar/siftdog.git#3454d52b79a8ba883140782f8300d8e0ef27c554
     ports:

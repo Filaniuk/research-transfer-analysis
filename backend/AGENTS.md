@@ -15,11 +15,11 @@
 ## Commands
 
 - `task install` : `uv sync`
-- `task dev` : API with reload, docs at http://127.0.0.1:8000/docs
+- `task dev` (repo root) : everything in Docker, no reload; docs at http://127.0.0.1:8000/docs
+- `task dev:backend` (repo root) : only the backend container
+- `docker compose up -d siftdog` : only the web search, on 127.0.0.1:8100
 - `task qa` : ruff format + check
 - `task test` : pytest
-- `task search` / `task search-down` (repo root) : start / stop the web search in Docker on 127.0.0.1:8100; a report
-  run stops with an error if it is not running
 - `uv run python -m report_generator.report --id=<context id> [--fresh] [--phase=N [--rerun-last-phase]]` (in `backend/`) :
   build `data/report.pdf`; `--phase=N` stops after phase N (0 is the profile) and writes the PDF with what exists;
   `--rerun-last-phase` builds phase N again (the later ones are dropped, the earlier ones kept)
@@ -49,8 +49,8 @@ Copy `.env.example` to `.env`: `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_BASE_MODEL`, 
 
 ## Web search
 
-Siftdog (Tavily-style `/search`, `/extract`, `/map`) on SearXNG, both in Docker (`docker-compose.yml`, `task search`). It
-reads web pages only; `web.extract()` reads PDFs itself with PyMuPDF. SearXNG queries Google, Startpage, Yahoo,
-DuckDuckGo, Mojeek, Brave and Yandex (`docker/searxng/settings.yml`); engines block an IP that searches a lot, and
-Siftdog answers 502 when all of them do. Each request is sent once, never retried: such a search goes to Tavily if
-`TAVILY_API_KEY` is set, otherwise it finds nothing.
+Siftdog (Tavily-style `/search`, `/extract`, `/map`) on SearXNG, both in Docker (`docker-compose.yml`); a report run
+stops with an error if it is not running. It reads web pages only; `web.extract()` reads PDFs itself with PyMuPDF.
+SearXNG queries Google, Startpage, Yahoo, DuckDuckGo, Mojeek, Brave and Yandex (`docker/searxng/settings.yml`);
+engines block an IP that searches a lot, and Siftdog answers 502 when all of them do. Each request is sent once, never
+retried: such a search goes to Tavily if `TAVILY_API_KEY` is set, otherwise it finds nothing.
