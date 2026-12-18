@@ -2,6 +2,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from report_generator.context.schemas import Status
 from report_generator.sections.phase_00_profile.schemas import Profile
 from report_generator.sections.phase_01_overview.schemas import Overview
 from report_generator.sections.phase_02_introduction.schemas import Introduction
@@ -24,3 +25,26 @@ class Report(BaseModel):
     business_models: BusinessModels | None = None
     competition: Competition | None = None
     market_path: MarketPath | None = None
+
+
+class Phase(BaseModel):
+    number: int
+    name: str
+    status: Literal["processing", "done", "failed"]
+
+
+class ReportSummary(BaseModel):
+    id: str
+    title: str
+    report_status: Status | None
+    report_error: str | None
+    created_at: str
+    lengths: dict[str, int]
+
+
+class ReportDetails(BaseModel):
+    id: str
+    title: str
+    report_status: Status | None
+    report_error: str | None
+    phases: list[Phase]

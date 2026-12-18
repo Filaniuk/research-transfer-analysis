@@ -34,7 +34,8 @@ def stored_context(tmp_path, monkeypatch, read=None):
     )
     with db.transaction() as connection:
         connection.execute(
-            "INSERT INTO contexts (id, title, project_url, files, status, user_context_json) VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT INTO contexts (id, title, project_url, files, context_status, user_context_json)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
             ("c1", "ISOLDE", "https://isolde-project.eu", '["antrag.pdf"]', "done", context.model_dump_json()),
         )
 

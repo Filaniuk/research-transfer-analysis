@@ -56,7 +56,9 @@ curl http://127.0.0.1:8000/contexts \
 
 \* At least one file or context URL.
 
-The response contains the context `id`. Once `GET /contexts/{id}` shows `"status": "done"`, build the report:
+One context is processed at a time: a `POST` while another is `processing` returns 409.
+
+The response contains the context `id`. Once `GET /contexts/{id}` shows `"context_status": "done"`, build the report:
 
 ```bash
 cd backend
@@ -64,6 +66,15 @@ uv run python -m report_generator.report --id=<id>
 ```
 
 The PDF is written to `backend/data/report.pdf`.
+
+The API does the same:
+
+| Request | Result |
+|---|---|
+| `POST /contexts/{id}/report` | Starts the report and returns its status; `?fresh=true` builds all sections again |
+| `GET /contexts/{id}/report/status` | Report status, exact error and the executed phases |
+| `GET /contexts/{id}/report` | The PDF, once the status is `done` |
+| `GET /reports` | All started or saved reports with their status and error |
 
 ## Configuration
 

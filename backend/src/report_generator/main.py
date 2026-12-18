@@ -1,9 +1,14 @@
 import logging.config
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
 from report_generator import config
+from report_generator.context import service as contexts
 from report_generator.context.router import router as context_router
+from report_generator.report import service as reports
+from report_generator.report.router import router as report_router
 
 logging.config.dictConfig(
     {
@@ -15,5 +20,14 @@ logging.config.dictConfig(
     }
 )
 
-app = FastAPI(title="Report Generator")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    contexts.fail_interrupted()
+    reports.fail_interrupted()
+    yield
+
+
+app = FastAPI(title="Report Generator", lifespan=lifespan)
 app.include_router(context_router)
+app.include_router(report_router)

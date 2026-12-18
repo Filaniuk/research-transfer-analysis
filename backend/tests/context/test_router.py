@@ -11,7 +11,7 @@ from report_generator.retrieval.schemas import PageVisuals, Visual
 
 PHOTO = Visual(kind="photo", title="", lines=["crack in concrete"])
 SITE = "https://isolde-project.eu/"
-SHOWN = {"id", "title", "project_url", "context_urls", "files", "status"}
+SHOWN = {"id", "title", "project_url", "context_urls", "files", "context_status"}
 
 
 def test_upload_stores_files_then_text_visuals_and_context(tmp_path, monkeypatch):
@@ -33,7 +33,7 @@ def test_upload_stores_files_then_text_visuals_and_context(tmp_path, monkeypatch
     assert not (tmp_path / "contexts" / context_id).exists()
 
     body = client.get(f"/contexts/{context_id}").json()
-    assert (body["status"], set(body)) == ("done", SHOWN)
+    assert (body["context_status"], set(body)) == ("done", SHOWN)
     notes, photo, site = service.get_context(context_id).documents
     assert site.name == SITE
     assert notes.pages[0].text == "# Notes"
@@ -63,7 +63,7 @@ def test_a_failed_context_shows_its_error(tmp_path, monkeypatch):
     )
 
     body = client.get(f"/contexts/{response.json()['id']}").json()
-    assert (body["status"], body["error"]) == ("failed", "PDF damaged")
+    assert (body["context_status"], body["context_error"]) == ("failed", "PDF damaged")
 
 
 def test_upload_keeps_the_project_page_and_rejects_a_bad_or_missing_one(tmp_path, monkeypatch):
@@ -93,7 +93,7 @@ def test_context_urls_are_read_as_documents_and_files_become_optional(tmp_path, 
     too_many = client.post("/contexts", data={**project, "context_urls": ["https://a.example/"] * 11})
 
     body = client.get(f"/contexts/{response.json()['id']}").json()
-    assert (body["status"], body["context_urls"]) == ("done", list(pages))
+    assert (body["context_status"], body["context_urls"]) == ("done", list(pages))
     _, page, gone = service.get_context(response.json()["id"]).documents
     assert (page.name, page.pages[0].text) == ("https://hm.edu/project", "AInspect2Twin läuft seit 2024.")
     assert (gone.name, gone.pages, gone.error) == ("https://gone.example/", [], "not readable")
@@ -116,6 +116,41 @@ def test_the_project_page_is_read_as_a_document_first_and_only_once(tmp_path, mo
     assert [document.name for document in context.documents] == [site, news]
     assert read == [site, news]
     assert context.project_page == "AInspect2Twin läuft seit 2024."
+
+
+def test_only_one_context_is_processed_at_a_time(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "LOCAL_DATA_DIR", tmp_path)
+    monkeypatch.setattr(service, "process_context", lambda context_id: None)
+    client = TestClient(app)
+    upload = {"data": {"title": "ISOLDE", "project_url": SITE}, "files": [("files", ("notes.md", b"# Notes"))]}
+
+    first = client.post("/contexts", **upload)
+    second = client.post("/contexts", **upload)
+
+    assert (first.status_code, second.status_code) == (202, 409)
+    assert [it.name for it in (tmp_path / "contexts").iterdir()] == [first.json()["id"]]
+    with TestClient(app):
+        pass
+    assert client.get(f"/contexts/{first.json()['id']}").json()["context_error"] == "interrupted by a restart"
+    assert client.post("/contexts", **upload).status_code == 202
+
+
+def test_a_context_whose_files_cannot_be_stored_fails_and_blocks_no_other(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "LOCAL_DATA_DIR", tmp_path)
+    monkeypatch.setattr(service, "process_context", lambda context_id: None)
+    client = TestClient(app, raise_server_exceptions=False)
+    upload = {"data": {"title": "ISOLDE", "project_url": SITE}, "files": [("files", ("notes.md", b"# Notes"))]}
+
+    def full(source, target):
+        raise OSError("disk full")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(service.shutil, "copyfileobj", full)
+        broken = client.post("/contexts", **upload)
+
+    (listed,) = client.get("/contexts").json()
+    assert (broken.status_code, listed["context_status"], listed["context_error"]) == (500, "failed", "disk full")
+    assert client.post("/contexts", **upload).status_code == 202
 
 
 def test_unknown_context_is_404(tmp_path, monkeypatch):

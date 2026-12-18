@@ -5,11 +5,92 @@ from pydantic import ValidationError
 
 from report_generator import db
 from report_generator.context import service as contexts
+from report_generator.context.schemas import Context
 from report_generator.llm import web
-from report_generator.report.schemas import Report
+from report_generator.rendering.service import render
+from report_generator.report.schemas import Phase, Report, ReportDetails, ReportSummary
 from report_generator.sections import engine
 
 log = logging.getLogger(__name__)
+
+
+def claim(context_id: str, fresh: bool = False) -> bool:
+    """Marks the report as processing, unless any report already is; fresh drops the saved one."""
+    with db.transaction() as connection:
+        cursor = connection.execute(
+            "UPDATE contexts SET report_status = 'processing', report_error = NULL,"
+            " report_state_json = CASE WHEN ? THEN NULL ELSE report_state_json END"
+            " WHERE id = ? AND NOT EXISTS (SELECT 1 FROM contexts WHERE report_status = 'processing')",
+            (fresh, context_id),
+        )
+    return cursor.rowcount == 1
+
+
+def status(context_id: str) -> tuple[str | None, str | None]:
+    """The report's status and error."""
+    with db.transaction() as connection:
+        row = connection.execute(
+            "SELECT report_status, report_error FROM contexts WHERE id = ?", (context_id,)
+        ).fetchone()
+    return row["report_status"], row["report_error"]
+
+
+def process_report(context_id: str, fresh: bool = False) -> None:
+    try:
+        build(context_id, fresh=fresh)
+        contexts.update(context_id, report_status="done")
+    except Exception as error:
+        log.exception("report failed for context %s", context_id)
+        contexts.update(context_id, report_status="failed", report_error=str(error) or type(error).__name__)
+
+
+def list_reports() -> list[ReportSummary]:
+    """Lists the contexts with a started or saved report, newest first."""
+    with db.transaction() as connection:
+        rows = connection.execute(
+            "SELECT id, title, report_status, report_error, created_at,"
+            " COALESCE(LENGTH(report_state_json), 0) AS report_state_json FROM contexts"
+            " WHERE report_status IS NOT NULL OR report_state_json IS NOT NULL ORDER BY created_at DESC, rowid DESC"
+        ).fetchall()
+    return [ReportSummary(**dict(row), lengths={"report_state_json": row["report_state_json"]}) for row in rows]
+
+
+def details(context: Context) -> ReportDetails:
+    report_status, report_error = status(context.id)
+    return ReportDetails(
+        id=context.id,
+        title=context.title,
+        report_status=report_status,
+        report_error=report_error,
+        phases=phases(saved(context.id), report_status),
+    )
+
+
+def phases(report: Report | None, report_status: str | None) -> list[Phase]:
+    """The executed phases: saved sections are done, the first missing one is running or has failed."""
+    current = report_status if report_status in ("processing", "failed") else None
+    result = []
+    for number, name in enumerate(engine.SECTIONS):
+        if report and getattr(report, name) is not None:
+            result.append(Phase(number=number, name=name, status="done"))
+        elif current:
+            result.append(Phase(number=number, name=name, status=current))
+            current = None
+    return result
+
+
+def fail_interrupted() -> None:
+    """Fails the reports a stopped server left processing."""
+    with db.transaction() as connection:
+        connection.execute(
+            "UPDATE contexts SET report_status = 'failed', report_error = 'interrupted by a restart'"
+            " WHERE report_status = 'processing'"
+        )
+
+
+def pdf(context_id: str) -> bytes | None:
+    report = saved(context_id)
+    return render(report) if report and report.overview else None
 
 
 def build(context_id: str, fresh: bool = False, phase: int | None = None, rerun: bool = False) -> Report:
@@ -18,6 +99,8 @@ def build(context_id: str, fresh: bool = False, phase: int | None = None, rerun:
     if context is None or not context.documents:
         raise ValueError(f"context {context_id} has no processed documents")
     if fresh:
+        # or a running or failed fresh run would still show the old sections as done
+        contexts.update(context_id, report_state_json=None)
         web.forget()
     if fresh or context.project_url and context.project_page is None:
         contexts.read_pages(context)
