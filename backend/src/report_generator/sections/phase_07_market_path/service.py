@@ -2,6 +2,8 @@ import logging
 from concurrent.futures import ThreadPoolExecutor
 from typing import NamedTuple
 
+from pydantic import ValidationError
+
 from report_generator import config
 from report_generator.context.schemas import Context
 from report_generator.llm import service as llm
@@ -71,15 +73,13 @@ def build(context: Context, report: Report) -> MarketPath:
         "tried": "none",
     }
     tasks = (
-        (prompts.BODY_TASK.format(**base), Bodies, BODY_SEARCHES, True),
-        (prompts.INVESTOR_TASK.format(**base), Bodies, INVESTOR_SEARCHES, True),
-        (prompts.COMPANY_TASK.format(**base), Firms, COMPANY_SEARCHES, True),
+        (prompts.BODY_TASK.format(**base), Bodies, BODY_SEARCHES),
+        (prompts.INVESTOR_TASK.format(**base), Bodies, INVESTOR_SEARCHES),
+        (prompts.COMPANY_TASK.format(**base), Firms, COMPANY_SEARCHES),
     )
     with ThreadPoolExecutor(config.LLM_WORKERS) as pool:
         here = pool.submit(standing, context, report)
-        (bodies, found), (funds, backed), (firms, seen) = pool.map(
-            lambda task: web.research(*task[:3], RESULTS_PER_SEARCH, thinking=task[3]), tasks
-        )
+        (bodies, found), (funds, backed), (firms, seen) = pool.map(lambda task: researched(*task), tasks)
     public = checked(bodies.entries, found, PUBLIC, MAX_BODIES, skip={it.name for it in overview.institutions})
     investors = live(checked(funds.entries, backed, UNION, MAX_INVESTORS, "investor", names(public)))
     if len(investors) < MIN_INVESTORS:
@@ -103,6 +103,15 @@ def build(context: Context, report: Report) -> MarketPath:
     return tidy(section, overview.title)
 
 
+def researched(task: str, schema: type[Bodies | Firms], searches: int) -> tuple[Bodies | Firms, dict[str, dict]]:
+    """web.research(), with an empty list instead of a failed run if the model fails."""
+    try:
+        return web.research(task, schema, searches, RESULTS_PER_SEARCH)
+    except (*llm.FAILED, ValidationError) as error:
+        log.warning("market path: a %s list failed (%r), going on without it", schema.__name__, error)
+        return schema.model_construct(entries=[]), {}
+
+
 class Kind(NamedTuple):
     name: str
     task: str
@@ -119,8 +128,8 @@ COMPANIES = Kind("company", prompts.COMPANY_TASK, Firms, COMPANY_SEARCHES, MAX_C
 def again(kind: Kind, base: dict[str, str], tried: list[Pick], kept: list[Entry], skip: set[str]) -> list[Entry]:
     """Searches once more for the kind, without the names tried."""
     log.info("market path: only %d %s entries passed the checks, searching again", len(kept), kind.name)
-    task = kind.task.format(**base | {"tried": ", ".join(it.name for it in tried)})
-    answer, seen = web.research(task, kind.schema, kind.searches, RESULTS_PER_SEARCH)
+    task = kind.task.format(**base | {"tried": ", ".join(it.name for it in tried) or "none"})
+    answer, seen = researched(task, kind.schema, kind.searches)
     skip = skip | names(kept) | names(tried)
     found = live(checked(answer.entries, seen, UNION, kind.most - len(kept), kind.name, skip))
     if len(kept) + len(found) < kind.least:

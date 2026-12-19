@@ -59,7 +59,7 @@ for profit (they are listed elsewhere). Germany is the default country: search G
 programmes of the whole European Union. Never a national body or programme of another member state (they serve their
 own citizens) and never one outside the Union.
 
-- entries: at least 8 and at most 10, the most important first, each with """
+- entries: up to 10, the most important first, only those the results support, each with """
     + ENTRY
     + """, country ('DE' or 'EU'
   for a body or programme of the whole Union), kind ('organisation' or 'programme'), """
@@ -89,7 +89,7 @@ investors that take shares in return; never grants, public programmes or public 
 Germany is the default country: search Germany first, then the rest of the Union. Never one outside the Union.
 These were suggested before, never list them: {tried}.
 
-- entries: at least 8 and at most 10, the best fit first, each with """
+- entries: up to 10, the best fit first, only those the results support, each with """
     + ENTRY
     + """, country (the ISO 3166-1 alpha-2
   code of its head office), """
@@ -121,7 +121,7 @@ firms, consultancies, investors, funds, authorities or ministries. Germany is th
 companies first, then the rest of the Union. Never one outside the Union.
 These were suggested before, never list them: {tried}.
 
-- entries: up to 12, but at least 6 the best fit first, only those the results support, each with """
+- entries: up to 12, the best fit first, only those the results support, each with """
     + ENTRY
     + """, country (the ISO 3166-1
   alpha-2 code of its head office), does (what the company does that the product would serve, in German, one sentence, at most 20

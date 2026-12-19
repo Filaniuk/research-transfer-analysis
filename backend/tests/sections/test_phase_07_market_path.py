@@ -704,6 +704,30 @@ def test_fewer_than_six_companies_are_searched_again_without_the_names_tried(mon
     assert service.MIN_COMPANIES == 6
 
 
+def test_a_list_the_model_fails_on_is_searched_again_or_left_out_and_never_fails_the_report(monkeypatch):
+    asked = []
+
+    def research(task, schema, max_searches, results, thinking=True):
+        if schema is Standing:
+            return Standing(stage=2, quote="Ein Prototyp läuft."), {}
+        if schema is Firms:
+            return Firms(entries=[pick("Betreiber", FUND, "DE", "Das Unternehmen betreibt viele Brücken")]), SEEN
+        if "venture capital funds" in task:
+            asked.append(task)
+            if len(asked) == 2:
+                return Bodies(entries=[fund(0), fund(1), fund(2)]), FUNDS
+        raise TimeoutError("more than 70000 characters")
+
+    monkeypatch.setattr(service.web, "research", research)
+    monkeypatch.setattr(logos, "logo", lambda url: "")
+
+    section = service.build(CONTEXT, REPORT)
+
+    assert section.bodies == []
+    assert [it.name for it in section.investors] == ["Fonds0", "Fonds1", "Fonds2"]
+    assert "suggested before, never list them: none." in " ".join(asked[1].split())
+
+
 def test_every_entry_says_in_german_what_it_does():
     for task in (service.prompts.BODY_TASK, service.prompts.INVESTOR_TASK, service.prompts.COMPANY_TASK):
         assert "does (" in task

@@ -24,12 +24,12 @@ class Pick(BaseModel):
 
 
 class Bodies(BaseModel):
-    entries: list[Pick] = Field(min_length=1, description="The 8 to 10 most important, the most important first")
+    entries: list[Pick] = Field(min_length=1, description="Up to 10, the most important first")
     glossary: list[Term] = Field([], description="At most 3 terms the texts could not avoid")
 
 
 class Firms(BaseModel):
-    entries: list[Pick] = Field(min_length=1, description="The 12 to 16 large companies most likely to use the product")
+    entries: list[Pick] = Field(min_length=1, description="Up to 12 large companies most likely to use the product")
     glossary: list[Term] = Field([], description="At most 3 terms the texts could not avoid")
 
 
