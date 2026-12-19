@@ -348,8 +348,8 @@ def siftdog(endpoint: str, payload: dict) -> dict:
         return posted(f"{config.SEARCH_URL}/{endpoint}", payload)
     except URLError as error:
         if isinstance(error.reason, (ConnectionRefusedError, socket.gaierror)):
-            hint = "start it with `docker compose up -d siftdog`"
-            raise RuntimeError(f"web search is not running at {config.SEARCH_URL}: {hint}")
+            hint = "check SEARCH_URL, or start it with `docker compose up -d siftdog`"
+            raise RuntimeError(f"no web search at {config.SEARCH_URL}: {hint}")
         raise
 
 

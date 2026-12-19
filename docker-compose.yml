@@ -9,7 +9,6 @@ services:
       - path: ./backend/.env
         required: true
     environment:
-      SEARCH_URL: http://siftdog:8000
       DATA_DIR: /app/data
     volumes:
       - ./backend/data:/app/data
@@ -18,8 +17,9 @@ services:
 
   siftdog:
     build: https://github.com/khsarvar/siftdog.git#3454d52b79a8ba883140782f8300d8e0ef27c554
+    command: ["siftdog", "--host", "0.0.0.0", "--port", "8100"]
     ports:
-      - "127.0.0.1:8100:8000"
+      - "127.0.0.1:8100:8100"
     environment:
       SEARXNG_URL: http://searxng:8080
       ANSWER_ENABLED: "false"

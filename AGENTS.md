@@ -3,7 +3,9 @@
 Research Intelligence Report System (bachelor thesis): turns project documents into evidence-based research reports
 (PDF). Backend only for now; a React frontend comes later.
 
-- [backend/AGENTS.md](backend/AGENTS.md) — FastAPI backend (uv, ruff, pytest, Typst)
+- [README.md](README.md) : what it does, how to run it, configuration
+- [backend/README.md](backend/README.md) : API guide
+- [backend/AGENTS.md](backend/AGENTS.md) : FastAPI backend (uv, ruff, pytest, Typst)
 
 @backend/AGENTS.md
 
@@ -20,8 +22,8 @@ Research Intelligence Report System (bachelor thesis): turns project documents i
 - Python via **uv** only, never pip or poetry.
 - Must run on any OS from a fresh clone: no hard-coded system paths, no external programs or services beyond Python
   packages, the LLM gateway and Docker. `docker-compose.yml` runs the API and the web search (Siftdog on SearXNG),
-  started with `task dev`; Tavily is an optional fallback for searches Siftdog cannot answer. Siftdog is built from a
-  pinned commit; change the commit only after reading its diff.
+  started with `task dev`; Tavily is optional. Siftdog is built from a pinned commit; change the commit only after
+  reading its diff.
 
 ## Commits
 
@@ -42,3 +44,4 @@ Research Intelligence Report System (bachelor thesis): turns project documents i
 
 - Keep it minimal: no abstractions, files or config for needs that do not exist yet.
 - Avoid comments; when one is really needed, one short line.
+- Keep the READMEs short; a changed endpoint, setting or report section is updated there too.

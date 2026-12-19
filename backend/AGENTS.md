@@ -5,10 +5,12 @@
 `src/report_generator/`, one package per domain; `tests/` mirrors it.
 
 - `context/` : uploads (files, URLs) → documents
+- `retrieval/` : text and images from each file type
 - `sections/` : the report; `engine.py` runs the sections one after another in `SECTIONS` order, so each sees all
-  earlier ones; each `phase_NN_<name>/` has `schemas`, `prompts`, `service` (`build(context, report)`), `utils` and its
-  `.typ` block
-- `llm/` : `complete()` and `web.research()`, the only ways to call a model or the web search (Siftdog)
+  earlier ones; each `phase_NN_<name>/` has `schemas`, `prompts`, `service` (`build(context, report)`), `utils` and,
+  if printed, its `.typ` block
+- `report/` : report API and command line
+- `llm/` : `complete()` and `web.research()`, the only ways to call a model or the web search
 - `rendering/` : Typst PDF, bundled fonts only
 - `db.py` : SQLite; a new column needs a `MIGRATIONS` step and a `SCHEMA_VERSION` bump
 
@@ -17,12 +19,13 @@
 - `task install` : `uv sync`
 - `task dev` (repo root) : everything in Docker, no reload; docs at http://127.0.0.1:8000/docs
 - `task dev:backend` (repo root) : only the backend container
-- `docker compose up -d siftdog` : only the web search, on 127.0.0.1:8100
+- `docker compose up -d siftdog` : only the web search, on port 8100
 - `task qa` : ruff format + check
 - `task test` : pytest
-- `uv run python -m report_generator.report --id=<context id> [--fresh] [--phase=N [--rerun-last-phase]]` (in `backend/`) :
-  build `data/report.pdf`; `--phase=N` stops after phase N (0 is the profile) and writes the PDF with what exists;
-  `--rerun-last-phase` builds phase N again (the later ones are dropped, the earlier ones kept)
+- `docker compose run --rm --build backend uv run --no-sync python -m report_generator.report --id=<context id>
+  [--fresh] [--phase=N [--rerun-last-phase]]` (repo root) : build `backend/data/report.pdf`; `--phase=N` stops after
+  phase N (0 is the profile) and writes the PDF with what exists; `--rerun-last-phase` builds phase N again (the later
+  ones are dropped, the earlier ones kept)
 
 ## Conventions
 
@@ -40,12 +43,10 @@
   only, `GET /models` lists them. Text and images only: extract files locally first.
 - Default model `Qwen/Qwen3.6-35B-A3B-FP8` for text and images, chosen in
   [docs/model-comparison.md](../docs/model-comparison.md).
+
 ## Environment
 
-Copy `.env.example` to `.env`: `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_BASE_MODEL`, `VISION_MODEL`,
-`SECOND_VISION_MODEL` (describes the second half of the page images, default Magistral Small), `LLM_WORKERS`
-(parallel gateway requests, default 16), `SEARCH_URL` (default `http://127.0.0.1:8100`),
-`TAVILY_API_KEY` (optional fallback), `LOG_LEVEL`.
+Copy `.env.example` to `.env`; the variables are listed in [README.md](../README.md).
 
 ## Web search
 
@@ -53,4 +54,5 @@ Siftdog (Tavily-style `/search`, `/extract`, `/map`) on SearXNG, both in Docker 
 stops with an error if it is not running. It reads web pages only; `web.extract()` reads PDFs itself with PyMuPDF.
 SearXNG queries Google, Startpage, Yahoo, DuckDuckGo, Mojeek, Brave and Yandex (`docker/searxng/settings.yml`);
 engines block an IP that searches a lot, and Siftdog answers 502 when all of them do. Each request is sent once, never
-retried: such a search goes to Tavily if `TAVILY_API_KEY` is set, otherwise it finds nothing.
+retried: a failed search finds nothing. With `TAVILY_API_KEY` set, searches go to Tavily only, and failed page reads and
+site maps fall back to it.
