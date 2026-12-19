@@ -1,4 +1,4 @@
-# Research Intelligence Report System
+# Research Transfer Analysis
 
 Turns the documents of a research project into a short PDF report in German.
 

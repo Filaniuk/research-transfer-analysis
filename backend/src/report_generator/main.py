@@ -28,6 +28,6 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     yield
 
 
-app = FastAPI(title="Report Generator", lifespan=lifespan)
+app = FastAPI(title="Research Transfer Analysis", lifespan=lifespan)
 app.include_router(context_router)
 app.include_router(report_router)

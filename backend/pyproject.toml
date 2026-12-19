@@ -1,7 +1,7 @@
 [project]
 name = "report-generator"
 version = "0.1.0"
-description = "Research Intelligence Report System - backend"
+description = "Research Transfer Analysis - backend"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.143.0",

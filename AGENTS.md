@@ -1,6 +1,6 @@
 # Agent README
 
-Research Intelligence Report System (bachelor thesis): turns project documents into evidence-based research reports
+Research Transfer Analysis (bachelor thesis): turns project documents into evidence-based research reports
 (PDF). Backend only for now; a React frontend comes later.
 
 - [README.md](README.md) : what it does, how to run it, configuration
