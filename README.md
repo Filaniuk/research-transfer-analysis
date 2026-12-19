@@ -21,7 +21,8 @@ understand for a general audience: what it does, what exists around it and how i
 - [Task](https://taskfile.dev)
 - [uv](https://docs.astral.sh/uv/)
 - An API key for the NHR@FAU LLM gateway
-- A [Tavily](https://tavily.com) API key gives 1000 free tokens monthly: Receive a 4000 monthly tokens by [verifying your university's status](https://help.tavily.com/articles/6606514713-student-account). Enough for 6-7 reports per month.
+- A [Tavily](https://tavily.com/) API key gives 1000 free tokens monthly by default.
+  - Receive full free access by [verifying your university's status](https://docs.tavily.com/faq/faq#is-tavily-free-for-students).
 
 ## Run
 
