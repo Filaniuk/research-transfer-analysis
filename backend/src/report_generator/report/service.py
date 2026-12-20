@@ -6,7 +6,6 @@ from pydantic import ValidationError
 from report_generator import db
 from report_generator.context import service as contexts
 from report_generator.context.schemas import Context
-from report_generator.llm import web
 from report_generator.rendering.service import render
 from report_generator.report.schemas import Phase, Report, ReportDetails, ReportSummary
 from report_generator.sections import engine
@@ -101,15 +100,12 @@ def build(context_id: str, fresh: bool = False, phase: int | None = None, rerun:
     if fresh:
         # or a running or failed fresh run would still show the old sections as done
         contexts.update(context_id, report_state_json=None)
-        web.forget()
     if fresh or context.project_url and context.project_page is None:
         contexts.read_pages(context)
     if rerun and phase is not None:
         drop(context_id, list(engine.SECTIONS)[phase:])
     report = (None if fresh else saved(context_id)) or Report()
     engine.run(context, report, lambda report: save(context_id, report), phase)
-    if phase is None:
-        web.forget()
     log.info("report: sections saved")
     return report
 

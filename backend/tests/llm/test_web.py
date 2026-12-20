@@ -24,6 +24,9 @@ class Answer(BaseModel):
     urls: list[str]
 
 
+FETCHED = web.fetched
+
+
 def offline(url, limit=web.MAX_FETCH_BYTES):
     raise OSError("offline")
 
@@ -217,7 +220,7 @@ def test_queries_are_deduplicated_and_capped_at_the_allowed_number(monkeypatch):
     assert sorted(searched) == ["a", "b"]
 
 
-def test_a_model_that_plans_no_queries_answers_without_searching_and_the_answer_is_not_kept(monkeypatch):
+def test_a_model_that_plans_no_queries_answers_without_searching(monkeypatch):
     def complete(messages, schema, thinking=True):
         return web.Plan(queries=[]) if schema is web.Plan else Answer(royalty_free=True, urls=[])
 
@@ -227,10 +230,9 @@ def test_a_model_that_plans_no_queries_answers_without_searching_and_the_answer_
     answer, seen = web.research("Is RISC-V royalty-free?", Answer, 3)
 
     assert (answer, seen) == (Answer(royalty_free=True, urls=[]), {})
-    assert not (config.LOCAL_DATA_DIR / "research").exists()
 
 
-def test_a_planning_call_without_reply_answers_from_the_results_so_far_and_a_rerun_reuses_the_answer(monkeypatch):
+def test_a_planning_call_without_reply_answers_from_the_results_so_far(monkeypatch):
     def complete(messages, schema, thinking=True):
         if schema is web.Plan:
             if RISCV["url"] in messages[0]["content"]:
@@ -241,27 +243,9 @@ def test_a_planning_call_without_reply_answers_from_the_results_so_far_and_a_rer
     monkeypatch.setattr(web.llm, "complete", complete)
     monkeypatch.setattr(web, "search", lambda query, results, domains: [RISCV])
 
-    first = web.research("Is RISC-V royalty-free?", Answer, 4, rounds=2)
-    monkeypatch.setattr(web.llm, "complete", lambda messages, schema: pytest.fail("kept answer reused"))
-    again = web.research("Is RISC-V royalty-free?", Answer, 4, rounds=2)
-    web.forget()
+    answer = web.research("Is RISC-V royalty-free?", Answer, 4, rounds=2)
 
-    assert first == again == (Answer(royalty_free=True, urls=[]), {RISCV["url"]: RISCV})
-    assert not (config.LOCAL_DATA_DIR / "research").exists()
-
-
-def test_an_answer_made_without_any_search_result_is_not_kept(monkeypatch):
-    def complete(messages, schema, thinking=True):
-        if schema is web.Plan:
-            raise_timeout()
-        return Answer(royalty_free=True, urls=[])
-
-    monkeypatch.setattr(web.llm, "complete", complete)
-
-    answer, seen = web.research("Is RISC-V royalty-free?", Answer, 3)
-
-    assert (answer, seen) == (Answer(royalty_free=True, urls=[]), {})
-    assert not (config.LOCAL_DATA_DIR / "research").exists()
+    assert answer == (Answer(royalty_free=True, urls=[]), {RISCV["url"]: RISCV})
 
 
 def raise_timeout():
@@ -528,3 +512,14 @@ def test_a_page_refusing_scripts_or_with_an_unverifiable_certificate_is_there_a_
     monkeypatch.setattr(web, "fetched", fetched)
 
     assert web.opened("https://site.example") == page
+
+
+def test_an_address_with_spaces_is_no_page_and_does_not_stop_the_report(monkeypatch):
+    address = "https://DOI 10.1088/1742-6596/1"
+    # refused before connecting, so the test stays offline
+    monkeypatch.setattr(web, "fetched", FETCHED)
+
+    with pytest.raises(URLError):
+        web.fetched(address)
+    assert web.html_page(address) == ""
+    assert web.opened(address) is None

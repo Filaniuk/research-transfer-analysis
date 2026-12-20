@@ -1,10 +1,9 @@
 import functools
-import hashlib
 import html
+import http.client
 import json
 import logging
 import re
-import shutil
 import socket
 import ssl
 import time
@@ -54,28 +53,6 @@ class Plan(BaseModel):
 
 
 def research[T: BaseModel](
-    task: str, schema: type[T], max_searches: int, results: int = MAX_RESULTS, rounds: int = 3, thinking: bool = True
-) -> tuple[T, dict[str, dict]]:
-    """Researches the task on the web, or returns the cached answer."""
-    key = hashlib.sha256(f"{schema.__name__}\n{max_searches}\n{results}\n{rounds}\n{task}".encode()).hexdigest()
-    path = config.LOCAL_DATA_DIR / "research" / f"{key}.json"
-    if path.exists():
-        log.info("web %s: reusing the answer of an earlier run", schema.__name__)
-        kept = json.loads(path.read_text())
-        return schema.model_validate(kept["answer"]), kept["seen"]
-    answer, seen = investigate(task, schema, max_searches, results, rounds, thinking)
-    if seen:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({"answer": answer.model_dump(mode="json"), "seen": seen}, ensure_ascii=False))
-    return answer, seen
-
-
-def forget() -> None:
-    """Deletes the cached research answers."""
-    shutil.rmtree(config.LOCAL_DATA_DIR / "research", ignore_errors=True)
-
-
-def investigate[T: BaseModel](
     task: str, schema: type[T], max_searches: int, results: int = MAX_RESULTS, rounds: int = 3, thinking: bool = True
 ) -> tuple[T, dict[str, dict]]:
     """Searches and reads pages for a few rounds, then answers the task."""
@@ -234,8 +211,11 @@ def home(url: str) -> str:
 def fetched(url: str, limit: int = MAX_FETCH_BYTES) -> bytes:
     """Downloads a page or file of at most limit bytes."""
     request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; report-generator)"})
-    with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
-        data = response.read(limit + 1)
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+            data = response.read(limit + 1)
+    except http.client.HTTPException as error:
+        raise URLError(error) from error
     if len(data) > limit:
         raise ValueError("larger than allowed")
     return data
