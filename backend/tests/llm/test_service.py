@@ -257,6 +257,14 @@ def test_a_call_without_thinking_switches_it_off_and_a_normal_call_leaves_it_to_
     assert "chat_template_kwargs" not in on
 
 
+def test_a_call_with_its_own_temperature_sends_that_one(monkeypatch):
+    requests = gateway(monkeypatch, [reply('{"value": 1}')])
+
+    service.complete([{"role": "user", "content": "hi"}], Answer, model="m", temperature=0.7)
+
+    assert requests[0]["temperature"] == 0.7
+
+
 def test_a_mistral_model_without_a_thinking_switch_gets_no_switch_sent(monkeypatch):
     requests = gateway(monkeypatch, [reply('{"value": 1}')])
 

@@ -24,6 +24,7 @@ class Offered(Capability):
 
 class MarketFeatures(BaseModel):
     features: list[Offered] = Field(description="The capabilities beyond the core features, most offered first")
+    core: list[Capability] = Field([], description="The core features in their order, worded as broadly as the lists")
 
 
 class Rivals(BaseModel):
@@ -39,13 +40,14 @@ class Capabilities(BaseModel):
 
 
 class Finding(BaseModel):
-    feature: int = Field(description="The number of the feature in the list")
-    quote: str = Field(description="The sentence or phrase that shows it, copied verbatim, at most 30 words")
+    feature: int = Field(description="The number of the question")
+    offered: bool = Field(True, description="Whether the material shows the capability is offered")
+    quote: str = Field("", description="If offered, the sentence or phrase that shows it, verbatim, at most 30 words")
     translation: str = Field("", description="An English translation if the quote is neither German nor English")
 
 
 class Findings(BaseModel):
-    checks: list[Finding] = Field([], description="One or two per listed feature the material shows is offered")
+    checks: list[Finding] = Field([], description="One answer per question, in its order")
 
 
 class Check(Finding):
@@ -93,6 +95,14 @@ class Profile(BaseModel):
     offer: str = Field(description="Its offer closest to the core asset, one plain German sentence, at most 22 words")
     customers: str = Field(description="Who buys it, plain German, at most 8 words")
     closed: str = Field("", description="A passage of a result that says it closed or is insolvent, copied exactly")
+
+    @field_validator("offer")
+    @classmethod
+    def described(cls, offer: str) -> str:
+        """Rejects an empty offer."""
+        if not offer.strip():
+            raise ValueError("offer must describe its offer closest to the core asset, it is empty")
+        return offer
 
 
 class Competitor(BaseModel):

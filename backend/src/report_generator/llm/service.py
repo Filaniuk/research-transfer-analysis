@@ -16,7 +16,6 @@ from report_generator.llm.utils import validate, within
 
 log = logging.getLogger(__name__)
 
-TEMPERATURE = 0.5
 CHUNK_SILENCE_SECONDS = 90
 CHUNK_REPLY_SECONDS = 400
 MAX_RETRIES = 2
@@ -54,13 +53,20 @@ def slots() -> threading.BoundedSemaphore:
     return threading.BoundedSemaphore(config.LLM_WORKERS)
 
 
-def complete[T: BaseModel](messages: list[dict], schema: type[T], model: str | None = None, thinking: bool = True) -> T:
+def complete[T: BaseModel](
+    messages: list[dict],
+    schema: type[T],
+    model: str | None = None,
+    thinking: bool = True,
+    temperature: float | None = None,
+) -> T:
     """Asks the model for an answer in the schema and lets it correct invalid output."""
     options = {
+        "temperature": config.MAIN_TEMPERATURE if temperature is None else temperature,
         "response_format": {
             "type": "json_schema",
             "json_schema": {"name": schema.__name__, "schema": schema.model_json_schema()},
-        }
+        },
     }
     model = model or config.LLM_BASE_MODEL
     # Mistral tokenizers refuse the switch with a 400; those models have none
@@ -102,7 +108,6 @@ def reply(messages: list[dict], model: str, label: str, **options) -> ChatComple
             request = client().chat.completions.stream(
                 model=model,
                 messages=messages,
-                temperature=TEMPERATURE,
                 stream_options={"include_usage": True},
                 **options,
             )

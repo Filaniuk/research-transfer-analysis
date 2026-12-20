@@ -31,6 +31,7 @@ from report_generator.sections.phase_06_competition.utils import (
     MAX_MARKET_FEATURES,
     MAX_PAGES,
     about,
+    apart,
     arranged,
     confirmed,
     displayed,
@@ -39,20 +40,24 @@ from report_generator.sections.phase_06_competition.utils import (
     located,
     numbered,
     own_pages,
+    own_sites,
     page_source,
     picked,
     profiled,
+    questions,
     ranked,
     readable,
     regrouped,
     settled,
     ticked,
+    widened,
     written,
 )
 from report_generator.sections.service import fit, glossary
 from report_generator.sections.utils import (
     Source,
     batches,
+    described,
     in_parallel,
     own_documents,
     plain,
@@ -72,6 +77,7 @@ PROJECT_SEARCHES = 12
 RESULTS_PER_SEARCH = 10
 PAGE_CHARS = 20_000
 BATCH_CHARS = 40_000
+TEMPERATURE = config.COMPETITOR_TEMPERATURE
 SHOWN = 10
 WORDS = {"business_model": 3, "headquarters": 4, "offer": 22, "customers": 8}
 
@@ -82,7 +88,9 @@ def build(context: Context, report: Report) -> Competition:
     if business is None or business.asset is None:
         log.warning("competition: no core asset to compare, the section is left out")
         return Competition()
-    tools = dict.fromkeys(tool for step in report.introduction.steps for tool in step.technologies)
+    concept = report.profile.concept if report.profile else None
+    built_on = concept.tools if concept else []
+    tools = dict.fromkeys([*built_on, *(tool for step in report.introduction.steps for tool in step.technologies)])
     own = [overview.title, *(institution.name for institution in overview.institutions), *tools]
     asset = f"{business.asset.name}: {business.asset.product} {business.asset.solution}"
     task = prompts.MARKET_TASK.format(
@@ -91,6 +99,7 @@ def build(context: Context, report: Report) -> Competition:
         subtitle=overview.subtitle,
         core=CORE_FEATURES,
         asset=asset,
+        concept=described(concept),
         steps="\n".join(f"- {step.title}: {step.text}" for step in report.introduction.steps) or "unknown",
         own=", ".join(own),
     )
@@ -114,11 +123,12 @@ def build(context: Context, report: Report) -> Competition:
     with ThreadPoolExecutor(config.LLM_WORKERS) as pool:
         project = pool.submit(standing, context, report, features, asset)
         list(pool.map(lambda pair: study(pair[0], pair[1], features), zip(competitors, leads)))
+    project = project.result()
+    competitors = apart(competitors, own_sites(project, context.project_url))
     distinct_logos(competitors)
     competitors = displayed(ticked(competitors) if features else competitors, SHOWN)
     if not competitors:
         return Competition()
-    project = project.result()
     regrouped(features, [project, *(it.checks for it in competitors)])
     section = Competition(features=features, competitors=competitors, project=project, glossary=market.glossary)
     return tidy(section, overview.title)
@@ -129,7 +139,7 @@ def rivals(context: Context) -> list[str]:
     documents = separate_pages(context.documents)
     task = prompts.RIVALS_TASK.format(documents=within_budget(context.documents, TOPIC))
     try:
-        names = llm.complete([{"role": "user", "content": task}], Rivals, thinking=False).names
+        names = llm.complete([{"role": "user", "content": task}], Rivals, thinking=False, temperature=TEMPERATURE).names
     except (*llm.FAILED, ValidationError) as error:
         log.warning("competition: the competitors the documents name not read (%r)", error)
         return []
@@ -139,7 +149,11 @@ def rivals(context: Context) -> list[str]:
 def discovered(competitor: Competitor, seen: dict[str, dict], core: list[Feature], asset: str) -> Lead:
     """Researches a competitor's profile, then what its offer pages state."""
     task = prompts.PROFILE_TASK.format(name=competitor.name, url=competitor.url, asset=asset)
-    profile, more = web.research(task, Profile, PROFILE_SEARCHES, RESULTS_PER_SEARCH)
+    try:
+        profile, more = web.research(task, Profile, PROFILE_SEARCHES, RESULTS_PER_SEARCH)
+    except (*llm.FAILED, ValidationError) as error:
+        log.warning("competition: no profile of %r (%r)", competitor.name, error)
+        profile, more = Profile.model_construct(offer="", customers=""), {}
     seen = seen | more
     if host(profile.site) != host(competitor.url) and shown(profile.site, results_text(more).casefold()):
         log.info("competition: %r is read on its own site %s, not on %s", competitor.name, profile.site, competitor.url)
@@ -161,7 +175,9 @@ def stated(name: str, offer: str, batch: list[Source]) -> list[str]:
     """The capabilities the texts state; none if the call fails."""
     task = prompts.CAPABILITIES_TASK.format(name=name, offer=offer, texts=joined(batch))
     try:
-        return llm.complete([{"role": "user", "content": task}], Capabilities, thinking=False).capabilities
+        return llm.complete(
+            [{"role": "user", "content": task}], Capabilities, thinking=False, temperature=TEMPERATURE
+        ).capabilities
     except (*llm.FAILED, ValidationError) as error:
         log.warning("competition: capabilities of %r not listed for %d pages (%r)", name, len(batch), error)
         return []
@@ -179,8 +195,9 @@ def market_features(
         title=title, count=MAX_MARKET_FEATURES, asset=asset, core=numbered(core), lists=lists
     )
     # thinking runs past the reply limit on long lists
-    found = llm.complete([{"role": "user", "content": task}], MarketFeatures, thinking=False).features
-    return ranked(found, len(competitors))
+    reply = llm.complete([{"role": "user", "content": task}], MarketFeatures, thinking=False, temperature=TEMPERATURE)
+    widened(core, reply.core)
+    return ranked(reply.features, len(competitors))
 
 
 def study(competitor: Competitor, lead: Lead, features: list[Feature]) -> None:
@@ -197,10 +214,8 @@ def evidence(
     """Reads the competitor's pages and checks every feature against them."""
     urls = planned(competitor, features, listed)
     read = [Source(text[:PAGE_CHARS], url) for url, text in web.extract_pages(urls).items()]
-    parts = batches(read, BATCH_CHARS)
-    assessments = in_parallel(lambda batch: assessed(competitor.name, offer, features, batch), parts)
-    found = [check for batch, findings in zip(parts, assessments) for check in located(findings, batch, len(features))]
-    checks = settled(found)
+    findings = assessed(competitor.name, offer, features, read) if read else []
+    checks = settled(located(findings, read, len(features)))
     log.info(
         "competition: %r: %d of %d features clear after %d pages",
         competitor.name,
@@ -218,7 +233,7 @@ def planned(competitor: Competitor, features: list[Feature], listed: list[str]) 
     task = prompts.PLAN_TASK.format(
         name=competitor.name, pages=MAX_PAGES, features=numbered(features), listed="\n".join(listed)
     )
-    plan = llm.complete([{"role": "user", "content": task}], Plan, thinking=False)
+    plan = llm.complete([{"role": "user", "content": task}], Plan, thinking=False, temperature=TEMPERATURE)
     if unlisted := [url for url in plan.urls if url not in listed]:
         log.debug("competition: %r: left out planned pages not in the list: %s", competitor.name, unlisted)
     urls = [url for url in plan.urls if url in listed]
@@ -230,10 +245,10 @@ def assessed(name: str, offer: str, features: list[Feature], batch: list[Source]
     task = prompts.EVIDENCE_TASK.format(
         name=name,
         checks=prompts.CHECKS.format(material="texts", name=name, offer=offer),
-        features=numbered(features),
+        features=questions(features, name),
         texts=joined(batch),
     )
-    return llm.complete([{"role": "user", "content": task}], Findings).checks
+    return llm.complete([{"role": "user", "content": task}], Findings, temperature=TEMPERATURE).checks
 
 
 def standing(context: Context, report: Report, features: list[Feature], asset: str) -> list[Check]:
@@ -246,14 +261,17 @@ def standing(context: Context, report: Report, features: list[Feature], asset: s
             title=report.overview.title,
             subtitle=report.overview.subtitle,
             checks=prompts.CHECKS.format(material="documents", name="the project", offer=asset),
-            features=numbered(features),
+            features=questions(features, "the project"),
             documents="\n\n".join(source.text for source in batch),
         )
         for batch in parts
     ]
     with ThreadPoolExecutor(1) as pool:
         online = pool.submit(project_pages, report, features, asset) if features else None
-        replies = in_parallel(lambda task: llm.complete([{"role": "user", "content": task}], Findings).checks, tasks)
+        replies = in_parallel(
+            lambda task: llm.complete([{"role": "user", "content": task}], Findings, temperature=TEMPERATURE).checks,
+            tasks,
+        )
     found = [check for batch, findings in zip(parts, replies) for check in located(findings, batch, len(features))]
     return settled([*found, *(online.result() if online else [])])
 
@@ -264,7 +282,7 @@ def project_pages(report: Report, features: list[Feature], asset: str) -> list[C
         title=report.overview.title,
         subtitle=report.overview.subtitle,
         checks=prompts.CHECKS.format(material="pages", name="the project", offer=asset),
-        features=numbered(features),
+        features=questions(features, "the project"),
     )
     try:
         findings, seen = web.research(task, Findings, PROJECT_SEARCHES, RESULTS_PER_SEARCH)

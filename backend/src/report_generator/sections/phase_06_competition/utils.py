@@ -7,6 +7,7 @@ from report_generator.llm.utils import host, results_text, shown
 from report_generator.retrieval.schemas import Document, Page
 from report_generator.sections.phase_06_competition.schemas import (
     Candidate,
+    Capability,
     Check,
     Competitor,
     Feature,
@@ -21,6 +22,7 @@ log = logging.getLogger(__name__)
 MAX_COMPETITORS = 12
 MIN_TICKS = 2
 CORE_FEATURES = 5
+NEW_FEATURE = 2
 MAX_MARKET_FEATURES = 4
 MIN_MARKET_FEATURES = 3
 MAX_PAGES = 12
@@ -36,6 +38,23 @@ ASIDE = re.compile(
 )
 NO_TRANSLATION = re.compile(r"\W*(?:empty|none|null|n/?a|leer|keine)\b", re.IGNORECASE)
 PAGE_WORDS = ("product", "produkt", "feature", "funktion", "solution", "loesung", "lösung", "platform", "plattform")
+SHARED_SITES = (
+    "github.com",
+    "gitlab.com",
+    "zenodo.org",
+    "figshare.com",
+    "arxiv.org",
+    "doi.org",
+    "researchgate.net",
+    "linkedin.com",
+    "wikipedia.org",
+    "youtube.com",
+    "ncbi.nlm.nih.gov",
+    "springer.com",
+    "sciencedirect.com",
+    "nature.com",
+    "mdpi.com",
+)
 KINDS = ("asset", "market")
 REGIONS = ("europe", "us", "other")
 FLAGS = Path(__file__).parents[2] / "rendering" / "flags"
@@ -73,6 +92,26 @@ def numbered(features: list[Feature]) -> str:
         f"{n}. {feature.name}: {feature.meaning}" + (f" Test: {feature.test}" if feature.test.strip() else "")
         for n, feature in enumerate(features, 1)
     )
+
+
+def questions(features: list[Feature], name: str) -> str:
+    """One numbered yes-or-no question per feature."""
+    return "\n".join(
+        f"{n}. Does {name} offer '{feature.name}': {feature.meaning.strip().rstrip('.')}?"
+        + (f" Test: {feature.test}" if feature.test.strip() else "")
+        for n, feature in enumerate(features, 1)
+    )
+
+
+def widened(core: list[Feature], worded: list[Capability]) -> None:
+    """Takes the broader wording of the core features, except what is new."""
+    if len(worded) != len(core):
+        log.info("competition: core features kept as they were, %d rewordings for %d", len(worded), len(core))
+        return
+    for number, (feature, it) in enumerate(zip(core, worded), 1):
+        if number != NEW_FEATURE and it.meaning.strip():
+            log.debug("competition: feature %r widened from %r to %r", feature.name, feature.meaning, it.meaning)
+            feature.meaning, feature.test = it.meaning, it.test
 
 
 def page_source(document: Document, page: Page) -> Source:
@@ -141,6 +180,32 @@ def displayed(competitors: list[Competitor], limit: int) -> list[Competitor]:
     for it in kept[limit:]:
         log.info("competition: left out competitor %r (%d ticks), more than %d to show", it.name, len(it.checks), limit)
     return sorted(kept[:limit], key=lambda it: REGIONS.index(it.region))
+
+
+def own_sites(project: list[Check], url: str | None) -> set[str]:
+    """The project's own sites, without shared ones."""
+    sites = {host(it) for it in [url or "", *(check.url for check in project)] if it}
+    return {site for site in sites if not any(same_site(site, other) for other in SHARED_SITES)}
+
+
+def same_site(one: str, other: str) -> bool:
+    """Whether two hosts are one site or its subdomain."""
+    return one == other or one.endswith(f".{other}") or other.endswith(f".{one}")
+
+
+def apart(competitors: list[Competitor], sites: set[str]) -> list[Competitor]:
+    """Drops competitors and ticks on the project's own sites."""
+    kept = []
+    for it in competitors:
+        if any(same_site(host(it.url), site) for site in sites):
+            log.info("competition: dropped competitor %r, %s is a site of the project itself", it.name, host(it.url))
+            continue
+        quoting = [check for check in it.checks if check.url and any(same_site(host(check.url), s) for s in sites)]
+        for check in quoting:
+            log.info("competition: dropped a tick of %r, it quotes the project's own site %s", it.name, check.url)
+        it.checks = [check for check in it.checks if check not in quoting]
+        kept.append(it)
+    return kept
 
 
 def ticked(competitors: list[Competitor]) -> list[Competitor]:
@@ -245,7 +310,7 @@ def located(findings: list[Finding], sources: list[Source], features: int) -> li
     texts = [plain(source.text) for source in sources]
     bodies = [plain(source.body) for source in sources]
     kept = []
-    for finding in findings:
+    for finding in (it for it in findings if it.offered):
         if len(finding.quote.split()) < MIN_QUOTE_WORDS:
             log.info("competition: dropped finding on feature %d, %r is too short", finding.feature, finding.quote)
             continue

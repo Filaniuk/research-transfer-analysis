@@ -13,29 +13,38 @@ Report only facts the search results state. Never judge, rate or compare the com
   this field, so that some offers have each one and others do not: what the project steps below show the project
   does. The first one is its main job: what a customer buys the core asset for, e.g. finding the damage, named as
   broadly as the competitors' offers do it: never the project's special case, stage or target group, e.g.
-  'Prüft Bauwerke auf Schäden', not 'Prüft Spannbetonbrücken vor der Abnahme auf Risse'. The others
-  follow by how much they set it apart, e.g. what it adds that others lack. Each one a professional capability of
-  this very field that a company's own product pages can state; never a general software or organizational
-  function, e.g. user accounts, team access, collaboration, support, data export or links to other programs, nor what
-  others grant, e.g. an approval by authorities. Working with a data standard of this field counts, e.g. building
+  'Prüft Bauwerke auf Schäden', not 'Prüft Spannbetonbrücken vor der Abnahme auf Risse'. The second one is what
+  is new about the project, as 'What is new' below states it, named as a capability a buyer understands, e.g.
+  'Verbindet Bilddaten mit dem Bauwerksmodell'; keep it even if no competitor offers it, since the table must show
+  what sets the project apart; skip this rule if nothing new is stated below. Unlike the others it keeps exactly what
+  is new: its meaning names which part feeds what into which, at which scale or level, and its test asks a page to
+  state that same link; any other combination of models, data or modules does not count, e.g. 'States that damage
+  found in single images is carried into a model of the whole structure; linking modules or data sources in general
+  does not count'. The others follow by how much they set it apart, e.g. what it adds that others lack. Each one a
+  professional capability of this very field that a company's own product pages can state; never a general
+  software or organizational function, e.g. user accounts, team access, collaboration, support, data export or
+  links to other programs, nor what others grant, e.g. an approval by authorities. Working with a data standard of this field counts, e.g. building
   models (BIM), as does following a standard of this field, e.g. a rating to a norm. No two may overlap, nor differ
   only in how the same result is shown, stored or documented; merge them instead. Name each one the way companies in
   this field name it on their own pages, never narrowed to the project's own focus, e.g. the special kind of object,
-  person or data it studies: 'Findet Schäden am Bauwerk', not 'Findet Risse an Spannbetonbrücken'; each one a
-  capability that competitors you list can state too. name: 1 or 2
-  plain German words, written as German writes them, e.g. 'Schadenserkennung'; what it does, never how it works.
-  meaning: always fill it, a feature without it is invalid: what counts as having it at all, at most 10 plain German
-  words, one capability, never two joined by 'and', naming the object it works on, without details of where, on
-  which part or with which device unless the capability is exactly that, nor when or for whom it is done, e.g. 'vor
+  person or data it studies: 'Findet Schäden am Bauwerk', not 'Findet Risse an Spannbetonbrücken'; each one but
+  what is new a capability that competitors you list can state too. name: 1 or 2 plain German words, written as
+  German writes them, e.g. 'Schadenserkennung'; what it does, never how it works. meaning: always fill it, a feature
+  without it is invalid: what counts as having it at all, at most 10 plain German words (for what is new at most 14),
+  one capability, never two joined by 'and', naming the object it works on, without details of where, on which part
+  or with which device unless the capability is exactly that, nor when or for whom it is done, e.g. 'vor
   der Serienreife'; e.g. 'Findet Schäden am Bauwerk selbst auf Bildern'. test: always fill it: the yes-or-no test a
   checker applies to a page, what the page must state about the offer itself for a tick and what does not count, at
-  most 25 English words, e.g. 'States that it finds damage in images automatically; inspections done by staff or a
+  most 25 English words, as broad as the meaning and never asking for the project's own data, scale or special case
+  except for what is new, e.g. 'States that it finds damage in images automatically; inspections done by staff or a
   general mention of AI do not count'. Never a feature nearly every offer in this field claims, e.g. high performance,
   energy efficiency or AI, unless its test asks for something specific; no two features may rest on the same thing,
   e.g. two that both follow from using one open standard.
 - competitors: always fill it, an answer without competitors is invalid: the 12 to 16 competitors the search results
-  show that offer the same kind of thing as the core asset to the same customers, ordered by how closely they do;
-  search on, e.g. for start-ups, regional providers, the offers lists and comparisons in this field name and
+  show that offer the same kind of thing as the core asset to the same customers, ordered by how closely they do.
+  Search for offers that do what the whole project does, combining its parts as described below, and for offers of
+  each of its parts; those covering more of the whole come first. Search on, e.g. for start-ups, regional providers,
+  the offers lists and comparisons in this field name and
   'alternatives to' each one found, until you have found at least 12. A name in a list of alternatives, competitors
   or companies, e.g. on a company database, is only a lead: keep it only if a result shows its own offer. Its
   competing offer is one of its main offers and does the main job of the core asset, the first feature, on the same
@@ -57,6 +66,9 @@ Report only facts the search results state. Never judge, rate or compare the com
 # Core asset
 {asset}
 
+# How the project works as a whole
+{concept}
+
 # Project steps
 {steps}
 
@@ -71,18 +83,17 @@ documents compare it with none.
 # Documents
 {documents}"""
 
-CHECKS = """- checks: for each feature below the {material} show that {name} itself offers with this offer: {offer}
-  Judged by its meaning and also under another name, one or two entries: feature, its number below; quote: the one
-  sentence or phrase that states best what this offer does, at most 30 words, copied verbatim, character for
-  character; translation: if the quote is neither German nor English, its English translation, else empty. Judge
-  each feature by its test where it has one: tick it only when the text states what the test asks for; when in
-  doubt, leave it out. A slogan or general promise does not count, nor people doing by hand or as a service what the feature
-  says the offer does by itself, nor a goal, plan or future work not done yet, nor the same
-  capability for another kind of object, e.g. faults of machines instead of damage to structures, nor another
-  product or service of {name}, e.g. for other objects or industries, nor what a customer, partner or person did
-  instead of the offer, nor another company's product, e.g. in a comparison or list of tools, nor a general article,
-  nor a definition of or general statement about a technology, standard or market, e.g. what an open standard offers.
-  Leave out every feature they do not show; never guess."""
+CHECKS = """- checks: one answer per question below, in its order, each judged on its own against all the {material}:
+  feature, the number of the question; offered: whether the {material} show that {name} itself has that capability
+  with this offer: {offer}; quote: if offered, the one sentence or phrase that shows it best, at most 30 words, copied
+  verbatim, character for character, else empty; translation: if the quote is neither German nor English, its English
+  translation, else empty. Judge by the meaning of the feature, also when the {material} state it in other words, as
+  part of a broader capability or for a similar object or data; the test says what to look for and what does not
+  count. Say no to a slogan or general promise, to people doing by hand or as a service what the feature says the
+  offer does by itself, to a goal, plan or future work not done yet, to the capability for a wholly different kind of
+  object, e.g. machines instead of buildings, to another product or service of {name}, to what a customer or partner
+  did instead of the offer, to another company's product, e.g. in a comparison or list of tools, and to a general
+  statement about a technology, standard or market. No quote, no yes; never guess."""
 
 PROFILE_TASK = """Research the company "{name}" ({url}) for a German transfer report read by a general audience. Every
 search names "{name}" or its site: its company facts and what it offers, e.g. its about and product pages.
@@ -140,6 +151,10 @@ are the core features of the project and, per competitor, the capabilities its o
   or AI, unless its test asks for something specific; none may rest on the same thing as another one or a core
   feature, e.g. two that both follow from using one open standard. offered_by: the numbers of the competitors whose
   list names it; only where it means the same capability for the same kind of object.
+- core: the core features below again, in their order and with their names, each meaning and test worded as broadly
+  as the competitors' lists name that capability, so that a competitor doing the same job counts; never the
+  project's own data, object, scale or target group, e.g. 'Findet Schäden am Bauwerk', not 'Findet Risse an
+  Spannbetonbrücken'. Keep the second one exactly as it is, it states what is new.
 - Plain German a 15-year-old understands, no abbreviations, no English terms.
 
 # Core asset
@@ -156,7 +171,7 @@ For a German transfer report.
 
 {checks}
 
-# Features
+# Questions
 {features}
 
 # Texts from the website of {name}
@@ -182,7 +197,7 @@ your own knowledge and never another project with a similar name.
 
 {checks}
 
-# Features
+# Questions
 {features}"""
 
 STANDING_TASK = """Which of the features below does the research project "{title}" ({subtitle}) offer, as its
@@ -190,7 +205,7 @@ documents show it? Only what the documents show, never your own knowledge.
 
 {checks}
 
-# Features
+# Questions
 {features}
 
 # Documents

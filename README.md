@@ -50,5 +50,7 @@ Set in `backend/.env`:
 | `VISION_MODEL` | `Qwen/Qwen3.6-35B-A3B-FP8` | Image model |
 | `SECOND_VISION_MODEL` | `GaleneAI/Magistral-Small-2509-FP8-Dynamic` | Image model for half of the pages |
 | `LLM_WORKERS` | `16` | Parallel LLM requests |
+| `MAIN_TEMPERATURE` | `0.5` | Model temperature for every call but the competitor comparison |
+| `COMPETITOR_TEMPERATURE` | `0.7` | Model temperature for the competitor comparison (phase 6) |
 | `SEARCH_URL` | `http://siftdog:8100` | Web search address inside Docker |
 | `LOG_LEVEL` | `INFO` | Log detail |

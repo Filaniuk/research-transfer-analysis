@@ -6,6 +6,7 @@ from pydantic import ValidationError
 from report_generator.context.schemas import Context
 from report_generator.report.schemas import Report
 from report_generator.retrieval.schemas import Document, Page
+from report_generator.sections.phase_00_profile.schemas import Concept
 from report_generator.sections.phase_00_profile.schemas import Profile as FactSheet
 from report_generator.sections.phase_00_profile.schemas import Source as DocumentSource
 from report_generator.sections.phase_01_overview.schemas import Institution, Overview
@@ -15,6 +16,7 @@ from report_generator.sections.phase_06_competition import prompts, service
 from report_generator.sections.phase_06_competition.schemas import (
     Candidate,
     Capabilities,
+    Capability,
     Check,
     Competition,
     Competitor,
@@ -32,18 +34,21 @@ from report_generator.sections.phase_06_competition.service import rivals as nam
 from report_generator.sections.phase_06_competition.utils import (
     MAX_COMPETITORS,
     MAX_MARKET_FEATURES,
+    apart,
     arranged,
     comparable,
     displayed,
     distinct_logos,
     located,
     numbered,
+    own_sites,
     picked,
     product_page,
     profiled,
     ranked,
     regrouped,
     ticked,
+    widened,
 )
 from report_generator.sections.utils import Source, batches, plain
 
@@ -79,7 +84,6 @@ PROFILES = {
     "Nippon Inspect": Profile(
         country="at", headquarters="Wien, Österreich", offer="Prüft Brücken.", customers="Betreiber"
     ),
-    "Reconstruct": Profile(headquarters="", offer=" ", customers=""),
     "Erfunden": Profile(offer="Erfindet Brückenprüfung.", customers="Betreiber"),
 }
 # only the profile research finds Nippon Inspect's site
@@ -132,7 +136,7 @@ REPORT = Report(
     overview=Overview(
         title="AInspect2Twin",
         subtitle="KI-Bauwerkszwillinge",
-        institutions=[Institution(name="Hochschule München", description="d")],
+        institutions=[Institution(name="Hochschule München")],
     ),
     introduction=Introduction(
         summary="s",
@@ -169,7 +173,7 @@ def test_the_competitors_the_documents_name_are_kept_only_as_written_there(monke
     document = Document(name="pitch.pdf", pages=[Page(number=3, text="Workflow-Apps: m2ing, PlanRadar; Strucinspect")])
     context = CONTEXT.model_copy(update={"documents": [document]})
     named = Rivals(names=["m2ing", "PlanRadar", "planradar", "Invented Inspect"])
-    monkeypatch.setattr(service.llm, "complete", lambda messages, schema, thinking=True: named)
+    monkeypatch.setattr(service.llm, "complete", lambda messages, schema, thinking=True, temperature=None: named)
 
     assert named_by_documents(context) == ["m2ing", "PlanRadar"]
 
@@ -194,6 +198,31 @@ def test_the_market_search_starts_from_the_competitors_the_documents_name(monkey
 
 
 @pytest.mark.usefixtures("no_logos")
+def test_the_market_search_keeps_what_is_new_and_never_lists_a_tool_the_project_builds_on(monkeypatch):
+    tasks = []
+    candidates = [Candidate(name="Bentley", url=BENTLEY), Candidate(name="Reconstruct", url=RECONSTRUCT)]
+    concept = Concept(novelty="photos update the bridge model", novelty_quote="q", tools=["Reconstruct"])
+    report = REPORT.model_copy(update={"profile": FactSheet(concept=concept)})
+
+    def research(task, schema, max_searches, results):
+        tasks.append(task)
+        if schema is Findings:
+            return Findings(), {}
+        return (Market(features=[], competitors=candidates), SEEN) if schema is Market else (PROFILES["Bentley"], {})
+
+    monkeypatch.setattr(service.web, "research", research)
+
+    service.build(CONTEXT, report)
+
+    market = " ".join(tasks[0].split())
+    assert "What is new: photos update the bridge model" in market
+    assert "The second one is what is new about the project" in market
+    assert "never competitors AInspect2Twin, Hochschule München, Reconstruct, Pix4D, Drohnen" in market
+    assert not any('company "Reconstruct"' in task for task in tasks)
+    assert any('company "Bentley"' in task for task in tasks)
+
+
+@pytest.mark.usefixtures("no_logos")
 def test_competition_reads_product_pages_once_and_keeps_only_verbatim_evidence_grouped_by_the_project(monkeypatch):
     profiled, read, mapped, plans, project_reads, project_searches = [], [], [], [], [], []
 
@@ -202,7 +231,10 @@ def test_competition_reads_product_pages_once_and_keeps_only_verbatim_evidence_g
         if schema is Findings:
             assert max_searches == service.PROJECT_SEARCHES == 12
             assert "its own\nweb pages" in task
-            assert "the pages show that the project itself offers with this offer: Bauwerkszwilling: p s" in task
+            assert (
+                "the pages show that the project itself has that capability\n  with this offer: Bauwerkszwilling: p s"
+                in task
+            )
             project_searches.append(task)
             seen = {PROJECT_SITE: {"title": "AInspect2Twin", "content": "AInspect2Twin builds 3D twins of bridges."}}
             return Findings(checks=[Finding(feature=2, quote="builds 3D twins of bridges")]), seen
@@ -232,15 +264,18 @@ def test_competition_reads_product_pages_once_and_keeps_only_verbatim_evidence_g
         assert max_searches == service.PROFILE_SEARCHES
         assert "Bauwerkszwilling: p s" in task
         profiled.append(task.split('"')[1])
+        if profiled[-1] == "Reconstruct":
+            Profile(offer=" ", customers="")
         return PROFILES[profiled[-1]], PROFILE_RESULTS.get(profiled[-1], {})
 
     def extract_pages(urls):
         read.append(urls)
         return {url: OWN_PAGES[url] for url in urls if url in OWN_PAGES}
 
-    def complete(messages, schema, thinking=True):
+    def complete(messages, schema, thinking=True, temperature=None):
         content = messages[0]["content"]
         assert thinking == (schema not in (Plan, Capabilities, MarketFeatures))
+        assert temperature == service.TEMPERATURE
         name = content.split('"')[1]
         if schema is Capabilities:
             assert f"The offer: {OFFERS[name]}\n" in content
@@ -263,9 +298,12 @@ def test_competition_reads_product_pages_once_and_keeps_only_verbatim_evidence_g
             return PLAN
         assert schema is Findings
         offered = "the project" if "# Documents" in content else name
-        assert f"{offered} itself offers with this offer: {OFFERS[offered]}\n" in content
-        assert "Judge\n  each feature by its test" in content
-        assert "1. Schadenserkennung: Findet Schäden selbst.\n2. 3D-Modell: Zeigt das Bauwerk in 3D." in content
+        assert f"{offered} itself has that capability\n  with this offer: {OFFERS[offered]}; quote" in content
+        assert "No quote, no yes" in content
+        assert (
+            f"# Questions\n1. Does {offered} offer 'Schadenserkennung': Findet Schäden selbst?\n"
+            f"2. Does {offered} offer '3D-Modell': Zeigt das Bauwerk in 3D?"
+        ) in content
         if "# Documents" in content:
             project_reads.append(content)
             checks = [
@@ -354,7 +392,7 @@ def test_the_projects_documents_are_read_while_the_competitors_are_studied(monke
 def test_the_batches_of_the_project_documents_are_read_at_the_same_time(monkeypatch):
     meeting = threading.Barrier(len(PAGES), timeout=2)
 
-    def complete(messages, schema, thinking=True):
+    def complete(messages, schema, thinking=True, temperature=None):
         meeting.wait()
         return Findings(checks=[])
 
@@ -372,7 +410,7 @@ def test_the_project_column_reads_only_the_projects_own_documents(monkeypatch):
     report = REPORT.model_copy(update={"profile": FactSheet(documents=[background])})
     tasks = []
 
-    def complete(messages, schema, thinking=True):
+    def complete(messages, schema, thinking=True, temperature=None):
         tasks.append(messages[0]["content"])
         return Findings(checks=[])
 
@@ -431,6 +469,31 @@ def test_competition_without_features_still_shows_the_competitors(monkeypatch):
 
     assert [(it.name, it.checks) for it in section.competitors] == [("Bentley", [])]
     assert (section.features, section.project) == ([], [])
+
+
+def test_a_competitor_on_a_site_of_the_project_and_ticks_quoting_such_a_site_are_dropped():
+    project = [
+        Check(feature=1, quote="q", url="https://clinicalepi.de/projects/twinchain.html"),
+        Check(feature=2, quote="q", url="https://github.com/project/code"),
+        Check(feature=3, quote="q", document="a.pdf", page=1),
+    ]
+    partner = Competitor(name="EpiPredict", url="https://www.clinicalepi.de/projects/spaceImpact.html")
+    rival = Competitor(
+        name="Rival",
+        url="https://github.com/rival/sim",
+        checks=[
+            Check(feature=1, quote="q", url="https://rival.example/"),
+            Check(feature=2, quote="q", url="https://clinicalepi.de/projects/twinchain.html"),
+        ],
+    )
+    sub = Competitor(name="Sub", url="https://cs.hm.edu/tool")
+
+    sites = own_sites(project, "https://www.hm.edu/twinchain")
+    kept = apart([partner, rival, sub], sites)
+
+    assert sites == {"clinicalepi.de", "hm.edu"}
+    assert [it.name for it in kept] == ["Rival"]
+    assert [check.url for check in rival.checks] == ["https://rival.example/"]
 
 
 def test_regrouping_moves_core_features_the_project_lacks_to_the_market_and_keeps_the_market_ones_there():
@@ -558,7 +621,7 @@ def test_a_competitor_found_on_a_news_page_is_read_on_its_own_site_once_its_prof
 
 
 def test_a_general_statement_about_a_standard_shows_no_feature():
-    assert "what an open standard offers" in " ".join(prompts.CHECKS.split())
+    assert "a general statement about a technology, standard or market" in " ".join(prompts.CHECKS.split())
 
 
 def test_a_failed_search_of_the_projects_web_pages_leaves_its_documents_evidence(monkeypatch, caplog):
@@ -569,7 +632,7 @@ def test_a_failed_search_of_the_projects_web_pages_leaves_its_documents_evidence
     monkeypatch.setattr(
         service.llm,
         "complete",
-        lambda messages, schema, thinking=True: Findings(
+        lambda messages, schema, thinking=True, temperature=None: Findings(
             checks=[Finding(feature=1, quote="cracks are found automatically")]
         ),
     )
@@ -623,6 +686,30 @@ def test_a_placeholder_quote_shows_no_feature_even_where_its_letters_occur():
     ]
 
 
+def test_an_answer_of_no_shows_no_feature_even_with_a_quote_in_the_source():
+    source = Source("The app finds cracks automatically.", "https://acme.example")
+    findings = [Finding(feature=1, offered=False, quote="finds cracks automatically")]
+
+    assert located(findings, [source], 1) == []
+
+
+def test_core_features_take_the_broader_wording_but_what_is_new_stays():
+    core = [
+        Feature(name="Schadenserkennung", meaning="Findet Risse an Spannbetonbrücken.", test="t1"),
+        Feature(name="Bildkopplung", meaning="Trägt Bildschäden ins Bauwerksmodell.", test="t2"),
+    ]
+    worded = [Capability(name="x", meaning="Findet Schäden am Bauwerk.", test="b1"), Capability(name="y", meaning="z")]
+
+    widened(core, worded)
+
+    assert [(it.name, it.meaning, it.test) for it in core] == [
+        ("Schadenserkennung", "Findet Schäden am Bauwerk.", "b1"),
+        ("Bildkopplung", "Trägt Bildschäden ins Bauwerksmodell.", "t2"),
+    ]
+    widened(core, worded[:1])
+    assert core[0].meaning == "Findet Schäden am Bauwerk."
+
+
 def test_features_without_a_limit_are_all_kept_and_none_is_logged_as_dropped(caplog):
     caplog.set_level("DEBUG")
 
@@ -642,7 +729,7 @@ def test_the_list_of_named_competitors_is_capped_so_a_looping_answer_cannot_run_
 
 
 def test_a_failed_capability_listing_costs_only_its_batch(monkeypatch, caplog):
-    def complete(messages, schema, thinking=True):
+    def complete(messages, schema, thinking=True, temperature=None):
         raise TimeoutError("no complete reply within 300 s")
 
     monkeypatch.setattr(service.llm, "complete", complete)
