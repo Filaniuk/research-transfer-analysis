@@ -19,9 +19,10 @@ the facts about the project itself for its fact sheet.
 
 - documents: every document below, none left out, each with its name exactly as given, what kind it is ('proposal',
   'report', 'paper', 'presentation', 'website' or 'other'), what it is about in at most 12 words, and own: true only if
-  it is mainly about this project itself (its proposal, reports, slides, its own papers or page); false if it is
-  background the user added about other projects, companies, products or the field, e.g. a competitor's business
-  model, a market study, a paper by others or a briefing on the field, also when it mentions this project.
+  it is mainly about this project itself (its proposal, reports, slides, its own papers or page), also a paper the
+  project's team wrote that does not name the project; false if it is background the user added about other
+  projects, companies, products or the field, e.g. a competitor's business model, a market study, a paper by others
+  or a briefing on the field, also when it mentions this project.
 - facts: every fact about the project on these topics, one entry per fact: topic, the value in short, source (the
   document name and page) and quote (the sentence stating it, copied verbatim from the document):
 {topics}
@@ -93,6 +94,66 @@ List only the rejected facts, each with its number and a short reason; an empty 
 # Facts
 {facts}"""
 
+CONCEPT_RULES = """- parts: every part of the project's work, one entry each, e.g. a simulation, a model, a measuring system, a
+  data collection or a software framework, together covering the whole project, not only the part of the institution
+  whose page or paper describes it. Read the documents in full, also the methods of the project's own papers: a
+  model, simulator or coupling of tools a paper describes as the team's own approach is a part too, with its named
+  tools. name: what the part is or does; partner: the institution that builds or runs it, written as in the facts, or
+  empty; tool: the named software, model or device it is or builds on, e.g. 'CARLA', or empty; quote: the sentence
+  describing the part.
+- flow: how the parts work together as one project: what one part hands to another and to what end, e.g. 'drone
+  images feed the damage detection, whose findings update the digital twin of the bridge'; flow_quote: the sentence that
+  states how they connect, or empty if no sentence does.
+- novelty: what the project as a whole does that was not done before, as the sources state it, said so concretely
+  that it fits no other project: which part feeds what into which other part, at which scale or level, and what that
+  makes possible, e.g. 'damage found in single drone images is carried into the digital twin of the whole bridge, so
+  its condition can be judged as a whole'. Never only a general phrase such as 'combines models', 'brings model
+  worlds together' or 'integrates data', and never a goal everyone in the field has, such as better forecasts.
+  novelty_quote: the one sentence that states it best, or empty if no sentence does.
+- tools: every named software, model or framework the project develops or builds on, e.g. its own simulators; never
+  general methods such as machine learning.
+- Every quote copied verbatim from the project page, the documents or the search results, never combined from several
+  sentences; all other fields in English. Only what the sources state about this project, never your own knowledge;
+  leave a field empty rather than guess."""
+
+CONCEPT_TASK = (
+    """Describe how the research project "{name}" works as a whole, for the authors of a German research report: its
+parts, which partner builds each, how the parts work together and what is new about it. The later sections build on
+this, e.g. to find what the project offers and who competes with it, so the whole project matters, not one partner's
+share.
+
+"""
+    + CONCEPT_RULES
+    + """
+
+# Known facts
+{known}
+
+# Project page {url}
+{page}
+
+# Documents
+{documents}"""
+)
+
+CONCEPT_WEB_TASK = (
+    """Complete the description of how the research project "{name}" works as a whole. The draft below comes from
+its documents, but these partners of the project have no part in it yet: {missing}. Search for what each of them does
+in this project, e.g. on the project's own website and on each partner's page about the project, and read those pages
+in full; then give the whole description again, the draft's parts included, with the parts of these partners added
+and flow and novelty revised if the pages show more.
+
+"""
+    + CONCEPT_RULES
+    + """
+
+# Draft
+{draft}
+
+# Known facts
+{known}"""
+)
+
 SHEET = """Documents:
 {documents}
 
@@ -101,4 +162,7 @@ Project page: {website}
 Facts, each checked against its source (topic: value [source] "quote"):
 {facts}
 
-Not found in the documents or on the web: {gaps}"""
+Not found in the documents or on the web: {gaps}
+
+How the project works as a whole:
+{concept}"""

@@ -40,6 +40,24 @@ class Check(BaseModel):
     rejected: list[Rejection] = Field([], description="Only the facts whose quote does not state them")
 
 
+class Part(BaseModel):
+    name: str = Field(description="What this part of the project is or does, at most 10 English words")
+    partner: str = Field("", description="The institution that builds it, as named in the partner facts; or empty")
+    tool: str = Field("", description="The named software, model or device this part is or builds on; or empty")
+    quote: str = Field(description="The sentence describing this part, copied verbatim from the source")
+
+
+class Concept(BaseModel):
+    """How the project works as a whole and what is new about it."""
+
+    parts: list[Part] = Field([], description="Every part of the project's work, one entry each")
+    flow: str = Field("", description="How the parts work together, what feeds what, at most 40 English words")
+    flow_quote: str = Field("", description="The sentence stating how the parts connect, copied verbatim")
+    novelty: str = Field("", description="What the project does that was not done before, at most 30 English words")
+    novelty_quote: str = Field("", description="The sentence stating what is new, copied verbatim")
+    tools: list[str] = Field([], description="The named software and models the project builds on or develops")
+
+
 class Profile(BaseModel):
     """The project fact sheet: checked facts with their sources and the gaps."""
 
@@ -47,3 +65,4 @@ class Profile(BaseModel):
     website: str | None = None
     facts: list[Fact] = []
     gaps: list[str] = []
+    concept: Concept | None = None

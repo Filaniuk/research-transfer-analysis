@@ -1,10 +1,89 @@
 import logging
+import re
+import unicodedata
 
+from report_generator.retrieval.schemas import Document
 from report_generator.sections.phase_00_profile import prompts
-from report_generator.sections.phase_00_profile.schemas import Fact, Source
-from report_generator.sections.utils import plain, verbatim
+from report_generator.sections.phase_00_profile.schemas import Concept, Fact, Source
+from report_generator.sections.utils import plain, verbatim, whole, words
 
 log = logging.getLogger(__name__)
+
+PARTNER_TOPICS = ("coordinator", "partners")
+
+
+def authored(sources: list[Source], documents: list[Document], facts: list[Fact]) -> list[Source]:
+    """Marks documents whose first page names a team member as own."""
+    team = [fact.value for fact in facts if fact.topic == "team"]
+    first = {plain(it.name): it.pages[0].text if it.pages else "" for it in documents}
+    for source in sources:
+        page = first.get(plain(source.name), "")
+        if not source.own and (member := next((name for name in team if named(name, page)), None)):
+            log.info("profile: %s counts as the project's own, it names %s of the team", source.name, member)
+            source.own = True
+    return sources
+
+
+def named(name: str, text: str) -> bool:
+    """Whether the text names the person by first and last name."""
+    kept = words(name)
+    tokens = [word.casefold() for word in re.findall(r"[^\W\d_]{2,}", name) if word.casefold() in kept]
+    if len(tokens) < 2:
+        return False
+    first, last = re.escape(tokens[0]), re.escape(tokens[-1])
+    pattern = rf"(?<![^\W\d_])(?:{first}\W+(?:[^\W\d_]\.?\W+){{0,2}}{last}|{last},\s*{first})(?![^\W\d_])"
+    return bool(re.search(pattern, unicodedata.normalize("NFKC", text).casefold()))
+
+
+def grounded(concept: Concept, material: str) -> Concept:
+    """The concept without what its quotes do not show."""
+    text = plain(material)
+    parts = []
+    for part in concept.parts:
+        if not verbatim(part.quote, text):
+            log.info("profile: dropped concept part %r, its quote is not in the source", part.name)
+            continue
+        if part.tool and not whole(part.tool, material):
+            log.info("profile: dropped tool %r of concept part %r, not in the source", part.tool, part.name)
+            part.tool = ""
+        parts.append(part)
+    flow, flow_quote = concept.flow, concept.flow_quote
+    if flow_quote and not verbatim(flow_quote, text):
+        log.info("profile: dropped the concept's flow, its quote is not in the source")
+        flow, flow_quote = "", ""
+    novelty, novelty_quote = concept.novelty, concept.novelty_quote
+    if not verbatim(novelty_quote, text):
+        log.info("profile: dropped the concept's novelty %r, no quote in the source states it", novelty)
+        novelty, novelty_quote = "", ""
+    tools = [tool for tool in dict.fromkeys([*concept.tools, *(part.tool for part in parts)]) if whole(tool, material)]
+    return Concept(
+        parts=parts, flow=flow, flow_quote=flow_quote, novelty=novelty, novelty_quote=novelty_quote, tools=tools
+    )
+
+
+def missing(concept: Concept, facts: list[Fact]) -> list[str]:
+    """The partners no part of the concept belongs to."""
+    partners = dict.fromkeys(fact.value for fact in facts if fact.topic in PARTNER_TOPICS)
+    return [partner for partner in partners if not any(same(part.partner, partner) for part in concept.parts)]
+
+
+def same(name: str, other: str) -> bool:
+    """Whether two institution names mean the same."""
+    one, two = plain(name), plain(other)
+    return bool(one and two) and (one in two or two in one)
+
+
+def merged(draft: Concept, revised: Concept) -> Concept:
+    """The revised concept, filled in from the draft."""
+    update = {"tools": list(dict.fromkeys([*draft.tools, *revised.tools]))}
+    if len(revised.parts) < len(draft.parts):
+        log.info("profile: the web research lost concept parts, the draft is kept")
+        return draft.model_copy(update=update)
+    if not revised.flow:
+        update |= {"flow": draft.flow, "flow_quote": draft.flow_quote}
+    if not revised.novelty:
+        update |= {"novelty": draft.novelty, "novelty_quote": draft.novelty_quote}
+    return revised.model_copy(update=update)
 
 
 def quoted(facts: list[Fact], material: str) -> list[Fact]:

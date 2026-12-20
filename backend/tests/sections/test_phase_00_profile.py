@@ -7,13 +7,16 @@ from report_generator.sections import utils
 from report_generator.sections.phase_00_profile import service
 from report_generator.sections.phase_00_profile.schemas import (
     Check,
+    Concept,
     Fact,
     Findings,
+    Part,
     Profile,
     Reading,
     Rejection,
     Source,
 )
+from report_generator.sections.phase_00_profile.utils import authored, grounded, missing
 
 TEXT = (
     "AInspect2Twin (KI-gestützte Bauwerkszwillinge) startete im September 2024. Wir nutzen DACL10k. "
@@ -47,6 +50,8 @@ def test_profile_keeps_quoted_facts_and_researches_the_gaps_from_the_project_pag
 
     def complete(messages, schema):
         [message] = messages
+        if schema is Concept:
+            return Concept()
         if schema is Check:
             checks.append(message["content"])
             thanked = [line for line in message["content"].splitlines() if "partners: Stadtwerke" in line]
@@ -99,8 +104,8 @@ def test_the_stored_project_page_is_read_with_the_documents_and_facts_of_backgro
     tasks = []
 
     def complete(messages, schema):
-        if schema is Check:
-            return Check()
+        if schema in (Check, Concept):
+            return schema()
         tasks.append(messages[0]["content"])
         return Reading(documents=sources, facts=[NAME, rival])
 
@@ -120,8 +125,8 @@ def test_a_reading_without_any_document_is_asked_for_again(monkeypatch):
     asked = []
 
     def complete(messages, schema):
-        if schema is Check:
-            return Check()
+        if schema in (Check, Concept):
+            return schema()
         asked.append([it["role"] for it in messages])
         return readings[len(asked) - 1]
 
@@ -136,7 +141,7 @@ def test_a_reading_without_any_document_is_asked_for_again(monkeypatch):
 
 
 def test_a_context_stored_without_a_project_page_searches_for_none_and_reads_nothing(monkeypatch):
-    replies = {Reading: reading(NAME), Check: Check()}
+    replies = {Reading: reading(NAME), Check: Check(), Concept: Concept()}
     monkeypatch.setattr(service.llm, "complete", lambda messages, schema: replies[schema])
     monkeypatch.setattr(
         service.web, "research", lambda task, schema, max_searches: ({Findings: Findings()}[schema], {})
@@ -145,5 +150,106 @@ def test_a_context_stored_without_a_project_page_searches_for_none_and_reads_not
 
     profile = service.build(context("AInspect2Twin", None), Report())
 
-    assert profile == Profile(documents=reading().documents, facts=[NAME], gaps=profile.gaps)
+    assert profile == Profile(documents=reading().documents, facts=[NAME], gaps=profile.gaps, concept=Concept())
     assert "website" in profile.gaps
+
+
+LOCAL = "Vadere simuliert die Ansteckung bei einer Veranstaltung."
+COUPLED = "Erstmals fließen lokale Ausbrüche in ein regionales Modell ein."
+REGIONAL = "Das DLR rechnet die regionale Ausbreitung mit MEmilio."
+HM_FACT = Fact(topic="coordinator", value="Hochschule München", source=SITE, quote="Hochschule München")
+DLR_FACT = Fact(topic="partners", value="Deutsches Zentrum für Luft- und Raumfahrt (DLR)", source=SITE, quote="DLR")
+
+
+def test_the_concept_keeps_what_its_quotes_show_and_searches_the_part_of_a_partner_it_leaves_out(monkeypatch):
+    documents = [Document(name="paper.pdf", pages=[Page(number=1, text=f"{LOCAL} {COUPLED}")])]
+    draft = Concept(
+        parts=[
+            Part(name="local simulation", partner="Hochschule München", tool="Vadere", quote=LOCAL),
+            Part(name="invented part", partner="Hochschule München", quote="Ein Roboter misst die Luft."),
+        ],
+        flow="local results feed the regional model",
+        novelty="local outbreaks feed a regional model",
+        novelty_quote=COUPLED,
+        tools=["Vadere", "AnyLogic"],
+    )
+    revised = Concept(
+        parts=[draft.parts[0], Part(name="regional model", partner="DLR", tool="MEmilio", quote=REGIONAL)],
+        flow="local results feed the regional model",
+    )
+    researched = []
+
+    def complete(messages, schema):
+        if schema is Concept:
+            assert f"# Project page {SITE}\n{PAGE}" in messages[0]["content"]
+            return draft
+        return Check() if schema is Check else Reading(documents=reading().documents, facts=[HM_FACT, DLR_FACT])
+
+    def research(task, schema, max_searches):
+        if schema is Findings:
+            return Findings(), {}
+        researched.append(task)
+        assert (schema, max_searches) == (Concept, 12)
+        return revised, {"https://dlr.example": {"title": "DLR", "content": REGIONAL}}
+
+    monkeypatch.setattr(service.llm, "complete", complete)
+    monkeypatch.setattr(service.web, "research", research)
+    monkeypatch.setattr(service, "quoted", lambda facts, material: facts)
+    stored = context("TwinChain", SITE).model_copy(update={"project_page": PAGE, "documents": documents})
+
+    concept = service.build(stored, Report()).concept
+
+    [task] = researched
+    assert "no part in it yet: Deutsches Zentrum für Luft- und Raumfahrt (DLR)." in task
+    assert [part.name for part in concept.parts] == ["local simulation", "regional model"]
+    assert concept.novelty_quote == COUPLED
+    assert concept.tools == ["Vadere", "MEmilio"]
+    described = utils.described(concept)
+    assert "- local simulation; by Hochschule München; tool: Vadere" in described
+    assert "What is new: local outbreaks feed a regional model" in described
+    assert "Own tools: Vadere, MEmilio" in described
+
+
+def test_a_novelty_without_a_quote_from_the_sources_is_dropped():
+    concept = Concept(novelty="the first of its kind", novelty_quote="Wir sind die Ersten.", flow="a", flow_quote="")
+
+    kept = grounded(concept, COUPLED)
+
+    assert (kept.novelty, kept.novelty_quote, kept.flow) == ("", "", "a")
+
+
+def test_a_failed_concept_leaves_the_profile_and_the_sheet_says_it_is_unknown(monkeypatch):
+    def complete(messages, schema):
+        if schema is Concept:
+            raise TimeoutError
+        return {Reading: reading(NAME), Check: Check()}[schema]
+
+    monkeypatch.setattr(service.llm, "complete", complete)
+    monkeypatch.setattr(service.web, "research", lambda task, schema, max_searches: (Findings(), {}))
+
+    profile = service.build(context("AInspect2Twin", None), Report())
+
+    assert profile.concept is None
+    assert profile.facts == [NAME]
+    assert utils.sheet(profile).endswith("How the project works as a whole:\nunknown")
+
+
+def test_a_paper_whose_first_page_names_a_member_of_the_team_is_the_projects_own():
+    first = [Page(number=1, text="Julia Bicker¹, Martin J. Kühn¹"), Page(number=2, text="")]
+    papers = [
+        Document(name="team.pdf", pages=first),
+        Document(name="listed.pdf", pages=[Page(number=1, text="Authors: Kühn, Martin and others")]),
+        Document(name="other.pdf", pages=[Page(number=1, text="Julia Roberts, A. Bicker")]),
+    ]
+    sources = [Source(name=it.name, kind="paper", about="a", own=False) for it in papers]
+    team = [Fact(topic="team", value=name, source=SITE, quote="q") for name in ("Dr. Julia Bicker", "Martin J. Kühn")]
+
+    kept = authored(sources, papers, [*team, NAME])
+
+    assert [it.own for it in kept] == [True, True, False]
+
+
+def test_a_partner_has_a_part_when_a_part_names_it_by_its_short_name():
+    concept = Concept(parts=[Part(name="regional model", partner="DLR", quote=REGIONAL)])
+
+    assert missing(concept, [HM_FACT, DLR_FACT, NAME]) == ["Hochschule München"]

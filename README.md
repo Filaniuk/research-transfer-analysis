@@ -7,6 +7,9 @@ understand for a general audience: what it does, what exists around it and how i
 
 ## Report sections
 
+A profile comes first and is not printed: the project's checked facts and how it works as a whole (its parts, who
+builds each, how they connect, what is new and its own tools). Every section builds on it.
+
 1. Overview: key figures, project leads, institutions
 2. Project introduction: problem, approach, current state, results
 3. Relevant articles: work by others to build on

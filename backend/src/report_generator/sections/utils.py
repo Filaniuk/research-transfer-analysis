@@ -12,7 +12,7 @@ from report_generator import config
 from report_generator.context.schemas import Context
 from report_generator.retrieval.schemas import Document
 from report_generator.sections.phase_00_profile import prompts
-from report_generator.sections.phase_00_profile.schemas import Fact, Profile
+from report_generator.sections.phase_00_profile.schemas import Concept, Fact, Profile
 from report_generator.sections.schemas import Term
 
 log = logging.getLogger(__name__)
@@ -79,6 +79,30 @@ def sheet(profile: Profile) -> str:
         website=profile.website or "unknown",
         facts="\n".join(map(line, profile.facts)) or "none",
         gaps=", ".join(profile.gaps) or "nothing",
+        concept=described(profile.concept),
+    )
+
+
+def described(concept: Concept | None) -> str:
+    """How the project works as a whole, as prompt text."""
+    if concept is None or not (concept.parts or concept.flow or concept.novelty):
+        return "unknown"
+    parts = "\n".join(
+        f"- {part.name}"
+        + (f"; by {part.partner}" if part.partner else "")
+        + (f"; tool: {part.tool}" if part.tool else "")
+        for part in concept.parts
+    )
+    return "\n".join(
+        filter(
+            None,
+            (
+                f"Parts:\n{parts}" if parts else "",
+                f"How they work together: {concept.flow}" if concept.flow else "",
+                f"What is new: {concept.novelty}" if concept.novelty else "",
+                f"Own tools: {', '.join(concept.tools)}" if concept.tools else "",
+            ),
+        )
     )
 
 

@@ -1,14 +1,24 @@
 import logging
 
+from pydantic import ValidationError
+
 from report_generator.context.schemas import Context
 from report_generator.llm import service as llm
 from report_generator.llm import web
 from report_generator.llm.utils import results_text
 from report_generator.report.schemas import Report
 from report_generator.sections.phase_00_profile import prompts
-from report_generator.sections.phase_00_profile.schemas import Check, Fact, Findings, Profile, Reading
-from report_generator.sections.phase_00_profile.utils import own_facts, quoted, topics
-from report_generator.sections.utils import line, separate_pages, within_budget
+from report_generator.sections.phase_00_profile.schemas import Check, Concept, Fact, Findings, Profile, Reading
+from report_generator.sections.phase_00_profile.utils import (
+    authored,
+    grounded,
+    merged,
+    missing,
+    own_facts,
+    quoted,
+    topics,
+)
+from report_generator.sections.utils import line, own_documents, separate_pages, within_budget
 
 log = logging.getLogger(__name__)
 
@@ -16,7 +26,12 @@ TOPIC = (
     "project acronym period funding programme budget coordinator partner team website goal objective output status "
     "Projekt Laufzeit Förderung Förderkennzeichen Fördersumme Koordinator Verbund Partner Ziele Ergebnisse Stand"
 )
+CONCEPT_TOPIC = (
+    "approach method model framework component architecture system coupling integration novel scale workflow "
+    "Ansatz Methode Modell Rahmen Komponente Architektur System Kopplung Integration neuartig Skala Ablauf"
+)
 WEB_SEARCHES = 30
+CONCEPT_SEARCHES = 12
 
 
 def build(context: Context, report: Report) -> Profile:
@@ -63,7 +78,36 @@ def build(context: Context, report: Report) -> Profile:
     found = {fact.topic for fact in facts} | ({"website"} if website else set())
     unknown = [topic for topic in prompts.TOPICS if topic not in found]
     log.info("profile: %d facts, unknown: %s", len(facts), ", ".join(unknown) or "nothing")
-    return Profile(documents=reading.documents, website=website, facts=facts, gaps=unknown)
+    documents = authored(reading.documents, context.documents or [], facts)
+    profile = Profile(documents=documents, website=website, facts=facts, gaps=unknown)
+    profile.concept = understood(context, profile, name, page, f"{material}\n\n{page}")
+    return profile
+
+
+def understood(context: Context, profile: Profile, name: str, page: str, material: str) -> Concept | None:
+    """How the project works as a whole."""
+    known = "\n".join(map(line, profile.facts)) or "none"
+    task = prompts.CONCEPT_TASK.format(
+        name=name,
+        known=known,
+        url=profile.website or "",
+        page=page or "(none)",
+        documents=within_budget(own_documents(context, profile), CONCEPT_TOPIC),
+    )
+    try:
+        concept = grounded(llm.complete([{"role": "user", "content": task}], Concept), material)
+    except (*llm.FAILED, ValidationError) as error:
+        log.warning("profile: no concept of the project (%r)", error)
+        return None
+    if lacking := missing(concept, profile.facts):
+        log.info("profile: no concept part of %s, searching the web", ", ".join(lacking))
+        task = prompts.CONCEPT_WEB_TASK.format(
+            name=name, missing=", ".join(lacking), draft=concept.model_dump_json(indent=1), known=known
+        )
+        found, seen = web.research(task, Concept, CONCEPT_SEARCHES)
+        concept = merged(concept, grounded(found, f"{material}\n\n{results_text(seen)}"))
+    log.info("profile: concept of %d parts, novelty %r, tools %s", len(concept.parts), concept.novelty, concept.tools)
+    return concept
 
 
 def supported(facts: list[Fact], name: str) -> list[Fact]:
