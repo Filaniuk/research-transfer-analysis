@@ -26,6 +26,7 @@ from report_generator.sections.phase_05_business_models.utils import (
 )
 from report_generator.sections.service import fit, glossary
 from report_generator.sections.utils import (
+    described,
     in_parallel,
     own_documents,
     plain,
@@ -50,9 +51,11 @@ def build(context: Context, report: Report) -> BusinessModels:
     budgeted = within_budget(context.documents, TOPIC)
     mine = within_budget(own_documents(context, report.profile), TOPIC)
     outputs = "\n".join(f"- {output.kind}: {item.name}" for output in introduction.outputs for item in output.items)
+    concept = described(report.profile.concept if report.profile else None)
     task = prompts.ASSET_TASK.format(
         title=overview.title,
         subtitle=overview.subtitle,
+        concept=concept,
         steps="\n".join(f"{n}. {step.title}: {step.text}" for n, step in enumerate(introduction.steps, 1)),
         outputs=outputs or "none",
         documents=mine,
@@ -75,6 +78,7 @@ def build(context: Context, report: Report) -> BusinessModels:
         problem=introduction.logic.problem,
         approach=introduction.logic.approach,
         goal=introduction.logic.goal,
+        concept=concept,
         status=introduction.status,
         team="; ".join(f"{it.name} ({it.role})" for it in overview.institutions) or "unknown",
         beneficiaries="; ".join(f"{it.group}: {', '.join(it.benefits)}" for it in introduction.beneficiaries)

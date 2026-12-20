@@ -34,7 +34,15 @@ from report_generator.sections.phase_07_market_path.utils import (
     titled,
 )
 from report_generator.sections.service import fit, glossary
-from report_generator.sections.utils import in_parallel, line, own_documents, plain, separate_pages, within_budget
+from report_generator.sections.utils import (
+    described,
+    in_parallel,
+    line,
+    own_documents,
+    plain,
+    separate_pages,
+    within_budget,
+)
 
 log = logging.getLogger(__name__)
 
@@ -68,6 +76,7 @@ def build(context: Context, report: Report) -> MarketPath:
         "subtitle": overview.subtitle,
         "asset": asset,
         "institutions": institutions,
+        "concept": described(report.profile.concept if report.profile else None),
         "steps": prompts.STEPS_LISTED,
         "rivals": ", ".join(it.name for it in competitors) or "none",
         "tried": "none",

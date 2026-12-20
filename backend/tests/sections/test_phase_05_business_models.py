@@ -4,7 +4,7 @@ from pydantic import ValidationError
 from report_generator.context.schemas import Context
 from report_generator.report.schemas import Report
 from report_generator.retrieval.schemas import Document, Page
-from report_generator.sections.phase_00_profile.schemas import Profile, Source
+from report_generator.sections.phase_00_profile.schemas import Concept, Profile, Source
 from report_generator.sections.phase_01_overview.schemas import Overview
 from report_generator.sections.phase_02_introduction.schemas import Beneficiary, Introduction, Logic, Step
 from report_generator.sections.phase_05_business_models import service
@@ -226,6 +226,26 @@ def test_the_core_asset_is_read_from_the_projects_own_documents_only(monkeypatch
 
     assert PAPER in tasks[0]
     assert "Rival lizenziert" not in tasks[0]
+
+
+def test_the_core_asset_and_the_models_are_chosen_with_how_the_project_works_as_a_whole(monkeypatch):
+    concept = Concept(novelty="damage photos update the bridge model", novelty_quote="q")
+    report = REPORT.model_copy(update={"profile": Profile(concept=concept)})
+    tasks = []
+    monkeypatch.setattr(service.llm, "complete", lambda messages, schema: tasks.append(messages[0]["content"]) or ASSET)
+    found = Models(categories=WAYS, models=four())
+
+    def research(task, schema, searches):
+        tasks.append(task)
+        return found if schema is Models else Evidence(), {}
+
+    monkeypatch.setattr(service.web, "research", research)
+
+    service.build(CONTEXT, report)
+
+    assert "What is new: damage photos update the bridge model" in tasks[0]
+    assert "never only one of its parts or one partner's share" in " ".join(tasks[0].split())
+    assert "What is new: damage photos update the bridge model" in tasks[1]
 
 
 def test_business_models_answer_may_name_its_own_categories_and_rate_any_of_them_with_software():

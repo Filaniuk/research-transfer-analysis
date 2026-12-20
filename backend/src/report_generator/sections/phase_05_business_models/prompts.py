@@ -2,10 +2,15 @@ ASSET_TASK = """Read the documents of the research project "{title}" ({subtitle}
 result of the research that carries its economic value, e.g. for RISC-V projects the open chip architecture. For a
 German transfer report read by a general audience and the project leads.
 
+The core asset is a result of the whole project as the concept below describes it, and it holds what is new about
+the project: never only one of its parts or one partner's share, e.g. not one of several coupled models when the
+coupling is what is new, unless the concept shows that this part alone carries the value.
+
 - name: the core asset in 2 to 5 plain German words, e.g. 'Offene Chiparchitektur', never only a tool or product name.
 - product: what the asset could become for a customer and what it does for them, at most 20 words, e.g.
-  'Chipdesign, das Hersteller in ihre eigenen Prozessoren einbauen'; never how it is sold, e.g. as a licence or
-  subscription, and never a finished product the documents do not show.
+  'Chipdesign, das Hersteller in ihre eigenen Prozessoren einbauen'; it names what is new about the project, as the
+  concept below states it, so it fits no other offer; never how it is sold, e.g. as a licence or subscription, and
+  never a finished product the documents do not show.
 - solution: the problem it solves, said as what it saves its customers: the work, cost or risk it removes, at most 20
   words, e.g. 'Erspart Herstellern Lizenzgebühren und die Entwicklung eines eigenen Prozessors'.
 - quote: one passage that names or describes the asset itself, copied character by character from the documents
@@ -14,6 +19,9 @@ German transfer report read by a general audience and the project leads.
 - access: 'open' if the documents release it as open source or open data, 'protected' if they patent or keep it
   proprietary, else 'unclear'; access_quote: a passage copied the same way that shows it, empty if unclear.
 - Plain German a 15-year-old understands; only what the documents show, never your own knowledge.
+
+# How the project works as a whole
+{concept}
 
 # Project steps
 {steps}
@@ -112,6 +120,7 @@ e.g. onboarding included in a complete solution. Wrong, because these are one mo
 Problem: {problem}
 Approach: {approach}
 Goal: {goal}
+How it works as a whole: {concept}
 Status: {status}
 Team: {team}
 Who benefits: {beneficiaries}"""

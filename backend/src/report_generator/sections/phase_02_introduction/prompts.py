@@ -5,7 +5,8 @@ the texts.
 
 - summary: what the project is about in 1 or 2 short sentences, at most 30 words in total.
 - logic: the problem, the approach and the goal, each one phrase of at most 12 words; the approach names the core idea
-  of how the project works, as the sources describe it, not a general phrase.
+  of how the project works, as the sources and the fact sheet's 'How the project works as a whole' describe it, not a
+  general phrase.
 - status: the current state and the main results the sources state, in 1 or 2 short sentences, at most 40 words in
   total. If the sources state no results yet, say so.
 - steps: the most important steps in the order the project works, so a reader sees how the parts connect; 2 to 6

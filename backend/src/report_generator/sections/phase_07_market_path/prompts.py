@@ -18,7 +18,10 @@ STEPS = (
 STEPS_LISTED = "\n".join(f"{n}. {name}: {means}" for n, (name, means) in enumerate(STEPS, 1))
 
 PROJECT = """The research project is "{title}" ({subtitle}); its core asset: {asset}
-Its institutions: {institutions}"""
+Its institutions: {institutions}
+How it works as a whole:
+{concept}
+Choose for the whole project and what is new about it, never for only one of its parts."""
 
 ENTRY = """name (its usual short name as the results write it, at most 4 words), url (the home page of its own
   website, exactly as found; never a page of another site such as a news site, a supplier, a directory or a
