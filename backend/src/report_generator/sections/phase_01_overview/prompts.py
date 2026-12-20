@@ -24,8 +24,8 @@ it lists go into the page as written there, even when the documents say otherwis
   name: the author line 'Fröhlich, D.' gives 'D. Fröhlich'.
   institutions: the universities and companies that take part, coordinator first, then the funders, each with the
   faculties, departments or institutes that take part as the sources name them; every partner the project page
-  lists, however many; description: what the institution does in general, in at most 5 words, never its project role.
-  The institution whose page the project page is, e.g. a university listing its own project, takes part too.
+  lists, however many. The institution whose page the project page is, e.g. a university listing its own project,
+  takes part too.
 - All text in German.
 
 # Project page
@@ -49,7 +49,7 @@ lists first and completely.
 - institutions: the universities and companies that take part, the funders and sponsors (a body that finances the
   project counts, even if it appears only on the project page), and for each university or company the faculties,
   departments, institutes or chairs that take part, as the sources name them. coordinator first, then partners, then
-  funders; description: what the institution does in general, in at most 5 words, never its project role.
+  funders.
 - Give each person's institution and their job there, never their role in the project. Write each name as the
   sources do; never complete an initial to a first name unless a source gives it.
 - Only people and institutions that take part in or fund this project, never ones only thanked, cited or consulted,
@@ -108,7 +108,7 @@ numbers: the numbers of the entries to leave out.
 {people}"""
 
 CONTACT_TASK = """Find the contact of {who} for a German research report about the research project "{project}".
-Search for it{linkedin} and read the pages you find in full.
+Search for it and read the pages you find in full.
 
 - email: {email}, exactly as written on a page you read; null if no page shows it. source: the address of that page.
 - page: {page}
@@ -119,7 +119,6 @@ PERSON_CONTACT = {
     "email": "their own work email address, never a general, office or another person's address",
     "page": "their own profile or staff page at their institution, never a team list, news item or publication, exactly"
     " as found; null if there is none.",
-    "linkedin": " and for their LinkedIn profile",
     "institution": "the one of these at which a page about them says they work, never taken from their co-authors;"
     " null if none says so: ",
 }
@@ -131,7 +130,6 @@ INSTITUTION_CONTACT = {
     " similar name, the city it is in or a news site; if you found only other pages of that website, its start page,"
     " also when they are only pages of its institutes or services on a subdomain, e.g. https://www.hm.edu for"
     " https://sport.hm.edu/kontakt; null only if you found no page of its own website.",
-    "linkedin": "",
     "institution": "null",
 }
 
@@ -143,8 +141,8 @@ sites for it. Known so far: {known}.
 - Only institutions a source names as taking part in or funding this project; never ones only thanked for advice,
   cited or of other projects, never the agency that only administers a ministry's funding, e.g. VDI/VDE-IT, and never
   your own knowledge. An empty list if there are no more.
-- description: what the institution does in general, in at most 5 words, never its project role. role: 'coordinator',
-  'partner' or 'funder'. units: its faculties or institutes that take part, as the sources name them.
+- role: 'coordinator', 'partner' or 'funder'. units: its faculties or institutes that take part, as the sources
+  name them.
 
 # Project page {url}
 {page}"""

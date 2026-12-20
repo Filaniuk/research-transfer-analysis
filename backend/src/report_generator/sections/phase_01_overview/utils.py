@@ -4,7 +4,7 @@ import re
 import unicodedata
 from collections import Counter
 from collections.abc import Callable
-from urllib.parse import quote, unquote, urljoin, urlsplit
+from urllib.parse import quote, urljoin, urlsplit
 
 from report_generator.llm.utils import TAG
 from report_generator.sections.phase_01_overview.schemas import Institution, Kpi, Person
@@ -144,7 +144,7 @@ def known_people(people: list[Person], text: str) -> list[Person]:
         elif same := next(
             (it for it in kept if mine <= (theirs := words(ascii_folded(it.name))) or theirs <= mine), None
         ):
-            for field in ("institution", "position", "email", "linkedin"):
+            for field in ("institution", "position", "email"):
                 setattr(same, field, getattr(same, field) or getattr(person, field))
             if len(mine) > len(words(ascii_folded(same.name))):
                 same.name = person.name
@@ -187,7 +187,6 @@ def known_institutions(
         first.units += [unit for unit in it.units if unit not in first.units]
         first.role = "coordinator" if "coordinator" in (first.role, it.role) else first.role
         first.name = min(first.name, it.name, key=len)
-        first.description = first.description or it.description
     for it in unique:
         if it.role == "coordinator" and not coordinates(it.name, text, eu):
             log.info("overview: %s is no coordinator, no source states it", it.name)
@@ -344,14 +343,6 @@ def carries(text: str, name: str) -> bool:
     return bool(words(name)) and all(any(it in text for it in spellings(word)) for word in words(name))
 
 
-def profile_of(url: str, name: str) -> bool:
-    """Whether the LinkedIn address carries the person's full name."""
-    first = untitled(name).split()[0] if untitled(name).split() else ""
-    initial = len(name.split()) > 1 and len(first.replace(".", "")) <= 2 and "." in first
-    path = unquote(urlsplit(url).path).casefold()
-    return not initial and (carries(path, name) or carries(ascii_folded(path), name))
-
-
 def mentions(text: str, name: str) -> bool:
     """Whether the text names the person."""
     parts = untitled(name).split()
@@ -427,27 +418,6 @@ def encoded(url: str) -> str:
 
 def plain_text(page: str) -> str:
     return html.unescape(TAG.sub(" ", page)).casefold()
-
-
-def linkedin_in(hits: list[dict], name: str, institution: str | None) -> str | None:
-    """The first LinkedIn profile that names the person and their institution."""
-    if not institution:
-        return None
-    marks = institution_marks(institution)
-    for hit in hits:
-        shown = ascii_folded(f"{hit.get('title', '')} {hit['content']}".casefold())
-        found = set(re.findall(r"[a-z0-9]+", shown))
-        if "linkedin.com/in/" in hit["url"] and profile_of(hit["url"], name) and marks & found:
-            return unquote(hit["url"])
-    return None
-
-
-def institution_marks(name: str) -> set[str]:
-    """Words that name the institution: name words, short form and initials."""
-    head, _, rest = name.partition("(")
-    own = {word for word in words(head) if len(word) >= 4 and word not in GENERIC}
-    brackets = set(re.findall(r"[^\W\d_]{2,}", rest.casefold()))
-    return {ascii_folded(it) for it in own | brackets | ({initials(head)} if len(initials(head)) >= 2 else set())}
 
 
 def initials(name: str) -> str:

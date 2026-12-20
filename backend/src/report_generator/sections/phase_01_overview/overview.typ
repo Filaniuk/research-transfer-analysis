@@ -4,13 +4,11 @@
 
 #let contact(icon-name, url, shown, max) = link(url, box(text(fill: accent)[#icon(icon-name)#h(0.35em)#fit(shown, max)]))
 
-// page, else email, else LinkedIn
+// page, else email
 #let reach(it, prefix: none, max: 30) = if it.page != none {
   link(it.page, text(fill: accent)[#if prefix != none [#prefix ]#bare(it.page).split("/").first() ↗])
 } else if it.email != none {
   contact("email", "mailto:" + it.email, it.email, max)
-} else if it.at("linkedin", default: none) != none {
-  contact("linkedin", it.linkedin, bare(it.linkedin).replace(regex("^[a-z]{2}\.linkedin"), "linkedin"), max)
 }
 
 #let heading-row(title) = block(sticky: true, {

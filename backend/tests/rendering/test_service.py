@@ -50,16 +50,10 @@ REPORT = Report(
         website=SITE,
         kpis=[Kpi(label="Projekte", value="8")],
         leads=[
-            Person(
-                name="Prof. Ada",
-                institution="Hochschule München",
-                position="Professorin",
-                email="ada@hm.edu",
-                linkedin="https://de.linkedin.com/in/ada/",
-            ),
+            Person(name="Prof. Ada", institution="Hochschule München", position="Professorin", email="ada@hm.edu"),
             Person(name="Prof. Bob", page="https://hm.edu/kontakte_de/contact_detail_1241.de.html"),
         ],
-        institutions=[Institution(name="BSC", description="Supercomputing-Zentrum in Barcelona", email="info@bsc.es")],
+        institutions=[Institution(name="BSC", email="info@bsc.es")],
         partners=["Firma Eins", "Firma Zwei"],
     ),
     introduction=Introduction(
@@ -266,8 +260,6 @@ def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
     assert all(text in first for text in (*expected, "BETEILIGTE INSTITUTIONEN", "Seite 1 von 10"))
     contacts = ("ada@hm.edu", "Profil auf hm.edu ↗", "info@bsc.es", "PROJEKTSEITE")
     assert all(text in first for text in contacts)
-    assert "linkedin.com/in/ada" not in first
-    assert "Supercomputing-Zentrum" not in first
     assert all(
         text in first for text in ("BETEILIGTE INSTITUTIONEN · 3", "WEITERE INSTITUTIONEN · 2", "Firma Eins · Firma")
     )
@@ -417,7 +409,6 @@ def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
         "07",
         "WEG IN DEN MARKT",
         "7.1 BEREITS BETEILIGT",
-        "Supercomputing-Zentrum in Barcelona",
         "7.2 VON DER FORSCHUNG ZUM MARKT",
         "Rechte und Reife klären",
         "Technik prüfen und vorführen",

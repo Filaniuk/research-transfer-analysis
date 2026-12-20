@@ -7,7 +7,7 @@ from report_generator.context.schemas import Context
 from report_generator.report.schemas import Report
 from report_generator.retrieval.schemas import Document, Page
 from report_generator.sections import logos
-from report_generator.sections.phase_00_profile.schemas import Fact, Profile, Source
+from report_generator.sections.phase_00_profile.schemas import Concept, Fact, Profile, Source
 from report_generator.sections.phase_01_overview.schemas import Institution, Overview
 from report_generator.sections.phase_05_business_models.schemas import Asset, BusinessModels
 from report_generator.sections.phase_06_competition.schemas import Competition, Competitor
@@ -43,9 +43,7 @@ SEEN = {
     RIVAL: {"title": "Rival", "content": "Rival prüft Bauwerke mit KI."},
 }
 REPORT = Report(
-    overview=Overview(
-        title="AInspect2Twin", subtitle="KI-Bauwerkszwillinge", institutions=[Institution(name="HM", description="d")]
-    ),
+    overview=Overview(title="AInspect2Twin", subtitle="KI-Bauwerkszwillinge", institutions=[Institution(name="HM")]),
     business_models=BusinessModels(asset=Asset(name="Zwilling", product="p", solution="s", quote="q", access="open")),
     profile=Profile(
         facts=[
@@ -395,8 +393,8 @@ def test_the_projects_own_institutions_and_funders_are_not_listed_as_bodies(monk
                 title="T",
                 subtitle="s",
                 institutions=[
-                    Institution(name="Hochschule Muster University of Applied Sciences", description="d"),
-                    Institution(name="Muster Stiftung", role="funder", description="d"),
+                    Institution(name="Hochschule Muster University of Applied Sciences"),
+                    Institution(name="Muster Stiftung", role="funder"),
                 ],
             )
         }
@@ -754,6 +752,29 @@ def test_enough_investors_need_no_second_search(monkeypatch):
 
     assert len(service.build(CONTEXT, REPORT).investors) == 3
     assert len(asked) == 1
+
+
+def test_bodies_investors_and_companies_are_searched_for_how_the_project_works_as_a_whole(monkeypatch):
+    asked = []
+    concept = Concept(novelty="photos update the bridge model", novelty_quote="q")
+    report = REPORT.model_copy(update={"profile": REPORT.profile.model_copy(update={"concept": concept})})
+
+    def research(task, schema, max_searches, results, thinking=True):
+        if schema is Standing:
+            return Standing(stage=2, quote="Ein Prototyp läuft."), {}
+        asked.append(" ".join(task.split()))
+        if schema is Firms:
+            return Firms(entries=[pick("Betreiber", FUND, "DE", "Das Unternehmen betreibt viele Brücken")]), SEEN
+        return Bodies(entries=[fund(0), fund(1), fund(2)]), FUNDS
+
+    monkeypatch.setattr(service.web, "research", research)
+    monkeypatch.setattr(logos, "logo", lambda url: "")
+
+    service.build(CONTEXT, report)
+
+    assert len(asked) >= 3
+    assert all("What is new: photos update the bridge model" in task for task in asked)
+    assert all("never for only one of its parts" in task for task in asked)
 
 
 def test_the_projects_facts_are_read_while_the_web_is_searched(monkeypatch):

@@ -112,7 +112,7 @@
     if institutions.len() > 0 {
       subsection-title(7, text-labels.present-partners)
       for institution in institutions [
-        #text(weight: "bold", institution.name) #h(0.3em) #text(fill: muted, institution.description) \
+        #text(weight: "bold", institution.name) \
       ]
     }
     subsection-title(7, text-labels.roadmap)

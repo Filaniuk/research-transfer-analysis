@@ -35,7 +35,6 @@ from report_generator.sections.phase_01_overview.utils import (
     institutional,
     known_institutions,
     known_people,
-    linkedin_in,
     mentions,
     on_site,
     passages,
@@ -96,10 +95,10 @@ def build(context: Context, report: Report) -> Overview:
     material += quotes + page + results_text(seen)
     text = material.casefold()
     overview.leads = known_people([*overview.leads, *found.leads], text)[:MAX_LEADS]
-    theirs = [Institution(name=it.institution, description="") for it in overview.leads if it.institution]
+    theirs = [Institution(name=it.institution) for it in overview.leads if it.institution]
     host = overview.host if hosting(overview.host, profile.website, page) else None
     if host:
-        theirs.append(Institution(name=host, description=""))
+        theirs.append(Institution(name=host))
         material += f"\n{host}"
         text = material.casefold()
     elif overview.host:
@@ -155,7 +154,6 @@ def build(context: Context, report: Report) -> Overview:
         [
             (overview, "title", 5),
             (overview, "subtitle", 7),
-            *[(it, "description", 5) for it in overview.institutions],
             *[(it, "position", 5) for it in [*overview.leads, *overview.researchers] if it.position],
         ]
     )
@@ -229,7 +227,6 @@ def contact(overview: Overview, material: str) -> None:
             it.email = documented or verified_email(email.casefold() if email else "", email, name=it.name)
             if it.email and not documented:
                 searched.append(it)
-            it.linkedin = linkedin_in(list(seen.values()), it.name, it.institution)
             it.page = answer.page if answer.page and loads(answer.page, it.name) else None
         else:
             it.page = home_page(it.name, answer.page)

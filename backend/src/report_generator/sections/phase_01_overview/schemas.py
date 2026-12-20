@@ -17,7 +17,6 @@ class Person(BaseModel):
         None, description="Their job there, e.g. 'Professor für Rechnerarchitektur'; never their role in the project"
     )
     email: str | None = Field(None, description="Only as written in the documents or search results")
-    linkedin: str | None = Field(None, description="LinkedIn profile URL exactly as found in the search results")
     page: SkipJsonSchema[str | None] = None
 
 
@@ -28,7 +27,6 @@ class Institution(BaseModel):
         description="'coordinator' for the institution that coordinates the project, 'funder' for a body that only "
         "finances it, otherwise 'partner'",
     )
-    description: str = Field(description="What it does in general, its field, at most 5 words; never its project role")
     units: list[str] = Field(
         [],
         description="The faculties, departments, institutes or chairs of it that take part, as the sources name them, "
