@@ -1,10 +1,10 @@
 import logging
+from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from typing import NamedTuple
 
 from pydantic import ValidationError
 
-from report_generator import config
 from report_generator.context.schemas import Context
 from report_generator.llm import service as llm
 from report_generator.llm import web
@@ -13,6 +13,7 @@ from report_generator.sections import logos
 from report_generator.sections.phase_07_market_path import prompts
 from report_generator.sections.phase_07_market_path.schemas import (
     Bodies,
+    Claim,
     Entry,
     Firms,
     Here,
@@ -25,22 +26,29 @@ from report_generator.sections.phase_07_market_path.utils import (
     PUBLIC,
     UNION,
     acquainted,
+    apart,
+    incorporated,
     kept,
     names,
     pages,
     placed,
     proven,
-    readable,
+    read_pages,
+    results,
     titled,
 )
+from report_generator.sections.schemas import Term
 from report_generator.sections.service import fit, glossary
 from report_generator.sections.utils import (
+    Source,
     described,
     in_parallel,
     line,
+    mixed,
     own_documents,
     plain,
     separate_pages,
+    surroundings,
     within_budget,
 )
 
@@ -50,17 +58,16 @@ TOPIC = (
     "validation pilot prototype test trial demonstrator status progress partner industry transfer "
     "Validierung Pilot Prototyp Erprobung Demonstrator Stand Fortschritt Partner Industrie Transfer"
 )
-BODY_SEARCHES = 14
-INVESTOR_SEARCHES = 16
-COMPANY_SEARCHES = 20
+SEARCHES = 9
+COMPANY_SEARCHES = 12
+AGAIN_SEARCHES = 12
 STANDING_SEARCHES = 10
 RESULTS_PER_SEARCH = 5
-MAX_BODIES = 7
-MAX_INVESTORS = 8
-MIN_INVESTORS = 3
-MAX_COMPANIES = 12
-MIN_COMPANIES = 6
-DOES_WORDS = 20
+MAX_BODIES, MIN_BODIES = 8, 5
+MAX_INVESTORS, MIN_INVESTORS = 8, 5
+MAX_COMPANIES, MIN_COMPANIES = 12, 8
+DOES_WORDS, STATUS_WORDS = 20, 30
+PAGE_CHARS = 2500
 
 
 def build(context: Context, report: Report) -> MarketPath:
@@ -81,22 +88,14 @@ def build(context: Context, report: Report) -> MarketPath:
         "rivals": ", ".join(it.name for it in competitors) or "none",
         "tried": "none",
     }
-    tasks = (
-        (prompts.BODY_TASK.format(**base), Bodies, BODY_SEARCHES),
-        (prompts.INVESTOR_TASK.format(**base), Bodies, INVESTOR_SEARCHES),
-        (prompts.COMPANY_TASK.format(**base), Firms, COMPANY_SEARCHES),
-    )
-    with ThreadPoolExecutor(config.LLM_WORKERS) as pool:
+    research = {it.name for it in overview.institutions if not incorporated(it.name)}
+    with ThreadPoolExecutor(4) as pool:
         here = pool.submit(standing, context, report)
-        (bodies, found), (funds, backed), (firms, seen) = pool.map(lambda task: researched(*task), tasks)
-    public = checked(bodies.entries, found, PUBLIC, MAX_BODIES, skip={it.name for it in overview.institutions})
-    investors = live(checked(funds.entries, backed, UNION, MAX_INVESTORS, "investor", names(public)))
-    if len(investors) < MIN_INVESTORS:
-        investors += again(INVESTORS, base, funds.entries, investors, names(public))
-    companies = live(checked(firms.entries, seen, UNION, MAX_COMPANIES, "company", names(competitors)))
-    if len(companies) < MIN_COMPANIES:
-        companies += again(COMPANIES, base, firms.entries, companies, names(competitors))
-    public = live(public)
+        bodies = pool.submit(gathered, BODIES, prompts.BODY_FOCUSES, base, {it.name for it in overview.institutions})
+        funds = pool.submit(gathered, INVESTORS, prompts.INVESTOR_FOCUSES, base, set())
+        firms = pool.submit(gathered, COMPANIES, prompts.COMPANY_FOCUSES, base, names(competitors) | research)
+    (public, *terms), (investors, *more), (companies, *others) = bodies.result(), funds.result(), firms.result()
+    investors = apart(investors, public)
     documents = separate_pages(own_documents(context, report.profile))
     for it in companies:
         it.contact = acquainted(it.name, documents)
@@ -107,71 +106,115 @@ def build(context: Context, report: Report) -> MarketPath:
         bodies=public,
         investors=investors,
         companies=companies,
-        glossary=[*bodies.glossary, *funds.glossary, *firms.glossary],
+        glossary=[term for found in (*terms, *more, *others) for term in found],
     )
     return tidy(section, overview.title)
 
 
-def researched(task: str, schema: type[Bodies | Firms], searches: int) -> tuple[Bodies | Firms, dict[str, dict]]:
-    """web.research(), with an empty list instead of a failed run if the model fails."""
-    try:
-        return web.research(task, schema, searches, RESULTS_PER_SEARCH)
-    except (*llm.FAILED, ValidationError) as error:
-        log.warning("market path: a %s list failed (%r), going on without it", schema.__name__, error)
-        return schema.model_construct(entries=[]), {}
-
-
 class Kind(NamedTuple):
     name: str
+    entry: str
+    role: str
     task: str
     schema: type[Bodies | Firms]
-    searches: int
+    countries: set[str]
     most: int
     least: int
+    searches: int = SEARCHES
+    doubt: str = ""
 
 
-INVESTORS = Kind("investor", prompts.INVESTOR_TASK, Bodies, INVESTOR_SEARCHES, MAX_INVESTORS, MIN_INVESTORS)
-COMPANIES = Kind("company", prompts.COMPANY_TASK, Firms, COMPANY_SEARCHES, MAX_COMPANIES, MIN_COMPANIES)
+BODIES = Kind(
+    "public",
+    "",
+    prompts.PUBLIC_ROLE,
+    prompts.BODY_TASK,
+    Bodies,
+    PUBLIC,
+    MAX_BODIES,
+    MIN_BODIES,
+    doubt=prompts.BODY_DOUBT,
+)
+INVESTORS = Kind(
+    "investor", "investor", prompts.INVESTOR_ROLE, prompts.INVESTOR_TASK, Bodies, UNION, MAX_INVESTORS, MIN_INVESTORS
+)
+COMPANIES = Kind(
+    "company",
+    "company",
+    prompts.COMPANY_ROLE,
+    prompts.COMPANY_TASK,
+    Firms,
+    UNION,
+    MAX_COMPANIES,
+    MIN_COMPANIES,
+    COMPANY_SEARCHES,
+    prompts.COMPANY_DOUBT,
+)
 
 
-def again(kind: Kind, base: dict[str, str], tried: list[Pick], kept: list[Entry], skip: set[str]) -> list[Entry]:
-    """Searches once more for the kind, without the names tried."""
-    log.info("market path: only %d %s entries passed the checks, searching again", len(kept), kind.name)
-    task = kind.task.format(**base | {"tried": ", ".join(it.name for it in tried) or "none"})
-    answer, seen = researched(task, kind.schema, kind.searches)
-    skip = skip | names(kept) | names(tried)
-    found = live(checked(answer.entries, seen, UNION, kind.most - len(kept), kind.name, skip))
-    if len(kept) + len(found) < kind.least:
-        log.warning("market path: only %d %s entries passed the checks", len(kept) + len(found), kind.name)
-    return found
+def gathered(
+    kind: Kind, focuses: Sequence[str], base: dict[str, str], skip: set[str]
+) -> tuple[list[Entry], list[Term]]:
+    """The checked entries of a kind, searched for once more if few pass; ones without an own site only fill up."""
+    answers = [researched(kind, focus, kind.searches, base) for focus in focuses]
+    picks = mixed([answer.entries for answer, _ in answers])
+    seen = web.merged(*(results for _, results in answers))
+    terms = [term for answer, _ in answers for term in answer.glossary]
+    entries = live(checked(picks, seen, kind, skip, base))
+    if len(own := [it for it in entries if it.own]) >= kind.least:
+        return own[: kind.most], terms
+    log.info("market path: only %d %s entries passed the checks, searching again", len(own), kind.name)
+    tried = ", ".join(dict.fromkeys(it.name for it in picks)) or "none"
+    answer, seen = researched(kind, "; ".join(focuses), AGAIN_SEARCHES, base | {"tried": tried})
+    skip = skip | {it.name.casefold() for it in picks}
+    entries += apart(live(checked(answer.entries, seen, kind, skip, base)), entries)
+    own = [it for it in entries if it.own]
+    entries = [*own, *[it for it in entries if not it.own][: max(0, kind.least - len(own))]]
+    if len(entries) < kind.least:
+        log.warning("market path: only %d %s entries passed the checks", len(entries), kind.name)
+    return entries[: kind.most], [*terms, *answer.glossary]
 
 
-def checked(
-    picks: list[Pick],
-    seen: dict[str, dict],
-    countries: set[str],
-    limit: int,
-    kind: str = "",
-    skip: set[str] = frozenset(),
-) -> list[Entry]:
-    """kept() after reading the picks' own pages."""
-    pages = read(picks)
-    return kept(requoted(picks, seen, pages), seen, countries, limit, kind, skip, pages)
+def researched(kind: Kind, focus: str, searches: int, base: dict[str, str]) -> tuple[Bodies | Firms, dict[str, dict]]:
+    """web.research(), with an empty list instead of a failed run if the model fails."""
+    try:
+        return web.research(kind.task.format(**base, focus=focus), kind.schema, searches, RESULTS_PER_SEARCH)
+    except (*llm.FAILED, ValidationError) as error:
+        log.warning("market path: a list of %s entries failed (%r), going on without it", kind.name, error)
+        return kind.schema.model_construct(entries=[], glossary=[]), {}
 
 
-def read(picks: list[Pick]) -> dict[str, dict]:
-    """Reads the picks' own pages as text."""
-    urls = list(dict.fromkeys(it.url for it in picks if it.url.startswith("http")))
-    texts = in_parallel(web.opened, urls)
-    return {url: {"content": text} for url, page in zip(urls, texts) if page and (text := readable(page))}
+def checked(picks: list[Pick], seen: dict[str, dict], kind: Kind, skip: set[str], base: dict[str, str]) -> list[Entry]:
+    """kept() after reading the picks' own pages, each described from its source."""
+    pages = read_pages(picks)
+    picks = in_parallel(lambda pick: requote(pick, seen, pages), picks)
+    entries = kept(picks, seen, kind.countries, len(picks), kind.entry, skip, pages)
+    sources = [*results(seen), *results(pages)]
+    role = kind.role.format(**base)
+    texts = {entry.name: pages.get(entry.url, {}).get("content", "")[:PAGE_CHARS] for entry in entries}
+    return [
+        it for it in in_parallel(lambda it: described_by(sources, texts[it.name], it, role, kind.doubt), entries) if it
+    ]
 
 
-def requoted(picks: list[Pick], seen: dict[str, dict], read: dict[str, dict]) -> list[Pick]:
-    """Quotes again from its own page every pick whose quote is not found."""
-    return in_parallel(lambda pick: requote(pick, seen, read), picks)
+def described_by(sources: list[Source], page: str, entry: Entry, role: str, doubt: str = "") -> Entry | None:
+    """The entry described from its quote's passage and its page alone; None if they do not support listing it."""
+    around = (surroundings(it.text, entry.quote) for it in sources if it.url == entry.source)
+    passage = next(filter(None, around), entry.quote)
+    task = prompts.CLAIM_TASK.format(
+        name=entry.name, role=role, doubt=doubt, quote=entry.quote, passage=passage, page=page or "(not read)"
+    )
+    claim = llm.attempt(task, Claim, f"market path: what {entry.name!r} does not checked")
+    if claim is None:
+        return entry
+    if not claim.fits or not claim.does.strip():
+        log.info("market path: dropped %r, its source does not support it: %r", entry.name, entry.quote)
+        return None
+    return entry.model_copy(update={"does": claim.does.strip()})
 
 
 def requote(pick: Pick, seen: dict[str, dict], read: dict[str, dict]) -> Pick:
+    """The pick quoted again from its own page if its quote is not found."""
     if pick.url not in read or proven(pick.quote, pages(pick, seen, read)):
         return pick
     page = read[pick.url]["content"][: web.READ_CHARS]

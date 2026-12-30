@@ -24,12 +24,12 @@ class Pick(BaseModel):
 
 
 class Bodies(BaseModel):
-    entries: list[Pick] = Field(min_length=1, description="Up to 10, the most important first")
+    entries: list[Pick] = Field(min_length=1, description="5 to 10 if the results hold as many, best first")
     glossary: list[Term] = Field([], description="At most 3 terms the texts could not avoid")
 
 
 class Firms(BaseModel):
-    entries: list[Pick] = Field(min_length=1, description="Up to 12 large companies most likely to use the product")
+    entries: list[Pick] = Field(min_length=1, description="8 to 14 large companies most likely to use the product")
     glossary: list[Term] = Field([], description="At most 3 terms the texts could not avoid")
 
 
@@ -42,6 +42,11 @@ class Requote(BaseModel):
 class Standing(BaseModel):
     stage: int = Field(description="The number of the step the project is in, 1 to 6")
     quote: str = Field("", description="The sentence of the facts or results that shows it, at most 30 words, verbatim")
+
+
+class Claim(BaseModel):
+    fits: bool = Field(description="Whether the passage supports listing it")
+    does: str = Field("", description="What it does as the passage states it, one German sentence, at most 20 words")
 
 
 class Entry(BaseModel):

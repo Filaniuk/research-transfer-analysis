@@ -2,24 +2,38 @@ import html
 import logging
 import re
 from collections.abc import Sequence
+from urllib.parse import urlsplit
 
+from report_generator.llm import web
 from report_generator.llm.utils import TAG, host, results_text, shown
 from report_generator.sections.phase_00_profile.schemas import Fact
 from report_generator.sections.phase_06_competition.schemas import Competitor
 from report_generator.sections.phase_07_market_path import prompts
 from report_generator.sections.phase_07_market_path.schemas import Entry, Here, Pick, Standing
-from report_generator.sections.utils import EU, MIN_QUOTE_WORDS, Source, holder, plain, verbatim
+from report_generator.sections.utils import (
+    EU,
+    MIN_QUOTE_WORDS,
+    Source,
+    holder,
+    in_parallel,
+    plain,
+    verbatim,
+)
 
 log = logging.getLogger(__name__)
 
 UNION = EU | {"EU"}
 PUBLIC = {"DE", "EU"}
 MAX_STEPS = 3
+MIN_INITIALS = 3
 TITLE = re.compile(r"<title[^>]*>(.*?)</title>", re.IGNORECASE | re.DOTALL)
 SMALL = set("the of for and und der die das de la le".split())
 LEGAL = set("ag se gmbh co kg kgaa sa spa nv bv plc ltd inc".split())
 GENERIC = (
-    SMALL | LEGAL | set("group gruppe holding authority capital ventures venture vc partners center centre".split())
+    SMALL
+    | LEGAL
+    | set("group gruppe holding authority capital ventures venture vc partners center centre".split())
+    | set("deutschland germany france italia españa europa europe".split())
 )
 FILLER = {"home", "startseite", "welcome", "willkommen"}
 HIDDEN = re.compile(r"<(script|style|noscript)\b.*?</\1\s*>", re.IGNORECASE | re.DOTALL)
@@ -27,6 +41,7 @@ LINKED = re.compile(r"\s*\[https?://[^\]\s]*\]\s*$")
 
 
 def results(seen: dict[str, dict]) -> list[Source]:
+    """The search results as sources."""
     return [Source(f"{result.get('title', '')}\n{result['content']}", url) for url, result in seen.items()]
 
 
@@ -67,14 +82,22 @@ def placed(answer: Standing, facts: list[Fact], seen: dict[str, dict], documents
 
 
 def acquainted(name: str, documents: str) -> bool:
-    """Whether the documents name the company."""
-    letters = acronym(name)
-    return named(name, documents) or (len(letters) > 1 and letters in re.findall(r"\w+", documents.casefold()))
+    """Whether the documents name the company, also by its initials; two letters are often an author's."""
+    letters, words = acronym(name).upper(), name.split()
+    while words and words[-1].casefold().strip(".") in GENERIC:
+        words.pop()
+    written = re.search(rf"(?<!\w){r'\s+'.join(map(re.escape, words))}(?!\w)", documents) if words else None
+    return bool(written) or (len(letters) >= MIN_INITIALS and letters in re.findall(r"\w+", documents))
 
 
 def names(entries: Sequence[Entry | Competitor]) -> set[str]:
     """The names and sites of the entries, to keep them out of another list."""
     return {name for it in entries for name in (it.name.casefold(), host(it.url))}
+
+
+def incorporated(name: str) -> bool:
+    """Whether the name has a company's legal form."""
+    return bool(LEGAL & set(re.findall(r"\w+", name.casefold())))
 
 
 def kept(
@@ -90,14 +113,20 @@ def kept(
     found = results_text(seen).casefold()
     entries: list[Entry] = []
     for pick in picks:
-        code = pick.country.strip().upper()
+        code = "EU" if f".{host(pick.url)}".endswith(".europa.eu") else pick.country.strip().upper()
         on = pages(pick, seen, read)
         proof = proven(pick.quote, on)
-        skipped = ours(pick.name, list(skip)) or host(pick.url) in skip
-        if skipped or not (pick.name.strip() and code in countries and shown(pick.url, found) and proof):
-            log.info("market path: dropped %r, not shown, no quote found, wrong country or skipped", pick.name)
+        objections = (
+            (not pick.name.strip(), "it has no name"),
+            (ours(pick.name, list(skip)) or host(pick.url) in skip, "it is the project's own or listed elsewhere"),
+            (code not in countries, f"its country is {code!r}"),
+            (not shown(pick.url, found), "no result shows its link"),
+            (proof is None, f"{pick.quote!r} is in no source on it"),
+        )
+        if objection := next((reason for applies, reason in objections if applies), ""):
+            log.info("market path: dropped %r, %s", pick.name, objection)
             continue
-        if same := next((it for it in entries if kin(pick.name, pick.url, it.name, it.url)), None):
+        if same := next((it for it in entries if kin(pick.name, pick.url, it.name, it.url, bool(kind))), None):
             log.info("market path: dropped %r, the same organisation as %r", pick.name, same.name)
             continue
         entries.append(
@@ -122,12 +151,20 @@ def proven(quote: str, sources: list[Source]) -> Source | None:
     return holder(plain(quote), sources, [plain(it.text) for it in sources], [plain(it.body) for it in sources])
 
 
-def kin(name: str, url: str, other: str, address: str) -> bool:
-    """Whether two entries are the same organisation."""
+def kin(name: str, url: str, other: str, address: str, articles: bool = False) -> bool:
+    """Whether two entries are the same organisation; with articles, inner pages of one site may name several."""
     site, other_site = host(url), host(address)
-    if site == other_site or site.endswith(f".{other_site}") or other_site.endswith(f".{site}"):
+    inner = all(urlsplit(it).path.strip("/") for it in (url, address))
+    if not (articles and inner) and (
+        site == other_site or site.endswith(f".{other_site}") or other_site.endswith(f".{site}")
+    ):
         return True
     return ours(name, [other]) or starts(name, other) or starts(other, name)
+
+
+def apart(entries: list[Entry], others: list[Entry]) -> list[Entry]:
+    """The entries that are none of the other organisations."""
+    return [it for it in entries if not any(kin(it.name, it.url, other.name, other.url, True) for other in others)]
 
 
 def starts(name: str, other: str) -> bool:
@@ -148,6 +185,13 @@ def acronym(name: str) -> str:
 def readable(page: str) -> str:
     """HTML as plain text, without scripts and styles."""
     return " ".join(html.unescape(TAG.sub(" ", HIDDEN.sub(" ", page))).split())
+
+
+def read_pages(picks: list[Pick]) -> dict[str, dict]:
+    """Reads the picks' own pages as text."""
+    urls = list(dict.fromkeys(it.url for it in picks if it.url.startswith("http")))
+    texts = in_parallel(web.opened, urls)
+    return {url: {"content": text} for url, page in zip(urls, texts) if page and (text := readable(page))}
 
 
 def backed(pick: Pick, sources: list[Source]) -> list[int]:

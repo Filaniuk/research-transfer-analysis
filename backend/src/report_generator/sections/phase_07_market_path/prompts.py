@@ -35,6 +35,24 @@ RULES = """- Report only facts the search results state.
 - Plain German a 15-year-old understands; where a technical term cannot be avoided, add it to the glossary with a
   plain explanation of at most 12 words; at most 3 terms."""
 
+BODY_FOCUSES = (
+    """German ones for the whole country: federal ministries and agencies with their start-up and transfer programmes
+(for example EXIST), foundations and other non-profit support organisations""",
+    """German ones near the project: the start-up programmes and agencies of the federal states its institutions are in,
+and the transfer or start-up centres of these institutions""",
+    """those of the whole European Union: its programmes and agencies (for example the EIC programmes), its innovation
+communities and non-profit networks for research spin-outs, also those for the project's own field""",
+)
+INVESTOR_FOCUSES = (
+    """seed and venture capital funds that back research spin-outs and deep tech, also public-private funds and funds of
+universities or research organisations""",
+    """investors in the project's own field: specialised funds, the venture arms of large companies in this field and
+business angel networks""",
+)
+COMPANY_FOCUSES = (
+    "companies with their head office in Germany",
+    "companies with their head office in another country of the European Union",
+)
 BODY_TASK = (
     """Which are the most important public and non-profit bodies and programmes that help a research team bring
 its results to market: ministries, funding agencies, EU programmes, universities, institutes, transfer and start-up
@@ -47,6 +65,8 @@ support organisations? For a German transfer report read by a general audience.
 The steps from research to market:
 {steps}
 
+This search looks only for {focus}. Other searches find the rest.
+
 Choose the strongest ones: established, well funded, currently open, made for turning research into products or
 companies, that research teams or their spin-outs can apply to. Never a programme for existing companies that adopt or
 digitise a technology, and never one that only funds research itself (it pays for the research, not for the way to
@@ -58,11 +78,12 @@ agency) and never an information or wiki page about them. Name each the way it c
 EXIST or the EIC programmes). Include the transfer or start-up centre of
 the project's institutions and the start-up programmes of their federal state when the results show them; skip other
 minor, regional or narrow ones. Never the project's own institutions or funders, and never investors or funds that work
-for profit (they are listed elsewhere). Germany is the default country: search Germany first, then bodies and
-programmes of the whole European Union. Never a national body or programme of another member state (they serve their
-own citizens) and never one outside the Union.
+for profit (they are listed elsewhere). Never a national body or programme of another member state (they serve
+their own citizens) and never one outside the Union.
+These were suggested before, never list them: {tried}.
 
-- entries: up to 10, the most important first, only those the results support, each with """
+- entries: go through every result before you answer and list all that fit, 5 to 10 where the results support that
+  many, the most important first, each with """
     + ENTRY
     + """, country ('DE' or 'EU'
   for a body or programme of the whole Union), kind ('organisation' or 'programme'), """
@@ -86,13 +107,15 @@ capital arms, business angel networks, growth and seed funds? For a German trans
 The steps from research to market:
 {steps}
 
-Prefer investors that invest in the project's field or in deep tech from research. Include the seed funds that back
-research spin-outs, also public-private ones, and the venture arms of large companies in the project's field. Only
-investors that take shares in return; never grants, public programmes or public bodies (they are listed elsewhere).
+This search looks only for {focus}. Other searches find the rest.
+
+Prefer investors that invest in the project's field or in deep tech from research. Only investors that take shares in
+return; never grants, public programmes or public bodies (they are listed elsewhere).
 Germany is the default country: search Germany first, then the rest of the Union. Never one outside the Union.
 These were suggested before, never list them: {tried}.
 
-- entries: up to 10, the best fit first, only those the results support, each with """
+- entries: go through every result before you answer and list all that fit, 5 to 10 where the results support that
+  many, the best fit first, each with """
     + ENTRY
     + """, country (the ISO 3166-1 alpha-2
   code of its head office), """
@@ -112,19 +135,26 @@ product? For a German transfer report read by a general audience.
     + PROJECT
     + """
 
-Think of the large, well-known companies that would use the product in their own work or business, as customers or pilot
-partners of a university spin-out: those that build, run or depend on what the product is applied to, and those whose
-products or services it would improve. Prefer the biggest and best-known ones: groups in the leading stock indices of
+Think of the large, well-known companies whose own staff would use the product in their main business, as customers or
+pilot partners of a university spin-out: those that build or run what the product is applied to and answer for it, and
+those whose own products it would improve. Never one that only serves such companies, e.g. by cleaning, guarding,
+catering, renting or equipping their buildings, and never one that only buys or uses the finished thing the product
+helps to make: a tool for testing trains serves train makers and their suppliers, not travel agencies. First decide which
+kinds of business have by far the most use for the product, one to three of them, and search only for these. Search for the largest companies of this kind by the name of the business
+alone, e.g. 'größte Autobahnbetreiber Deutschland' or 'largest railway operators Europe', never country by country, then
+for the single ones; the
+product, its technology and its topic never belong in a search, since hardly any company writes about them. Prefer the biggest and best-known ones: groups in the leading stock indices of
 their country and the largest state-owned and municipal companies. One entry per corporate group, named as the parent
 group (e.g. 'Deutsche Bahn', not 'DB Systemtechnik' or 'DB Regio'); never a subsidiary, business unit or regional company
 of a group, and never two entries of one group. Only companies whose own pages or the results state that they do the
-work the product serves. At most 3 of the same kind of business. Never small firms or start-ups. Never a company that
+work the product serves. Never small firms or start-ups. Never a company that
 offers a similar product or service itself, whether listed here or not (known competitors: {rivals}), and never law
-firms, consultancies, investors, funds, authorities or ministries. Germany is the default country: list German
-companies first, then the rest of the Union. Never one outside the Union.
+firms, consultancies, investors, funds, authorities or ministries. Never one outside the Union.
+This search looks only for {focus}. Another search finds the rest.
 These were suggested before, never list them: {tried}.
 
-- entries: up to 12, the best fit first, only those the results support, each with """
+- entries: go through every result before you answer and list all that fit, 8 to 14 where the results support that
+  many, fewer rather than one that fits less, the best fit first, each with """
     + ENTRY
     + """, country (the ISO 3166-1
   alpha-2 code of its head office), does (what the company does that the product would serve, in German, one sentence, at most 20
@@ -143,6 +173,34 @@ here: {does}
 
 # Page
 {page}"""
+
+CLAIM_TASK = """A German transfer report lists "{name}" as {role}. The report may say about it only what the texts
+below state.
+
+- fits: false only if the texts show an organisation of another kind, for example one that got onto the list because
+  its name or page shares a word with the subject, {doubt}or if none of them says what it does. True in every other case, also
+  when the texts are short.
+- does: what "{name}" does in this role, in German, one sentence, at most 20 words, starting with a verb in the third
+  person singular, e.g. 'Betreibt …' or 'Investiert in …'. Its main work, not a detail of it. Only what the texts
+  state; never that it uses or needs something they do not mention. Plain German a 15-year-old understands.
+
+# Quote
+{quote}
+
+# The passage it stands in
+{passage}
+
+# Start of the page linked for it
+{page}"""
+
+PUBLIC_ROLE = """a public or non-profit body or programme that helps research teams or young companies bring results to
+market, with money, advice or contacts, here for this research product: {asset}"""
+BODY_DOUBT = """a body that by its own words supports only one field the product does not belong to, e.g. only
+  environmental protection for a medical product, """
+INVESTOR_ROLE = "a private investor that takes shares in young technology companies"
+COMPANY_ROLE = "a large company that could be a customer or pilot partner for this research product: {asset}"
+COMPANY_DOUBT = """a company whose main business is another one than the product serves, for example one that only
+  cleans, guards, caters for, rents or equips the places where it would be used, """
 
 STANDING_TASK = """In which step on the way from research to market is the research project "{title}" ({subtitle})
 now? Below are the steps, a summary of the project's current state, the checked facts, the project page and the
