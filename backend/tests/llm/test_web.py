@@ -246,6 +246,8 @@ def raise_timeout():
 def test_search_asks_siftdog_for_the_given_number_of_full_snippets_and_keeps_only_relevant_ones(monkeypatch):
     monkeypatch.setattr(config, "SEARCH_URL", "http://search.example")
     junk = {"url": "https://www.merriam-webster.com/dictionary/open", "score": 0.05}
+    ad = {"url": "http:///go/v1/ASbKpv9", "score": 1.0}
+    profile = {"url": "https://tavily.com/knowledge/company/yXrk", "score": 1.0}
     asked = []
 
     def urlopen(request, timeout):
@@ -253,7 +255,7 @@ def test_search_asks_siftdog_for_the_given_number_of_full_snippets_and_keeps_onl
         asked.append(
             (request.full_url, body["max_results"], body["search_depth"], body.get("include_domains"), timeout)
         )
-        return io.BytesIO(json.dumps({"results": [{**RISCV, "score": 0.9}, junk]}).encode())
+        return io.BytesIO(json.dumps({"results": [{**RISCV, "score": 0.9}, junk, ad, profile]}).encode())
 
     monkeypatch.setattr(web.urllib.request, "urlopen", urlopen)
     web.search.cache_clear()
@@ -507,6 +509,17 @@ def test_a_page_refusing_scripts_or_with_an_unverifiable_certificate_is_there_a_
     monkeypatch.setattr(web, "fetched", fetched)
 
     assert web.opened("https://site.example") == page
+
+
+def test_a_search_result_stands_in_for_a_page_that_blocks_us_not_for_one_that_is_gone(monkeypatch):
+    gone, blocked, read = (f"https://site.example/{it}" for it in ("gone", "blocked", "read"))
+    seen = {url: {"title": "Paper", "content": "excerpt"} for url in (gone, blocked, read)}
+    monkeypatch.setattr(web, "extract", lambda url: "whole text" if url == read else "")
+    monkeypatch.setattr(web, "opened", lambda url: None if url == gone else "")
+
+    pages = web.read_results([gone, blocked, read], seen)
+
+    assert pages == {blocked: "Paper\nexcerpt", read: "Paper\nexcerpt\nwhole text"}
 
 
 def test_an_address_with_spaces_is_no_page_and_does_not_stop_the_report(monkeypatch):

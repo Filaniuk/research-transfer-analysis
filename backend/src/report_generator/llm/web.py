@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 from report_generator import config
 from report_generator.llm import prompts
 from report_generator.llm import service as llm
-from report_generator.llm.utils import format_result, html_text
+from report_generator.llm.utils import format_result, host, html_text
 
 log = logging.getLogger(__name__)
 
@@ -30,6 +30,8 @@ PARALLEL_READS = 8
 READ_PAGES = 5
 READ_CHARS = 20_000
 MIN_SCORE = 0.3
+# ads and Tavily's own company profiles
+NO_SOURCES = {"", "tavily.com"}
 MAX_PAGE_CHARS = 30_000
 TIMEOUT = 20
 MAP_LIMIT = 80
@@ -108,7 +110,7 @@ def gather(queries: list[str], results: int = MAX_RESULTS) -> dict[str, dict]:
     log.info(
         "web: searched %s, found %s results in %.1f s", queries, [len(hits) for hits in found], time.monotonic() - start
     )
-    return {hit["url"]: hit for hits in found for hit in hits}
+    return {hit["url"]: hit for hits in found for hit in hits if "//translate.google." not in hit["url"]}
 
 
 def in_time[T, R](function: Callable[[T], R], items: list[T], what: str) -> list[R | None]:
@@ -165,7 +167,7 @@ def search(query: str, results: int = MAX_RESULTS, domains: tuple[str, ...] = ()
         found = tavily("search", payload)
     else:
         found = answered("search", payload, {"search_depth": "advanced"})
-    return [result for result in found["results"] if result.get("score", 0) >= MIN_SCORE]
+    return [it for it in found["results"] if it.get("score", 0) >= MIN_SCORE and host(it["url"]) not in NO_SOURCES]
 
 
 def crawled_pages(url: str) -> list[str]:
@@ -249,13 +251,17 @@ def extract_pages(urls: list[str]) -> dict[str, str]:
 
 
 def read_results(urls: list[str], seen: dict[str, dict]) -> dict[str, str]:
-    """Reads each page, with its search result in front."""
+    """Reads each page, with its search result in front unless the page is gone."""
+
+    def read(url: str) -> str:
+        text = extract(url)
+        if url not in seen or not text and opened(url) is None:
+            return text
+        found = f"{seen[url].get('title', '')}\n{seen[url]['content']}"
+        return f"{found}\n{text}" if text else found
+
     with ThreadPoolExecutor(PARALLEL_READS) as pool:
-        texts = list(pool.map(extract, urls))
-    found = {url: f"{seen[url].get('title', '')}\n{seen[url]['content']}" for url in urls if url in seen}
-    return {
-        url: "\n".join(filter(None, [found.get(url), text])) for url, text in zip(urls, texts) if text or url in found
-    }
+        return {url: text for url, text in zip(urls, pool.map(read, urls)) if text}
 
 
 def read_page(url: str) -> None:
