@@ -20,6 +20,7 @@ from report_generator.sections.phase_01_overview.schemas import (
     Team,
 )
 from report_generator.sections.phase_01_overview.utils import (
+    abbreviated,
     card_email,
     checked,
     full_name,
@@ -367,6 +368,18 @@ def test_an_institutions_start_page_may_follow_from_its_other_pages_a_persons_pa
     assert "exactly as found" in person
 
 
+def test_a_person_without_an_institution_gets_the_listed_one_a_page_names_them_at(monkeypatch):
+    person, places = Person(name="Ulf Muster"), [Institution(name="Universität Altstadt")]
+    url = "https://x.example/ulf"
+    answer = Contact(institution="Universität Altstadt"), {url: hit(url, "Ulf Muster, Universität Altstadt")}
+    without_pages(monkeypatch, {"Ulf Muster": answer})
+
+    service.contact(Overview(title="M", subtitle="s", leads=[person], institutions=places), "")
+
+    assert person.institution == "Universität Altstadt"
+    assert "institution" in Person.model_json_schema()["required"]
+
+
 def test_an_institution_not_listed_never_replaces_a_persons(monkeypatch):
     person = Person(name="Ulf Muster", institution="Universität Altstadt")
     url = "https://x.example/ulf"
@@ -458,6 +471,15 @@ def test_a_word_every_university_has_never_makes_a_site_its_own():
     assert not on_site("Hochschule München", "https://www.hdbw-hochschule.de/")
     assert on_site("Hochschule München", "https://hm.edu/")
     assert on_site("Nemetschek Innovationsstiftung", "https://www.nemetschek-innovationsstiftung.de/")
+
+
+def test_a_unit_written_with_the_institutions_initials_is_listed_once():
+    names = ["Institut für Softwaretechnologie", "DLR-Institut für Softwaretechnologie", "Institut für Software"]
+    center = institution("Zentrum für Luftfahrt (DLR)", units=names)
+
+    [kept] = known_institutions([center], " ".join([center.name, *names]).casefold())
+
+    assert kept.units == ["Institut für Softwaretechnologie", "Institut für Software"]
 
 
 def test_a_faculty_written_after_its_university_is_its_unit_and_never_the_coordinators():
@@ -679,6 +701,39 @@ def test_researchers_are_the_documents_authors_or_staff_of_a_listed_institution_
     assert not kept("Ina Ohne", "Hochschule München")
 
 
+def test_an_institution_named_in_english_becomes_the_listed_one_with_the_same_abbreviation():
+    places = [institution("Deutsches Zentrum für Luft- und Raumfahrt (DLR)"), institution("Hochschule München")]
+    text = "institute of software, german aerospace center (dlr), cologne; national center (nc)"
+
+    assert abbreviated("Institute of Software, German Aerospace Center", text, places) == places[0].name
+    assert abbreviated("National Center", text, places) is None
+    assert abbreviated("German Aerospace Center", "german aerospace center, cologne", places) is None
+    assert abbreviated("German Aerospace Center DLR", "", places) == places[0].name
+    assert abbreviated("Zentrum Adlr", "", places) is None
+    assert abbreviated(None, text, places) is None
+
+
+def test_a_funder_in_brackets_behind_the_state_is_the_ministry_and_joined_units_are_listed_once():
+    ministry, computing = "Bundesministerium für Forschung", "Fakultät für Informatik und Mathematik"
+    learning = "Institut für maschinelles Lernen (IAMLIS)"
+    institutions = [
+        institution("Hochschule München", units=[f"{computing}, {learning}", computing, learning, "(Informatik)"]),
+        institution(f"Bund ({ministry})", "funder"),
+        institution("Bund"),
+        institution(f"{ministry} (BMFTR)", "funder"),
+        institution("Zentrum für Raumfahrt (DLR)"),
+    ]
+    text = " ".join([it.name for it in institutions] + [computing, learning]).casefold()
+
+    kept = known_institutions(institutions, text)
+
+    assert [(it.name, it.units) for it in kept if it.role != "funder"] == [
+        ("Hochschule München", [computing, learning]),
+        ("Zentrum für Raumfahrt (DLR)", []),
+    ]
+    assert len([it for it in kept if it.role == "funder"]) == 1
+
+
 def test_a_long_affiliation_becomes_the_listed_institution_whose_web_domain_the_email_is_on():
     hm = Institution(name="Hochschule München", page="https://hm.edu/")
     long = "Intelligent Vehicles Lab, Munich University of Applied Sciences, Germany"
@@ -686,6 +741,10 @@ def test_a_long_affiliation_becomes_the_listed_institution_whose_web_domain_the_
     assert institution_by_email(Person(name="M", institution=long, email="m.r@ee.hm.edu"), [hm]) == hm.name
     assert institution_by_email(Person(name="M", institution=long, email="m@tum.de"), [hm]) is None
     assert institution_by_email(Person(name="M", institution=hm.name, email="m@hm.edu"), [hm]) is None
+
+    clinic = Institution(name="Charité", page="https://www.charite.de")
+    denkel = Person(name="L. Denkel", institution=hm.name, email="l.denkel@charite.de")
+    assert institution_by_email(denkel, [hm, clinic]) == clinic.name
 
 
 def test_a_person_works_at_an_institution_also_named_shorter_than_its_row():

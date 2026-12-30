@@ -142,8 +142,8 @@ sites for it. Known so far: {known}.
 
 - Search for the project with partner, cooperation, consortium and funding, and look at its project page and news.
 - Only institutions a source names as taking part in or funding this project; never ones only thanked for advice,
-  cited or of other projects, never the agency that only administers a ministry's funding, e.g. VDI/VDE-IT, and never
-  your own knowledge. An empty list if there are no more.
+  cited or of other projects, never the agency that only administers a ministry's funding, e.g. VDI/VDE-IT, never a
+  funding call, programme or network, which is no institution, and never your own knowledge. An empty list if there are no more.
 - role: 'coordinator', 'partner' or 'funder'. units: its faculties or institutes that take part, as the sources
   name them.
 

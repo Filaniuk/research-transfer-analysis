@@ -12,9 +12,11 @@ from report_generator.sections.utils import (
     PARTICLES,
     ascii_folded,
     name_pattern,
+    plain,
     spellings,
     surroundings,
     untitled,
+    whole,
     words,
 )
 
@@ -42,7 +44,12 @@ PLACEHOLDERS = {"none", "null", "n/a", "keine", "unknown", "-"}
 NUMBERS = dict(
     zip("ein eins eine zwei drei vier fünf sechs sieben acht neun zehn elf zwölf".split(), [1, 1, 1, *range(2, 13)])
 )
-UNIT = re.compile(r"(fakultät|faculty|institut für|institute (of|for)|department|lehrstuhl|chair)\b", re.IGNORECASE)
+UNIT = re.compile(r"(?:fakultät|faculty|institut für|institute (?:of|for)|department|lehrstuhl|chair)\b", re.IGNORECASE)
+NEXT_UNIT = re.compile(rf",\s+(?={UNIT.pattern})", re.IGNORECASE)
+WRAPPED = re.compile(r"[^()]+\(([A-ZÄÖÜ][^()]*)\)$")
+ABBREVIATION = re.compile(r"\(([A-ZÄÖÜ]{2,})\)")
+STATE = {"bund", "bundesregierung", "bundesrepublik deutschland"}
+PREFIX = re.compile(r"^[A-ZÄÖÜ]{2,}[- ]")
 FUNDER = re.compile(r"ministeri|ministry|stiftung|foundation|forschungsgemeinschaft", re.IGNORECASE)
 REFERENCES = re.compile(
     r"^(?:references|bibliography|literatur(?:verzeichnis)?|quellen(?:verzeichnis)?)\s*$.*?(?=^# Document: |\Z)",
@@ -200,6 +207,9 @@ def known_institutions(
     eu = bool(EU_FUNDED.search(text if own is None else own))
     unique: list[Institution] = []
     for it in institutions:
+        inner = WRAPPED.match(it.name)
+        if inner and FUNDER.search(inner[1]) and not FUNDER.search(it.name.partition("(")[0]):
+            it.name = inner[1]
         head, _, unit = it.name.partition(", ")
         if UNIT.match(unit):
             # else the shorter faculty name wins and the university is lost
@@ -214,8 +224,10 @@ def known_institutions(
         mine = words(it.name)
         it.units = [
             unit
-            for unit in it.units
+            for listed in it.units
+            for unit in NEXT_UNIT.split(listed.replace("))", ")"))
             if unit.strip().casefold() not in PLACEHOLDERS
+            and not unit.startswith("(")
             and named(unit, text)
             and not ROLE_UNIT.search(unit)
             and not words(unit) <= mine
@@ -239,8 +251,11 @@ def known_institutions(
         host.units += [it.name for it in unique if UNIT.match(it.name) and it is not host and it.name not in host.units]
     units = {unit.casefold() for it in unique for unit in it.units}
     unique = [it for it in unique if it.name.casefold() not in units]
+    if any("bundesminist" in it.name.casefold() for it in unique):
+        unique = [it for it in unique if it.name.casefold() not in STATE]
     for it in unique:
-        it.units = it.units[:MAX_UNITS]
+        units = {plain(PREFIX.sub("", unit)): unit for unit in reversed(it.units)}
+        it.units = list(units.values())[::-1][:MAX_UNITS]
     return sorted(unique, key=lambda it: ROLES.index(it.role))
 
 
@@ -279,20 +294,36 @@ def works_there(person: Person, institution: Institution) -> bool:
     return works_at(mine, institution) or bool(mine) and mine <= words(institution.name)
 
 
+def abbreviated(place: str | None, text: str, institutions: list[Institution]) -> str | None:
+    """The listed institution whose abbreviation stands in the place, or behind it in the text."""
+    if not place:
+        return None
+    for it in institutions:
+        if (letters := ABBREVIATION.search(it.name)) and whole(letters[1], place):
+            return it.name
+    for part in [place, *place.split(", ")]:
+        letters = re.search(rf"{re.escape(part.casefold())}\s*\((\w{{2,}})\)", text)
+        if letters and (found := next((it for it in institutions if f"({letters[1]})" in it.name.casefold()), None)):
+            return found.name
+    return None
+
+
 def institution_by_email(person: Person, institutions: list[Institution]) -> str | None:
     """The listed institution whose web domain their email is on."""
-    if not person.email or any(person.institution == it.name for it in institutions):
+    if not person.email:
         return None
     domain = domain_of(f"https://{person.email.rpartition('@')[2]}")
-    return next((it.name for it in institutions if it.page and domain_of(it.page) == domain), None)
+    places = [it.name for it in institutions if it.page and domain_of(it.page) == domain]
+    return None if person.institution in places else next(iter(places), None)
 
 
 def corrected(person: Person, place: str | None, seen: dict[str, dict], institutions: list[Institution]) -> str | None:
     """The person's institution as the search results name it."""
-    if not person.institution or place == person.institution or all(it.name != place for it in institutions):
+    if place == person.institution or all(it.name != place for it in institutions):
         return None
+    known = (person.institution or "").casefold()
     texts = [f"{hit.get('title', '')} {hit['content']}".casefold() for hit in seen.values()]
-    alone = (text for text in texts if mentions(text, person.name) and person.institution.casefold() not in text)
+    alone = (text for text in texts if mentions(text, person.name) and not (known and known in text))
     return place if any(place.casefold() in text for text in alone) else None
 
 

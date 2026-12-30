@@ -26,6 +26,7 @@ from report_generator.sections.phase_01_overview.schemas import (
 )
 from report_generator.sections.phase_01_overview.utils import (
     RANGE,
+    abbreviated,
     card_email,
     checked,
     corrected,
@@ -142,6 +143,8 @@ def build(context: Context, report: Report) -> Overview:
     researchers = [*overview.researchers, *team, *found.researchers, *staff]
     everyone = known_people([*overview.leads, *researchers], text)
     places = overview.institutions
+    for person in everyone:
+        person.institution = abbreviated(person.institution, text, places) or person.institution
     related_ones = [it for it in everyone[len(overview.leads) :] if related(it, own, results, overview.title, places)]
     texts = [separate_pages([it]) for it in mine] + [page]
     texts += [f"{it.get('title', '')} {it['content']}" for it in results.values()]
