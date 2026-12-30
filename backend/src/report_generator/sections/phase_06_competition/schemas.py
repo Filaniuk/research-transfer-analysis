@@ -27,6 +27,10 @@ class MarketFeatures(BaseModel):
     core: list[Capability] = Field([], description="The core features in their order, worded as broadly as the lists")
 
 
+class Overlaps(BaseModel):
+    repeats: list[int] = Field([], description="The numbers of the rows an earlier row already covers")
+
+
 class Rivals(BaseModel):
     names: list[str] = Field(
         [], max_length=20, description="The offers or companies the documents compare the project with, at most 20"

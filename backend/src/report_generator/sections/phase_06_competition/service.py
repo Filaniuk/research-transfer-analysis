@@ -23,6 +23,7 @@ from report_generator.sections.phase_06_competition.schemas import (
     Lead,
     Market,
     MarketFeatures,
+    Overlaps,
     Plan,
     Profile,
     Rivals,
@@ -30,8 +31,10 @@ from report_generator.sections.phase_06_competition.schemas import (
 )
 from report_generator.sections.phase_06_competition.utils import (
     CORE_FEATURES,
-    MAX_MARKET_FEATURES,
+    MARKET_CANDIDATES,
     MAX_PAGES,
+    MIN_MARKET_FEATURES,
+    NEW_FEATURE,
     about,
     apart,
     arranged,
@@ -82,6 +85,7 @@ RESULTS_PER_SEARCH = 10
 PAGE_CHARS = 20_000
 BATCH_CHARS = 40_000
 TEMPERATURE = config.COMPETITOR_TEMPERATURE
+CHECK_TEMPERATURE = 0.3
 SHOWN = 10
 WORDS = {"business_model": 3, "headquarters": 4, "offer": 22, "customers": 8}
 
@@ -132,11 +136,11 @@ def build(context: Context, report: Report) -> Competition:
         competitor.logo = icon
     pairs = [(it, lead) for it, lead in zip(competitors, leads) if not it.unverified]
     competitors, leads = [it for it, _ in pairs], [lead for _, lead in pairs]
-    more = market_features(competitors, leads, core, asset, overview.title) if core and competitors else []
-    features = arranged([*core, *more])
-    with ThreadPoolExecutor(config.LLM_WORKERS) as pool:
+    features = compared(competitors, leads, core, asset, overview.title) if core and competitors else core
+    features = arranged(features)
+    with ThreadPoolExecutor(1) as pool:
         project = pool.submit(standing, context, report, features, asset)
-        list(pool.map(lambda pair: study(pair[0], pair[1], features), zip(competitors, leads)))
+        in_parallel(lambda pair: study(*pair, features), zip(competitors, leads))
     project = project.result()
     competitors = apart(competitors, own_sites(project, context.project_url))
     distinct_logos(competitors)
@@ -144,6 +148,7 @@ def build(context: Context, report: Report) -> Competition:
     if not competitors:
         return Competition()
     regrouped(features, [project, *(it.checks for it in competitors)])
+    competitors = sorted(ticked(competitors) or competitors, key=lambda it: -len(it.checks))
     section = Competition(features=features, competitors=competitors, project=project, glossary=market.glossary)
     return tidy(section, overview.title)
 
@@ -208,21 +213,36 @@ def stated(name: str, offer: str, batch: list[Source]) -> list[str]:
     return answer.capabilities if answer else []
 
 
-def market_features(
+def compared(
     competitors: list[Competitor], leads: list[Lead], core: list[Feature], asset: str, title: str
 ) -> list[Feature]:
-    """The competitors' capabilities beyond the core, most common first."""
+    """The core features, then the competitors' capabilities beyond them, most common first."""
     lists = "\n".join(
         f"{n}. {it.name}: {'; '.join(lead.capabilities) or 'none'}"
         for n, (it, lead) in enumerate(zip(competitors, leads), 1)
     )
     task = prompts.FEATURES_TASK.format(
-        title=title, count=MAX_MARKET_FEATURES, asset=asset, core=numbered(core), lists=lists
+        title=title, count=MARKET_CANDIDATES, asset=asset, core=numbered(core), lists=lists
     )
-    # thinking runs past the reply limit on long lists
-    reply = llm.complete([{"role": "user", "content": task}], MarketFeatures, thinking=False, temperature=TEMPERATURE)
+    reply = llm.complete(
+        [{"role": "user", "content": task}], MarketFeatures, thinking=False, temperature=CHECK_TEMPERATURE
+    )
     widened(core, reply.core)
-    return ranked(reply.features, len(competitors))
+    return distinct(core, ranked(reply.features, len(competitors)))
+
+
+def distinct(core: list[Feature], more: list[Feature]) -> list[Feature]:
+    """The features that repeat no earlier one; the main job and what is new always stay."""
+    first, rows = NEW_FEATURE + 1, [*core, *more]
+    task = prompts.OVERLAP_TASK.format(first=first, rows=numbered(rows))
+    failure = "competition: the features not checked for repeats"
+    answer = llm.attempt(task, Overlaps, failure, temperature=CHECK_TEMPERATURE)
+    if answer is None:
+        return rows
+    repeated = [rows[n - 1] for n in answer.repeats if first <= n <= len(rows)]
+    log.info("competition: features that repeat another: %s", [it.name for it in repeated])
+    kept = [it for it in more if it not in repeated]
+    return [*(it for it in core if it not in repeated), *(kept if len(kept) >= MIN_MARKET_FEATURES else more)]
 
 
 def study(competitor: Competitor, lead: Lead, features: list[Feature]) -> None:

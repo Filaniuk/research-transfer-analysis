@@ -25,12 +25,15 @@ from report_generator.sections.phase_06_competition.schemas import (
     Findings,
     Market,
     Offered,
+    Overlaps,
     Profile,
     Rivals,
     Scouted,
 )
 from report_generator.sections.phase_06_competition.service import rivals as named_by_documents
 from report_generator.sections.phase_06_competition.utils import (
+    CORE_FEATURES,
+    MARKET_CANDIDATES,
     MAX_COMPETITORS,
     MAX_MARKET_FEATURES,
     apart,
@@ -364,8 +367,8 @@ def test_market_features_more_competitors_offer_come_first_and_one_no_listed_com
 
     features = ranked(found, competitors=2)
 
-    extras = [f"Extra {n}" for n in range(MAX_MARKET_FEATURES - 3)]
-    assert MAX_MARKET_FEATURES == 4
+    extras = [f"Extra {n}" for n in range(MARKET_CANDIDATES - 3)]
+    assert (MARKET_CANDIDATES, MAX_MARKET_FEATURES) == (10, 6)
     assert [feature.name for feature in features] == ["Wärmebild", "Bericht", "App", *extras]
     assert {feature.kind for feature in features} == {"market"}
 
@@ -386,22 +389,6 @@ def test_each_feature_is_given_with_its_test_where_it_has_one():
         numbered(features)
         == "1. Offen: Offene Kerne. Test: States its cores are open source.\n2. 3D-Modell: Zeigt das Bauwerk in 3D."
     )
-
-
-def test_the_first_10_competitors_with_a_tick_are_shown_by_region():
-    regions = ["other", "us", "europe", "other", "us", *["other"] * 8]
-    competitors = [
-        Competitor(
-            name=f"C{n}", url=f"https://c{n}.example", offer="o", region=region, checks=[Check(feature=1, quote="q")]
-        )
-        for n, region in enumerate(regions)
-    ]
-    competitors[0].checks = []
-    competitors[3].offer = " "
-
-    names = [it.name for it in displayed(competitors, service.SHOWN)]
-
-    assert names == ["C2", "C1", "C4", "C5", "C6", "C7", "C8", "C9", "C10", "C11"]
 
 
 def test_a_competitor_site_given_without_a_scheme_is_found_in_the_results_it_appears_in():
@@ -458,6 +445,28 @@ def test_a_competitor_found_on_a_news_page_is_read_on_its_own_site_once_its_prof
 
 def test_a_general_statement_about_a_standard_shows_no_feature():
     assert "a general statement about a technology, standard or market" in " ".join(prompts.CHECKS.split())
+
+
+def test_market_features_that_repeat_another_row_are_dropped_while_enough_are_left(monkeypatch):
+    more = [Feature(name=name, meaning="m", kind="market") for name in ("App", "Karte", "Bericht", "Export")]
+    asked = []
+
+    def complete(messages, schema, temperature=None):
+        asked.append(messages[0]["content"])
+        return Overlaps(repeats=repeats)
+
+    monkeypatch.setattr(service.llm, "complete", complete)
+    first = len(FEATURES) + 1
+
+    core = ["Schadenserkennung", "3D-Modell", "3d-modell"]
+    repeats = [1, first + 1]
+    assert [it.name for it in service.distinct(FEATURES, more)] == [*core, "App", "Bericht", "Export"]
+    repeats = [first, first + 1]
+    assert service.distinct(FEATURES, more) == [*FEATURES, *more]
+    repeats = [1, 2, 3]
+    assert [it.name for it in service.distinct(FEATURES, more)] == [*core[:2], "App", "Karte", "Bericht", "Export"]
+    assert "the numbers from 3 on" in asked[0]
+    assert f"{first + 3}. Export: m" in asked[0]
 
 
 def test_a_search_that_lists_none_of_its_results_is_asked_once_more(monkeypatch):
@@ -594,16 +603,56 @@ def test_a_failed_capability_listing_costs_only_its_batch(monkeypatch, caplog):
     assert "capabilities of 'Acme' not listed" in caplog.text
 
 
-def test_market_features_no_one_shows_are_dropped_from_the_end_while_three_remain():
-    names = ["Scan", "Bericht", "Wärmebild", "Sensoren", "Portfolio", "Prognose"]
+def test_a_market_feature_stays_only_where_two_competitors_back_it_and_the_most_backed_comes_first():
+    names = ["Scan", "Bericht", "Wärmebild", "Sensoren", "Portfolio"]
     features = [Feature(name=name, meaning="m", kind="asset" if name == "Scan" else "market") for name in names]
-    project = [Check(feature=1, quote="a")]
-    rival = [Check(feature=2, quote="b"), Check(feature=5, quote="c")]
+    project = [Check(feature=1, quote="a"), Check(feature=4, quote="only the project shows it")]
+    rows = [[2, 3, 5], [3, 5], [5]]
+    rivals = [[Check(feature=number, quote="q") for number in row] for row in rows]
 
-    regrouped(features, [project, rival])
+    regrouped(features, [project, *rivals])
 
-    assert [feature.name for feature in features] == ["Scan", "Bericht", "Wärmebild", "Portfolio"]
-    assert [check.feature for check in rival] == [2, 4]
+    assert [feature.name for feature in features] == ["Scan", "Portfolio", "Wärmebild"]
+    assert [[check.feature for check in row] for row in [project, *rivals]] == [[1], [2, 3], [2, 3], [2]]
+
+
+@pytest.mark.parametrize("core", [5, 2])
+def test_the_table_holds_at_most_eleven_rows_with_more_of_the_market_where_the_core_is_small(core):
+    features = [Feature(name=f"F{n}", meaning="m", kind="asset" if n < core else "market") for n in range(15)]
+    project = [Check(feature=n, quote="q") for n in range(1, core + 1)]
+    rows = [[Check(feature=n, quote="q") for n in range(1, 16)] for _ in range(2)]
+
+    regrouped(features, [project, *rows])
+
+    assert [feature.name for feature in features] == [f"F{n}" for n in range(CORE_FEATURES + MAX_MARKET_FEATURES)]
+    assert [len(row) for row in rows] == [11, 11]
+
+
+def test_a_competitor_left_with_one_tick_after_rows_are_dropped_is_not_shown(monkeypatch):
+    ticks = {"A": (1, 2, 3), "B": (1, 2, 3), "C": (2, 4)}
+    market = Market(
+        features=FEATURES[:2], competitors=[Candidate(name=it, url=f"https://{it}.example") for it in ticks]
+    )
+    more = [Feature(name=name, meaning="m", kind="market") for name in ("Karte", "Export")]
+
+    def study(competitor, lead, features):
+        competitor.offer = "o"
+        competitor.checks = [Check(feature=n, quote=f"q{n}", url=competitor.url) for n in ticks[competitor.name]]
+
+    monkeypatch.setattr(service, "rivals", lambda context: [])
+    monkeypatch.setattr(service.web, "research", lambda *args, **options: (market, SEEN))
+    monkeypatch.setattr(service, "scouted", lambda *args: ([], {}))
+    monkeypatch.setattr(service, "discovered", lambda *args: setattr(args[0], "unverified", False))
+    monkeypatch.setattr(service, "compared", lambda *args: [*FEATURES[:2], *more])
+    monkeypatch.setattr(service, "study", study)
+    monkeypatch.setattr(service, "standing", lambda *args: [Check(feature=1, quote="p"), Check(feature=2, quote="p")])
+    monkeypatch.setattr(service, "tidy", lambda section, title: section)
+    monkeypatch.setattr(service.logos, "logo", lambda url: "")
+
+    section = service.build(CONTEXT, REPORT)
+
+    assert [it.name for it in section.features] == ["Schadenserkennung", "3D-Modell", "Karte"]
+    assert [it.name for it in section.competitors] == ["A", "B"]
 
 
 @pytest.mark.usefixtures("no_logos")

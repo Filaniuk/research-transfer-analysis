@@ -45,14 +45,17 @@ Report only facts the search results state. Never judge, rate or compare the com
   this field name it on their own pages, never narrowed to the project's own focus, e.g. the special kind of object,
   person or data it studies: 'Findet Schäden am Bauwerk', not 'Findet Risse an Spannbetonbrücken'; each one but
   what is new a capability that competitors you list can state too. name: 1 or 2 plain German words, written as
-  German writes them, e.g. 'Schadenserkennung'; what it does, never how it works. meaning: always fill it, a feature
+  German writes them, e.g. 'Schadenserkennung'; what it does, never how it works, and never more than its meaning
+  says, e.g. 'Echtzeit' only if the test asks for live data. meaning: always fill it, a feature
   without it is invalid: what counts as having it at all, at most 10 plain German words (for what is new at most 14),
   one capability, never two joined by 'and', naming the object it works on, without details of where, on which part
   or with which device unless the capability is exactly that, nor when or for whom it is done, e.g. 'vor
   der Serienreife'; e.g. 'Findet Schäden am Bauwerk selbst auf Bildern'. test: always fill it: the yes-or-no test a
   checker applies to a page, what the page must state about the offer itself for a tick and what does not count, at
   most 25 English words, as broad as the meaning and never asking for the project's own data, scale or special case
-  except for what is new, e.g. 'States that it finds damage in images automatically; inspections done by staff or a
+  except for what is new; it asks for one thing only and for the result, never for a technique or for two things at
+  once, e.g. 'States that it simulates how smoke spreads in rooms, by whatever method', not 'using fluid dynamics
+  and AI'; e.g. 'States that it finds damage in images automatically; inspections done by staff or a
   general mention of AI do not count'. Never a feature nearly every offer in this field claims, e.g. high performance,
   energy efficiency or AI, unless its test asks for something specific; no two features may rest on the same thing,
   e.g. two that both follow from using one open standard.
@@ -188,15 +191,20 @@ FEATURES_TASK = """Which capabilities set the offers in the field of the core as
 report that compares the research project "{title}" with its competitors in a table, one capability per row. Below
 are the core features of the project and, per competitor, the capabilities its own website states.
 
-- features: up to {count} capabilities beyond the core features, each named in the list of at least one
-  competitor, those most competitors offer first. Merge capabilities that mean the same, also under other names;
+- features: {count} capabilities beyond the core features, or fewer if the lists hold no more, each named in the
+  lists of at least two competitors, those most competitors offer first. Merge capabilities that mean the same,
+  also under other names;
   none may overlap with another one or with a core feature: before you list one, check it against each core feature,
-  and leave it out if it is that capability under another name or a part or kind of it. Each a broad capability buyers compare offers by, never
+  and leave it out if it is that capability under another name or a part or kind of it. Two overlap when one
+  sentence of a website could prove both, e.g. simulating a measure, comparing scenarios of measures and rating the
+  effect of measures are one capability; keep the one most competitors offer. Each a broad capability buyers compare offers by, never
   a detail of one sensor, effect or signal, e.g. 'Sensorsimulation' rather than 'Radar-Mehrwegeausbreitung' or
   'Linsenverschmutzung'. Never a general software or organizational function,
   e.g. user accounts, team access, support, data export or links to other programs; working with a data standard of
   this field or following one counts, e.g. building models (BIM) or a rating to a norm. name: 1 or 2 plain German
-  words, written as German writes them, e.g. 'Wärmebildanalyse'. meaning:
+  words, written as German writes them, e.g. 'Wärmebildanalyse', never English or a foreign word most people do not
+  know, also where the lists use one, and never more than its meaning says, e.g. 'Echtzeitdaten' only if the test
+  asks for live data, else 'Echte Daten'. meaning:
   what counts as having it at all, at most 10 plain German words, one capability, never two joined by 'and', naming
   the object it works on, without details of where, on which part, with which device or to which end unless the
   capability is exactly that, e.g. 'Wertet Wärmebilder eines Bauwerks aus'. test: the yes-or-no test a checker
@@ -208,7 +216,8 @@ are the core features of the project and, per competitor, the capabilities its o
 - core: the core features below again, in their order and with their names, each meaning and test worded as broadly
   as the competitors' lists name that capability, so that a competitor doing the same job counts; never the
   project's own data, object, scale or target group, e.g. 'Findet Schäden am Bauwerk', not 'Findet Risse an
-  Spannbetonbrücken'. Keep the second one exactly as it is, it states what is new.
+  Spannbetonbrücken'; its test asks for one thing only and for the result, never for a technique or for two
+  things at once. Keep the second one exactly as it is, it states what is new.
 - Plain German a 15-year-old understands, no abbreviations, no English terms.
 
 # Core asset
@@ -219,6 +228,17 @@ are the core features of the project and, per competitor, the capabilities its o
 
 # Competitors and the capabilities their websites state
 {lists}"""
+
+OVERLAP_TASK = """Below are the rows of a table that compares the offers in one field. Which rows repeat an earlier one? A row
+repeats an earlier one when it is a part, a kind, a use or another wording of the same capability, so that a reader
+would ask why both are listed, or when an offer that has one of them nearly always has the other, e.g. 'Findet Risse'
+and 'Erkennt Schäden', or 'Plant Drohnenflüge' and 'Steuert Drohnen'.
+
+- repeats: the numbers from {first} on that repeat an earlier row, however it is worded; empty if every row is about
+  something else.
+
+# Rows
+{rows}"""
 
 EVIDENCE_TASK = """Which of the features below does "{name}" offer, as the texts below from its own website show it?
 For a German transfer report.

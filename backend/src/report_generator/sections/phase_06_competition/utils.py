@@ -1,5 +1,6 @@
 import logging
 import re
+from collections import Counter
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -30,8 +31,10 @@ MAX_COMPETITORS = 20
 MIN_TICKS = 2
 CORE_FEATURES = 5
 NEW_FEATURE = 2
-MAX_MARKET_FEATURES = 4
+MARKET_CANDIDATES = 10
+MAX_MARKET_FEATURES = 6
 MIN_MARKET_FEATURES = 3
+MIN_BACKERS = 2
 MAX_PAGES = 12
 MAX_LISTED = 200
 FILE = re.compile(r"\.(?:jpe?g|png|gif|svg|webp|mp4|mov|zip|pdf|docx?|xlsx?|pptx?)$", re.IGNORECASE)
@@ -63,7 +66,6 @@ SHARED_SITES = (
     "mdpi.com",
 )
 KINDS = ("asset", "market")
-REGIONS = ("europe", "us", "other")
 FLAGS = Path(__file__).parents[2] / "rendering" / "flags"
 
 
@@ -86,10 +88,10 @@ def ranked(found: list[Offered], competitors: int) -> list[Feature]:
         if not count:
             log.debug("competition: dropped market feature %r, no listed competitor offers it", it.name)
     kept = sorted((pair for pair in counted if pair[0]), key=lambda pair: -pair[0])
-    for _, it in kept[MAX_MARKET_FEATURES:]:
-        log.debug("competition: dropped market feature %r, more than %d", it.name, MAX_MARKET_FEATURES)
+    for _, it in kept[MARKET_CANDIDATES:]:
+        log.debug("competition: dropped market feature %r, more than %d", it.name, MARKET_CANDIDATES)
     return [
-        Feature(name=it.name, meaning=it.meaning, test=it.test, kind="market") for _, it in kept[:MAX_MARKET_FEATURES]
+        Feature(name=it.name, meaning=it.meaning, test=it.test, kind="market") for _, it in kept[:MARKET_CANDIDATES]
     ]
 
 
@@ -130,24 +132,29 @@ def page_source(document: Document, page: Page) -> Source:
 
 
 def regrouped(features: list[Feature], rows: list[list[Check]]) -> None:
-    """Moves core features the project lacks to the market and renumbers."""
+    """Moves core features the project lacks to the market, keeps the most backed market ones and renumbers."""
     shown = {check.feature for check in rows[0]}
     for number, feature in enumerate(features, 1):
         if feature.kind == "asset" and number not in shown:
             log.debug("competition: feature %r moved to the market's, the project does not show it", feature.name)
             feature.kind = "market"
-    ticked = {check.feature for row in rows for check in row}
-    market = [number for number, feature in enumerate(features, 1) if feature.kind == "market"]
-    empty = [number for number in reversed(market) if number not in ticked][: max(0, len(market) - MIN_MARKET_FEATURES)]
-    for number in empty:
-        log.info("competition: dropped feature %r, no row shows it", features[number - 1].name)
-    if (left := len(market) - len(empty)) < MIN_MARKET_FEATURES:
-        log.warning("competition: only %d market features", left)
-    kept = [number for number in range(1, len(features) + 1) if number not in empty]
-    order = sorted(kept, key=lambda number: features[number - 1].kind == "market")
+    backers = Counter(check.feature for row in rows[1:] for check in row)
+    core = [number for number, feature in enumerate(features, 1) if feature.kind == "asset"]
+    ranking = sorted(set(range(1, len(features) + 1)) - set(core), key=lambda number: (-backers[number], number))
+    market = [number for number in ranking if backers[number] >= min(MIN_BACKERS, len(rows) - 1)]
+    market = market[: CORE_FEATURES + MAX_MARKET_FEATURES - len(core)]
+    for number in ranking:
+        if number not in market:
+            log.info(
+                "competition: dropped feature %r, %d competitors show it", features[number - 1].name, backers[number]
+            )
+    if len(market) < MIN_MARKET_FEATURES:
+        log.warning("competition: only %d market features", len(market))
+    order = [*core, *market]
     features[:] = [features[number - 1] for number in order]
     renumbered = {old: new for new, old in enumerate(order, 1)}
     for row in rows:
+        row[:] = [check for check in row if check.feature in renumbered]
         for check in row:
             check.feature = renumbered[check.feature]
         row.sort(key=lambda check: check.feature)
@@ -182,11 +189,11 @@ def comparable(competitor: Competitor) -> bool:
 
 
 def displayed(competitors: list[Competitor], limit: int) -> list[Competitor]:
-    """The competitors with the most ticks, by region."""
+    """The competitors with the most ticks, those with most first."""
     kept = sorted((it for it in competitors if comparable(it)), key=lambda it: -len(it.checks))
     for it in kept[limit:]:
         log.info("competition: left out competitor %r (%d ticks), more than %d to show", it.name, len(it.checks), limit)
-    return sorted(kept[:limit], key=lambda it: REGIONS.index(it.region))
+    return kept[:limit]
 
 
 def own_sites(project: list[Check], url: str | None) -> set[str]:
