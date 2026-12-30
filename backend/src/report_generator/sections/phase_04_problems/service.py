@@ -1,7 +1,4 @@
 import logging
-from concurrent.futures import ThreadPoolExecutor
-
-from pydantic import ValidationError
 
 from report_generator.context.schemas import Context
 from report_generator.llm import service as llm
@@ -31,7 +28,7 @@ from report_generator.sections.phase_04_problems.utils import (
     under_review,
 )
 from report_generator.sections.service import fit, glossary
-from report_generator.sections.utils import ended, own_documents, plain, quoted, sheet, within_budget
+from report_generator.sections.utils import ended, in_parallel, own_documents, plain, quoted, sheet, within_budget
 
 log = logging.getLogger(__name__)
 
@@ -121,17 +118,13 @@ def originals(items: list[Problem | Risk], raw: dict[str, str]) -> None:
 
     def original(item: Problem | Risk) -> str:
         task = prompts.ORIGINAL_TASK.format(quote=quote_of(item), name=item.found_in, text=raw[item.found_in])
-        try:
-            return llm.complete([{"role": "user", "content": task}], Original, thinking=False).passage
-        except (*llm.FAILED, ValidationError) as error:
-            log.warning("problems: no original passage for %r (%r)", item.title, error)
-            return ""
+        answer = llm.attempt(task, Original, f"problems: no original passage for {item.title!r}", thinking=False)
+        return answer.passage if answer else ""
 
-    with ThreadPoolExecutor(len(lost) or 1) as pool:
-        for item, passage in zip(lost, pool.map(original, lost)):
-            if passage.strip():
-                log.info("problems: %r quotes its source's own words now", item.title)
-                setattr(item, "evidence" if isinstance(item, Problem) else "basis", passage)
+    for item, passage in zip(lost, in_parallel(original, lost)):
+        if passage.strip():
+            log.info("problems: %r quotes its source's own words now", item.title)
+            setattr(item, "evidence" if isinstance(item, Problem) else "basis", passage)
 
 
 def review(
@@ -146,13 +139,11 @@ def review(
         problems="\n".join(map(under_review, keyed.items())),
         sources="\n\n".join(f"## {name}\n{raw[name]}" for name in dict.fromkeys(names) if name in raw),
     )
-    try:
-        items = llm.complete([{"role": "user", "content": task}], Review).items
-    except (*llm.FAILED, ValidationError) as error:
-        log.warning("problems: not checked for being partly solved (%r)", error)
+    answer = llm.attempt(task, Review, "problems: not checked for being partly solved")
+    if answer is None:
         return problems
-    reviewed(keyed, items, texts)
-    return merged(problems, items)
+    reviewed(keyed, answer.items, texts)
+    return merged(problems, answer.items)
 
 
 def tidy(section: Problems, title: str) -> Problems:

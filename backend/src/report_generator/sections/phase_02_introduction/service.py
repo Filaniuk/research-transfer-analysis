@@ -40,6 +40,7 @@ from report_generator.sections.service import fit, glossary
 from report_generator.sections.utils import (
     address,
     ended,
+    in_parallel,
     own_documents,
     pieces,
     plain,
@@ -109,18 +110,9 @@ def build(context: Context, report: Report) -> Introduction:
 def documented(documents: str, team: str, title: str) -> list[Item]:
     """The project's own results from its documents, read several times and merged."""
     task = prompts.OWNED_TASK.format(title=title, team=team, documents=documents)
-    with ThreadPoolExecutor(OWNED_READINGS) as pool:
-        readings = list(pool.map(lambda _: owned_once(task), range(OWNED_READINGS)))
-    return written([item for items in readings for item in items], documents)
-
-
-def owned_once(task: str) -> list[Item]:
-    """One reading of the documents' own results; none if the call fails."""
-    try:
-        return llm.complete([{"role": "user", "content": task}], Owned).items
-    except (*llm.FAILED, ValidationError) as error:
-        log.warning("introduction: the documents' own results not read (%r)", error)
-        return []
+    failure = "introduction: the documents' own results not read"
+    readings = in_parallel(lambda _: llm.attempt(task, Owned, failure), range(OWNED_READINGS))
+    return written([item for reading in readings if reading for item in reading.items], documents)
 
 
 def verified(items: list[Item], material: str, overview: Overview, seen: dict[str, dict] | None = None) -> list[Output]:
@@ -160,11 +152,8 @@ def listed_publications(seen: dict[str, dict], title: str) -> tuple[list[Item], 
 def papers_on(url: str, text: str, title: str) -> list[Paper]:
     """The project's publications on one part of a list; none if the call fails."""
     task = prompts.LISTS_TASK.format(title=title, pages=f"# {url}\n{text}")
-    try:
-        return llm.complete([{"role": "user", "content": task}], Listing).papers
-    except (*llm.FAILED, ValidationError) as error:
-        log.warning("introduction: part of the publication list %s not read (%r)", url, error)
-        return []
+    listing = llm.attempt(task, Listing, f"introduction: part of the publication list {url} not read")
+    return listing.papers if listing else []
 
 
 def judged(items: list[Item], pages: dict[str, str], title: str, material: str) -> list[Item]:

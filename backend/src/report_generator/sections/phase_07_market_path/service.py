@@ -176,7 +176,10 @@ def requote(pick: Pick, seen: dict[str, dict], read: dict[str, dict]) -> Pick:
         return pick
     page = read[pick.url]["content"][: web.READ_CHARS]
     task = prompts.REQUOTE_TASK.format(name=pick.name, does=pick.does, page=page)
-    quote = llm.complete([{"role": "user", "content": task}], Requote).quote.strip()
+    answer = llm.attempt(task, Requote, f"market path: {pick.name!r} not quoted again")
+    if answer is None:
+        return pick
+    quote = answer.quote.strip()
     log.info("market path: quoted %r again from its page: %r instead of %r", pick.name, quote, pick.quote)
     return pick.model_copy(update={"quote": quote}) if quote else pick
 

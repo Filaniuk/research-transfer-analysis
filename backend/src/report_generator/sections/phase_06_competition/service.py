@@ -138,12 +138,9 @@ def rivals(context: Context) -> list[str]:
     """The competitors the project's documents name."""
     documents = separate_pages(context.documents)
     task = prompts.RIVALS_TASK.format(documents=within_budget(context.documents, TOPIC))
-    try:
-        names = llm.complete([{"role": "user", "content": task}], Rivals, thinking=False, temperature=TEMPERATURE).names
-    except (*llm.FAILED, ValidationError) as error:
-        log.warning("competition: the competitors the documents name not read (%r)", error)
-        return []
-    return written(names, documents)
+    failure = "competition: the competitors the documents name not read"
+    answer = llm.attempt(task, Rivals, failure, thinking=False, temperature=TEMPERATURE)
+    return written(answer.names, documents) if answer else []
 
 
 def discovered(competitor: Competitor, seen: dict[str, dict], core: list[Feature], asset: str) -> Lead:
@@ -174,13 +171,9 @@ def discovered(competitor: Competitor, seen: dict[str, dict], core: list[Feature
 def stated(name: str, offer: str, batch: list[Source]) -> list[str]:
     """The capabilities the texts state; none if the call fails."""
     task = prompts.CAPABILITIES_TASK.format(name=name, offer=offer, texts=joined(batch))
-    try:
-        return llm.complete(
-            [{"role": "user", "content": task}], Capabilities, thinking=False, temperature=TEMPERATURE
-        ).capabilities
-    except (*llm.FAILED, ValidationError) as error:
-        log.warning("competition: capabilities of %r not listed for %d pages (%r)", name, len(batch), error)
-        return []
+    failure = f"competition: capabilities of {name!r} not listed for {len(batch)} pages"
+    answer = llm.attempt(task, Capabilities, failure, thinking=False, temperature=TEMPERATURE)
+    return answer.capabilities if answer else []
 
 
 def market_features(
@@ -233,7 +226,8 @@ def planned(competitor: Competitor, features: list[Feature], listed: list[str]) 
     task = prompts.PLAN_TASK.format(
         name=competitor.name, pages=MAX_PAGES, features=numbered(features), listed="\n".join(listed)
     )
-    plan = llm.complete([{"role": "user", "content": task}], Plan, thinking=False, temperature=TEMPERATURE)
+    failure = f"competition: {competitor.name!r}: no reading plan, its first pages are read"
+    plan = llm.attempt(task, Plan, failure, thinking=False, temperature=TEMPERATURE) or Plan(urls=listed)
     if unlisted := [url for url in plan.urls if url not in listed]:
         log.debug("competition: %r: left out planned pages not in the list: %s", competitor.name, unlisted)
     urls = [url for url in plan.urls if url in listed]

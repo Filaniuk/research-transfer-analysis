@@ -337,3 +337,14 @@ def test_condense_rewrites_only_the_texts_that_are_too_long(monkeypatch):
 
     assert service.condense([("Kurz", 3), ("Ein viel zu langer Satz hier", 3)]) == ["Kurz", "Ein kurzer Satz"]
     assert service.condense([("Kurz", 3)]) == ["Kurz"]
+
+
+def test_a_failed_attempt_is_logged_and_gives_nothing(monkeypatch, caplog):
+    def complete(messages, schema, **options):
+        assert (messages, options) == ([{"role": "user", "content": "hi"}], {"thinking": False})
+        raise TimeoutError("no complete reply within 300 s")
+
+    monkeypatch.setattr(service, "complete", complete)
+
+    assert service.attempt("hi", Answer, "links not checked", thinking=False) is None
+    assert "links not checked (TimeoutError('no complete reply within 300 s'))" in caplog.messages

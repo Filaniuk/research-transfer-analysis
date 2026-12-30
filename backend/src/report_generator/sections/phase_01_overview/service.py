@@ -170,11 +170,8 @@ def build(context: Context, report: Report) -> Overview:
 def authors(project: str, material: str) -> list[Person]:
     """Everyone the documents name; none if the call fails."""
     task = prompts.TEAM_TASK.format(project=project, documents=material)
-    try:
-        return llm.complete([{"role": "user", "content": task}], Team, thinking=False).people
-    except (*llm.FAILED, ValidationError) as error:
-        log.warning("overview: no authors from the documents (%r)", error)
-        return []
+    team = llm.attempt(task, Team, "overview: no authors from the documents", thinking=False)
+    return team.people if team else []
 
 
 def colleagues(project: str, overview: Overview, url: str | None, page: str) -> tuple[list[Person], dict[str, dict]]:
@@ -204,11 +201,10 @@ def researching(people: list[Person], project: str, texts: list[str]) -> list[Pe
         for number, it in enumerate(people, 1)
     )
     task = prompts.RESEARCHERS_TASK.format(project=project, people=listed)
-    try:
-        rejected = set(llm.complete([{"role": "user", "content": task}], Rejected).numbers)
-    except (*llm.FAILED, ValidationError) as error:
-        log.warning("overview: the researchers not checked (%r)", error)
+    answer = llm.attempt(task, Rejected, "overview: the researchers not checked")
+    if answer is None:
         return people
+    rejected = set(answer.numbers)
     for number, it in enumerate(people, 1):
         if number in rejected:
             log.info("overview: dropped %s, no researcher by the passage naming them", it.name)

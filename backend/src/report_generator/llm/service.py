@@ -8,7 +8,7 @@ import httpx2
 import openai
 from openai import OpenAI, Timeout
 from openai.types.chat import ChatCompletionMessage
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from report_generator import config
 from report_generator.llm import prompts
@@ -94,6 +94,16 @@ def complete[T: BaseModel](
             {"role": "user", "content": prompts.CORRECTION_PROMPT.format(error=result)},
         ]
     raise result
+
+
+def attempt[T: BaseModel](task: str | list[dict], schema: type[T], failure: str, **options) -> T | None:
+    """complete(), but a failed call is logged and gives None."""
+    messages = [{"role": "user", "content": task}] if isinstance(task, str) else task
+    try:
+        return complete(messages, schema, **options)
+    except (*FAILED, ValidationError) as error:
+        log.warning("%s (%r)", failure, error)
+        return None
 
 
 def reply(messages: list[dict], model: str, label: str, **options) -> ChatCompletionMessage:

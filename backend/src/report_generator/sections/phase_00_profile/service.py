@@ -1,7 +1,5 @@
 import logging
 
-from pydantic import ValidationError
-
 from report_generator.context.schemas import Context
 from report_generator.llm import service as llm
 from report_generator.llm import web
@@ -94,11 +92,10 @@ def understood(context: Context, profile: Profile, name: str, page: str, materia
         page=page or "(none)",
         documents=within_budget(own_documents(context, profile), CONCEPT_TOPIC),
     )
-    try:
-        concept = grounded(llm.complete([{"role": "user", "content": task}], Concept), material)
-    except (*llm.FAILED, ValidationError) as error:
-        log.warning("profile: no concept of the project (%r)", error)
+    answer = llm.attempt(task, Concept, "profile: no concept of the project")
+    if answer is None:
         return None
+    concept = grounded(answer, material)
     if lacking := missing(concept, profile.facts):
         log.info("profile: no concept part of %s, searching the web", ", ".join(lacking))
         task = prompts.CONCEPT_WEB_TASK.format(
