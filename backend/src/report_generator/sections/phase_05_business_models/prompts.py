@@ -70,14 +70,17 @@ e.g. onboarding included in a complete solution. Wrong, because these are one mo
 - 'Schulung und Einweisung' as a model: training without the asset.
 
 - categories: the 6 to 10 business models that fit this asset and its field best, together covering how it can earn
-  money. The first is always software customers use themselves, e.g. an app or an online platform, often with
-  artificial intelligence built on the asset; today a main way to earn money with research results. Each clearly
+  money, the best fitting first. Decide yourself which ones fit. Ideas to weigh, none of them required: software
+  customers use themselves, sold as a licence or subscription; the product as a service, where the team runs it and
+  customers pay for the result; services such as studies, inspections or adaptations done with the asset; a licence
+  for manufacturers who build it into their own products; selling data, a device or a component; running it together
+  with a partner. Leave out what does not suit the asset and add what this field uses instead. Each clearly
   distinct in what the customer gets or who does the work; no category may be part of another, e.g. training that a
-  complete solution already includes. Only one category is software the customer uses itself. name: a label of 1 to 3
-  plain German words that names the offer, named for this field, e.g. 'Prüfsoftware im Abo', never a sentence such
-  as 'Kunden nutzen Software'.
-- models: exactly 4 different categories with the strongest potential for this asset, always including the first,
-  software, rated as fairly as the others. category: its number in your list.
+  complete solution already includes. At most one category is software the customer uses itself. name: a label of 1
+  to 3 plain German words that names the offer, named for this field, e.g. 'Prüfsoftware im Abo', never a sentence
+  such as 'Kunden nutzen Software'.
+- models: exactly 4 different categories with the strongest potential for this asset, whichever they are, none
+  preferred because of its kind. category: its number in your list.
   meaning: what the customer gets, how they get to the core asset and who does the work, clear on its own and
   clearly different from the other options, at most 20 words, e.g. 'Kunden nutzen die Software selbst im Browser'
   or 'Das Team prüft mit dem System und liefert den Bericht'. payer: who pays, a concrete customer group, 1 to 6

@@ -248,13 +248,13 @@ def test_the_core_asset_and_the_models_are_chosen_with_how_the_project_works_as_
     assert "What is new: damage photos update the bridge model" in tasks[1]
 
 
-def test_business_models_answer_may_name_its_own_categories_and_rate_any_of_them_with_software():
+def test_business_models_answer_may_name_its_own_categories_and_rate_any_of_them():
     categories = [*WAYS, Category(name="Geräteverkauf"), Category(name="Prüfsiegel")]
-    models = [*four()[:3], model(8, (2, 2, 2, 2, 2))]
+    models = [*four()[1:], model(8, (2, 2, 2, 2, 2))]
 
     answer = Models.model_validate({"categories": dump(categories), "models": dump(models)})
 
-    assert [it.category for it in answer.models] == [1, 2, 3, 8]
+    assert [it.category for it in answer.models] == [2, 3, 4, 8]
 
 
 @pytest.mark.parametrize(
@@ -265,10 +265,9 @@ def test_business_models_answer_may_name_its_own_categories_and_rate_any_of_them
         ("models", four()[:3]),
         ("models", [*four()[:3], model(3, (2, 2, 2, 2, 2))]),
         ("models", [*four()[:3], model(7, (2, 2, 2, 2, 2))]),
-        ("models", [*four()[1:], model(5, (2, 2, 2, 2, 2))]),
     ],
 )
-def test_business_models_answer_needs_6_to_10_categories_and_four_different_models_including_software(field, value):
+def test_business_models_answer_needs_6_to_10_categories_and_four_different_models(field, value):
     answer = {"categories": dump(WAYS), "models": dump(four()), field: dump(value)}
 
     with pytest.raises(ValidationError):

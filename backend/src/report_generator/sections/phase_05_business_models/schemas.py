@@ -45,18 +45,18 @@ class Model(BaseModel):
 
 
 class Models(BaseModel):
-    categories: list[Category] = Field(description="The 6 to 10 business models that fit this research, software first")
-    models: list[Model] = Field(description="4 different categories with the strongest potential, always the first")
+    categories: list[Category] = Field(description="The 6 to 10 business models that fit this research, best first")
+    models: list[Model] = Field(description="4 different categories with the strongest potential")
     glossary: list[Term] = Field([], description="At most 3 terms the texts could not avoid")
 
     @model_validator(mode="after")
     def comparable(self) -> "Models":
-        """Checks that 6 to 10 models are listed and 4 rated, software among them."""
+        """Checks that 6 to 10 models are listed and 4 different ones rated."""
         if not 6 <= len(self.categories) <= 10:
             raise ValueError(f"name 6 to 10 business models, not {len(self.categories)}")
         rated = {model.category for model in self.models if 1 <= model.category <= len(self.categories)}
-        if len(rated) < 4 or 1 not in rated:
-            raise ValueError("rate 4 different categories of your list, always the first, software")
+        if len(rated) < 4:
+            raise ValueError("rate 4 different categories of your list")
         return self
 
 
