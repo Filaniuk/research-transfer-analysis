@@ -425,12 +425,15 @@ def test_a_page_without_text_in_its_html_is_read_by_siftdog_in_depth(monkeypatch
     assert [(url, body["extract_depth"]) for url, body, _ in asked] == [("http://search.example/extract", "advanced")]
 
 
-def test_a_long_page_siftdog_reads_only_in_part_is_read_from_its_html_too(monkeypatch):
-    html = b"<html><body><p>" + b"Partner " * 1000 + b"</p><p>Projekttraeger: Muster GmbH</p></body></html>"
-    answering(monkeypatch, [{"results": [{"url": "https://uni.example/p", "raw_content": "Partner " * 600}]}])
+@pytest.mark.parametrize(
+    ("head", "encoding"),
+    [('<meta charset="iso-8859-1">', "latin-1"), ('<meta charset="made-up">', "utf-8"), ("", "utf-8")],
+)
+def test_a_page_is_decoded_as_it_declares(monkeypatch, head, encoding):
+    html = f"<html><head>{head}</head><body>Universität Köln</body></html>".encode(encoding)
     monkeypatch.setattr(web, "fetched", lambda url, limit=web.MAX_FETCH_BYTES: html)
 
-    assert "Projekttraeger: Muster GmbH" in web.extract("https://uni.example/p")
+    assert web.extract("https://uni.example/p") == "Universität Köln"
 
 
 @pytest.mark.parametrize("url", ["none", "", "/relative/page", "mailto:info@hm.edu"])

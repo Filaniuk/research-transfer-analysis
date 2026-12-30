@@ -39,6 +39,7 @@ REFUSED = {401, 403, 429}
 LOCATION = re.compile(r"<loc>\s*([^<\s]+)\s*</loc>")
 DECLARED = re.compile(r"^\s*sitemap:\s*(\S+)", re.IGNORECASE | re.MULTILINE)
 LINK = re.compile(r"\]\((https?://[^\s)]+)")
+CHARSET = re.compile(rb"<meta[^>]+charset=[\"']?([\w-]+)", re.IGNORECASE)
 IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
 NOT_A_PAGE = re.compile(
     r"\.(?:jpe?g|png|gif|svg|webp|ico|bmp|tiff?|css|js|json|xml|mp[34]|m4a|wav|avi|mov|webm|zip|gz|rar|7z|exe|dmg|woff2?)$",
@@ -299,7 +300,14 @@ def html_page(url: str) -> str:
     except (OSError, ValueError) as error:
         log.info("web: could not download %s: %s", url, error)
         return ""
-    return "" if data.startswith(b"%PDF") else html_text(data.decode("utf-8", "replace"))
+    if data.startswith(b"%PDF"):
+        return ""
+    declared = CHARSET.search(data)
+    try:
+        page = data.decode(declared[1].decode() if declared else "utf-8", "replace")
+    except LookupError:
+        page = data.decode("utf-8", "replace")
+    return html_text(page)
 
 
 def read_pdf(url: str) -> str:
