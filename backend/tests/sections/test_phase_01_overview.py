@@ -26,6 +26,7 @@ from report_generator.sections.phase_01_overview.utils import (
     full_name,
     hosting,
     institution_by_email,
+    job,
     known_institutions,
     known_people,
     mentions,
@@ -779,6 +780,16 @@ def test_a_long_affiliation_becomes_the_listed_institution_whose_web_domain_the_
     clinic = Institution(name="Charité", page="https://www.charite.de")
     denkel = Person(name="L. Denkel", institution=hm.name, email="l.denkel@charite.de")
     assert institution_by_email(denkel, [hm, clinic]) == clinic.name
+
+
+def test_a_placeholder_or_a_role_in_the_project_is_no_position():
+    empty = ["Not stated", "nicht angegeben", "Prof. Dr.", "", None]
+    roles = ["Projektleitung", "Projektleiterin", "Teammitglied", "Vertreter", "Researcher"]
+    roles += ["Projektleitung (laut Projektseite)", "https://lab.example/229960"]
+
+    assert [job(it) for it in [*empty, *roles]] == [None] * 12
+    assert job("Wissenschaftlicher Mitarbeiter") == "Wissenschaftlicher Mitarbeiter"
+    assert job("Professor of Machine Learning") == "Professor of Machine Learning"
 
 
 def test_a_person_works_at_an_institution_also_named_shorter_than_its_row():

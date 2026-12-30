@@ -9,7 +9,9 @@ from report_generator.llm.utils import TAG, host
 from report_generator.sections.phase_01_overview.schemas import Institution, Kpi, Person
 from report_generator.sections.utils import (
     ANCHOR,
+    NOTHING,
     PARTICLES,
+    REFERENCE,
     ascii_folded,
     name_pattern,
     plain,
@@ -40,6 +42,11 @@ PERIOD = re.compile(r"\d{2}/\d{4} – \d{2}/\d{4}")
 DATE = re.compile(r"(?:\b\d{1,2}\.)?(\d{1,2})[./](\d{4})")
 RANGE = re.compile(r"(?:\b\d{1,2}\.)?\d{1,2}[./]\d{4}\s*(?:-|–|bis)\s*(?:\d{1,2}\.)?\d{1,2}[./]\d{4}")
 EMAIL = re.compile(r"[^@\s/]+@[^@\s/]+\.[a-z]{2,}", re.IGNORECASE)
+PROJECT_ROLE = re.compile(
+    r"(?:projekt|project|team)[\s-]?(?:leit\w+|lead\w*|manager\w*|mitglied\w*|member)|vertreter\w*|representative"
+    r"|researcher|forscher\w*|wissenschaftler\w*|scientist",
+    re.IGNORECASE,
+)
 PLACEHOLDERS = {"none", "null", "n/a", "keine", "unknown", "-"}
 NUMBERS = dict(
     zip("ein eins eine zwei drei vier fünf sechs sieben acht neun zehn elf zwölf".split(), [1, 1, 1, *range(2, 13)])
@@ -142,6 +149,12 @@ def official(url: str, website: str | None, funders: list[str]) -> bool:
 
 def named(name: str, text: str) -> bool:
     return bool(words(name)) and all(word in text for word in words(name))
+
+
+def job(position: str | None) -> str | None:
+    """The position, unless it is a title, a placeholder, a link or only a role in the project."""
+    said = REFERENCE.sub("", untitled(position or ""))
+    return None if NOTHING.fullmatch(said) or PROJECT_ROLE.fullmatch(said) or "://" in said else position
 
 
 def natural(name: str) -> bool:

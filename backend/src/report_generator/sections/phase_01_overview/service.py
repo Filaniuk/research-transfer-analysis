@@ -37,6 +37,7 @@ from report_generator.sections.phase_01_overview.utils import (
     hosting,
     institution_by_email,
     institutional,
+    job,
     known_institutions,
     known_people,
     mentions,
@@ -153,6 +154,7 @@ def build(context: Context, report: Report) -> Overview:
     overview.researchers = related_ones[:MAX_RESEARCHERS]
     for person in [*overview.leads, *overview.researchers]:
         person.name = full_name(person.name, documents) or person.name
+        person.position = job(person.position)
         mine = words(person.institution or "")
         person.institution = next((it.name for it in institutions if works_at(mine, it)), None) or person.institution
     stated = [

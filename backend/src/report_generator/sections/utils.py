@@ -41,6 +41,12 @@ ANCHOR = re.compile(r"<a\s[^>]*?href=[\"']([^\"']+)[\"'][^>]*>(.*?)</a>", re.IGN
 ARXIV = re.compile(r"(?:ar5iv\.labs\.)?arxiv\.org/(?:pdf|html)/([^/?#]+?)(?:\.pdf)?$")
 COOKIE_ERROR = re.compile(r"\?[^#]*cookies_not_supported[^#]*")
 ELLIPSIS = re.compile(r"…|\.\.\.")
+NOTHING = re.compile(
+    r"\W*(?:0|none|null|n/?a|k\.? ?a|empty|leer|keine?|unbekannt|unklar|unknown"
+    r"|(?:keine?|nicht|not|no) (?:angaben?|bekannt|angegeben|genannt|stated|specified|known|information|found)\b.*"
+    r"|(?:\w+ ){1,3}(?:nicht|not) (?:ersichtlich|erkennbar|bekannt|angegeben|genannt|stated|specified|known|found))?\W*",
+    re.IGNORECASE | re.DOTALL,
+)
 REFERENCE = re.compile(r"\s*\([^()]*\)\s*$")
 
 
