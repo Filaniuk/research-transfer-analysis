@@ -58,7 +58,12 @@
     linebreak()
     text(size: size, weight: "bold", item.title)
   }
-  let fits(size) = measure(block(width: width - 2 * inset, titled(size))).height <= height - 2 * inset
+  // a term with a footnote mark does not hyphenate
+  let explained-words = item.title.split().filter(word => item.terms.any(term => word.contains(term)))
+  let whole(size) = explained-words.all(word => {
+    measure(text(font: sans, size: size, weight: "bold", word)).width + 0.6em.to-absolute() <= width - 2 * inset
+  })
+  let fits(size) = whole(size) and measure(block(width: width - 2 * inset, titled(size))).height <= height - 2 * inset
   let largest = small + 0.5pt * (item.weight - 1)
   let sizes = (largest, 9pt, 8.5pt, 8pt, 7.5pt, 7pt, 6.5pt, 6pt, 5.5pt).filter(size => size <= largest)
   let size = sizes.find(fits)
@@ -80,10 +85,12 @@
 #let problem-map(it, text-labels) = layout(size => {
   let height = 5.5cm
   let gap = 12pt
+  let terms = it.glossary.map(entry => entry.term)
   let problems = it.problems.enumerate().map(((index, p)) => (
     weight: p.severity,
     mark: str(index + 1),
     title: p.title,
+    terms: terms,
     fill: status-colors.at(p.status),
     ink: white,
     stroke: none,
@@ -92,6 +99,7 @@
     weight: r.severity,
     mark: numbering("A", index + 1),
     title: r.title,
+    terms: terms,
     fill: risk-fill,
     ink: risk-color.darken(30%),
     stroke: risk-stroke,
@@ -99,8 +107,9 @@
   let zones = ((text-labels.current-problems, problems), (text-labels.risks, risks)).filter(zone => zone.at(1).len() > 0)
   let weight(items) = items.map(it => it.weight).sum()
   let total = zones.map(zone => weight(zone.at(1))).sum()
-  let widths = zones.map(zone => (size.width - gap * (zones.len() - 1)) * weight(zone.at(1)) / total)
-  // largest first for squarify, marks keep the list order
+  let free = size.width - gap * (zones.len() - 1)
+  let last = calc.max(free * weight(zones.last().at(1)) / total, measure(label(text-labels.risks)).width + 1pt)
+  let widths = if zones.len() > 1 { (free - last, last) } else { (free,) }
   let draw(items, width) = {
     let order = range(items.len()).sorted(key: index => -items.at(index).weight)
     let rects = squarify(order.map(index => items.at(index).weight), width / 1pt, height / 1pt)
