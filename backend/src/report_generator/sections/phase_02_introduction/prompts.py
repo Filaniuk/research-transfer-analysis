@@ -46,6 +46,24 @@ the texts.
 # Documents
 {documents}"""
 
+STATUS_TASK = """Write the current state of the research project "{title}" ({subtitle}, duration {period}) for a German
+research report for a general audience. {tense} Write in the third person, never 'wir', without links.
+
+- sentences: what the project has reached so far and what it works on now, in 1 or 2 short, plain German sentences, at
+  most 40 words in total. The checked results below stand right after it in the report, so it must fit them: name what
+  the most important ones are and show, in plain words instead of their titles, and never say that there are no
+  results, publications or software if the list holds some. If the list is empty and the sources state no results,
+  say so. Only what the draft, the results and the fact sheet state, never your own knowledge.
+
+# Draft, written before the results were checked
+{draft}
+
+# Checked results
+{results}
+
+# Project fact sheet
+{profile}"""
+
 PUBLICATIONS = "publications"
 OTHERS = "datasets, software, prototypes, awards and patents"
 

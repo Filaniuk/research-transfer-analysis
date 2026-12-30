@@ -19,6 +19,7 @@ from report_generator.sections.phase_02_introduction.schemas import (
     Paper,
     Results,
     Stakeholders,
+    State,
     Step,
     Verdict,
     Verdicts,
@@ -75,6 +76,8 @@ def condense(monkeypatch):
         service.llm, "condense", lambda texts: [" ".join(text.split()[:words]) for text, words in texts]
     )
     monkeypatch.setattr(service.llm, "complete", offline)
+    monkeypatch.setattr(service.web, "gather", lambda queries, results: {})
+    monkeypatch.setattr(service.web, "opened", lambda url: "")
 
 
 def judge(monkeypatch, verdicts: list[Verdict], owned: Owned | None = None) -> list[str]:
@@ -84,6 +87,8 @@ def judge(monkeypatch, verdicts: list[Verdict], owned: Owned | None = None) -> l
     def complete(messages, schema, **_):
         if schema is Owned:
             return owned or Owned()
+        if schema is State:
+            return State(sentences="Erste Kerne sind veröffentlicht. [https://dare-riscv.eu/plan]")
         assert schema is Verdicts
         tasks.append(messages[0]["content"])
         return Verdicts(verdicts=verdicts)
@@ -190,7 +195,7 @@ def test_introduction_is_cut_to_the_short_values_the_page_needs(monkeypatch):
     assert "beneficiaries" not in fields
     assert "stakeholders" in fields
     assert introduction.logic.problem.endswith("ab und will das möglichst")
-    assert introduction.status == "Die Dokumente nennen bisher keine Ergebnisse, nur Pläne."
+    assert introduction.status == "Erste Kerne sind veröffentlicht."
     [chiplets] = introduction.glossary
     assert (chiplets.term, chiplets.explanation) == (
         "Chiplets",
@@ -222,11 +227,17 @@ def test_an_ended_project_is_described_in_the_past_tense(monkeypatch):
         return (Results() if schema is Results else Introduction(summary="S", logic=LOGIC, status="S")), {}
 
     monkeypatch.setattr(service.web, "research", research)
-    monkeypatch.setattr(service.llm, "complete", lambda messages, schema, **_: Owned())
+
+    def complete(messages, schema, **_):
+        tasks[schema] = messages[0]["content"]
+        return Owned() if schema is Owned else State(sentences="S")
+
+    monkeypatch.setattr(service.llm, "complete", complete)
 
     service.build(CONTEXT, Report(overview=ENDED, profile=PROFILE))
 
     assert "past tense" in tasks[Introduction]
+    assert "past tense" in tasks[State]
 
 
 def test_the_documents_own_results_keep_only_names_and_links_the_documents_hold():
@@ -825,3 +836,25 @@ def test_a_title_that_starts_in_its_middle_gets_its_beginning_from_the_documents
 
     assert whole == "Memilio – a modular epidemics simulation software for multi-scale models"
     assert phase_utils.completed("software for something else", text) == "software for something else"
+
+
+def test_the_state_is_written_again_with_the_checked_results_and_stays_a_draft_if_that_fails(monkeypatch):
+    items = [Item(kind="software", name="VEX", about="Offener Kern"), Item(kind="patents", name="Takt", planned=True)]
+    introduction = Introduction(
+        summary="S", logic=LOGIC, status="Noch keine Ergebnisse.", outputs=[Output(kind="software", items=items)]
+    )
+    project = {"title": "DARE", "subtitle": "s", "period": "unknown", "profile": "facts", "documents": "d"}
+    asked = []
+
+    def complete(messages, schema):
+        asked.append(messages[0]["content"])
+        if len(asked) > 1:
+            raise TimeoutError("no complete reply within 300 s")
+        return State(sentences="Ein offener Kern ist veröffentlicht.")
+
+    monkeypatch.setattr(service.llm, "complete", complete)
+
+    assert service.current(introduction, project, "t") == "Ein offener Kern ist veröffentlicht."
+    assert "Noch keine Ergebnisse." in asked[0]
+    assert "- software: VEX (Offener Kern)\n- software: Takt, planned\n" in asked[0]
+    assert service.current(introduction, project, "t") == "Noch keine Ergebnisse."

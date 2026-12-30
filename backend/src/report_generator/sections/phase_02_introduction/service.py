@@ -18,6 +18,7 @@ from report_generator.sections.phase_02_introduction.schemas import (
     Owned,
     Paper,
     Results,
+    State,
     Verdict,
     Verdicts,
 )
@@ -115,7 +116,20 @@ def build(context: Context, report: Report) -> Introduction:
     searched = tied([item for results, _ in found_outputs for item in results.items], budgeted, overview, others)
     items = [*owned.result(), *searched, *found]
     introduction.outputs = verified(items, "\n".join([material, *lists.values()]), overview, everything, about)
+    introduction.status = current(introduction, project, tense)
     return tidy(introduction, material, overview.title)
+
+
+def current(introduction: Introduction, project: dict[str, str], tense: str) -> str:
+    """The project's state written again with its checked results; the draft if that fails."""
+    results = "\n".join(
+        f"- {output.kind}: {item.name}" + (f" ({item.about})" if item.about else "") + (", planned" * item.planned)
+        for output in introduction.outputs
+        for item in output.items
+    )
+    task = prompts.STATUS_TASK.format(**project, tense=tense, draft=introduction.status, results=results or "none")
+    answer = llm.attempt(task, State, "introduction: the state not written again with the results")
+    return answer and answer.sentences.strip() or introduction.status
 
 
 def documented(documents: str, team: str, title: str) -> list[Item]:

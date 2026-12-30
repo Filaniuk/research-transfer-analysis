@@ -100,6 +100,11 @@ class Verdicts(BaseModel):
     verdicts: list[Verdict] = Field([], description="One per result")
 
 
+class State(BaseModel):
+    # a field named 'status' was answered with 'success'
+    sentences: str = Field(description="The current state of the project in 1 or 2 short, plain German sentences")
+
+
 class Introduction(BaseModel):
     model_config = ConfigDict(json_schema_extra=all_required)
 
