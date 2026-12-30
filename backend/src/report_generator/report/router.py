@@ -19,11 +19,13 @@ def get_report_status(context_id: str) -> ReportDetails:
 
 
 @router.post(REPORT, status_code=202)
-def create_report(context_id: str, background: BackgroundTasks, fresh: bool = False) -> ReportDetails:
+def create_report(
+    context_id: str, background: BackgroundTasks, fresh: bool = False, rerun_last_phase: bool = False
+) -> ReportDetails:
     context = get_context(context_id)
     if context.context_status != "done":
         raise HTTPException(409, "context is not done")
-    if not service.claim(context_id, fresh):
+    if not service.claim(context_id, fresh, rerun_last_phase):
         raise HTTPException(409, "a report is still processing")
     background.add_task(service.process_report, context_id, fresh)
     return service.details(context)

@@ -38,7 +38,9 @@ Create a report based on the processed context.
 | Endpoint | In | Name | Required | Value |
 |---|---|---|---|---|
 | `POST /contexts/{id}/report` | query | `fresh` | no (default) | `true` builds report from scratch using the same context |
+| `POST /contexts/{id}/report` | query | `rerun_last_phase` | no | `true` builds the last finished section again, then any missing ones; default `false` |
 
+Without either, a report continues after its last finished section.
 
 ## Example
 

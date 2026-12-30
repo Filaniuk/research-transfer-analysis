@@ -75,6 +75,22 @@ def test_a_failed_or_interrupted_report_shows_its_error_and_can_start_again(tmp_
     assert [it["status"] for it in client.post(f"{url}?fresh=true").json()["phases"]] == ["processing"]
 
 
+def test_the_last_phase_is_rerun_on_request_but_never_while_a_report_is_processing(tmp_path, monkeypatch):
+    client, url, context_id = stored_context(tmp_path, monkeypatch)
+    monkeypatch.setattr(service, "build", lambda context_id, fresh: None)
+    service.save(context_id, REPORT.model_copy(update={"profile": Profile()}))
+
+    def started(query=""):
+        return [phase["status"] for phase in client.post(url + query).json()["phases"]]
+
+    contexts.update(context_id, report_status="processing")
+    assert client.post(f"{url}?rerun_last_phase=true").status_code == 409
+    contexts.update(context_id, report_status="done")
+
+    assert started() == ["done", "done", "processing"]
+    assert started("?rerun_last_phase=true") == ["done", "processing"]
+
+
 def test_contexts_and_reports_are_listed_apart(tmp_path, monkeypatch):
     client, _, context_id = stored_context(tmp_path, monkeypatch)
     contexts.update(context_id, user_text_json="[12]")

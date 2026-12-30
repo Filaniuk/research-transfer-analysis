@@ -13,8 +13,8 @@ from report_generator.sections import engine
 log = logging.getLogger(__name__)
 
 
-def claim(context_id: str, fresh: bool = False) -> bool:
-    """Marks the report as processing, unless any report already is; fresh drops the saved one."""
+def claim(context_id: str, fresh: bool = False, rerun_last_phase: bool = False) -> bool:
+    """Marks the report as processing, unless any already is; drops the saved one or only its last section."""
     with db.transaction() as connection:
         cursor = connection.execute(
             "UPDATE contexts SET report_status = 'processing', report_error = NULL,"
@@ -22,7 +22,10 @@ def claim(context_id: str, fresh: bool = False) -> bool:
             " WHERE id = ? AND NOT EXISTS (SELECT 1 FROM contexts WHERE report_status = 'processing')",
             (fresh, context_id),
         )
-    return cursor.rowcount == 1
+    claimed = cursor.rowcount == 1
+    if claimed and rerun_last_phase:
+        drop(context_id)
+    return claimed
 
 
 def status(context_id: str) -> tuple[str | None, str | None]:
@@ -118,7 +121,7 @@ def build(context_id: str, fresh: bool = False, phase: int | None = None, rerun:
     if fresh or context.project_url and context.project_page is None:
         contexts.read_pages(context)
     if rerun and phase is not None:
-        drop(context_id, list(engine.SECTIONS)[phase:])
+        drop(context_id, phase)
     report = (None if fresh else saved(context_id)) or Report()
     engine.run(context, report, lambda report: save(context_id, report), phase)
     log.info("report: sections saved")
@@ -135,13 +138,14 @@ def saved(context_id: str) -> Report | None:
         return None
 
 
-def drop(context_id: str, fields: list[str]) -> None:
-    """Removes these sections from the saved state."""
+def drop(context_id: str, first: int | None = None) -> None:
+    """Removes the sections from phase first on, or else the last saved one, with their build times."""
     with db.transaction() as connection:
         row = connection.execute("SELECT report_state_json FROM contexts WHERE id = ?", (context_id,)).fetchone()
     if row and row["report_state_json"]:
         state = json.loads(row["report_state_json"])
-        for field in fields:
+        done = [name for name in engine.SECTIONS if state.get(name) is not None]
+        for field in done[-1:] if first is None else list(engine.SECTIONS)[first:]:
             state.pop(field, None)
             state.get("seconds", {}).pop(field, None)
         contexts.update(context_id, report_state_json=json.dumps(state))

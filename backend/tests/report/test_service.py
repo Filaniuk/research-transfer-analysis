@@ -126,6 +126,23 @@ def test_rerunning_the_last_phase_builds_it_again_drops_the_later_ones_and_keeps
     assert service.saved("c1") == report
 
 
+def test_rerunning_without_a_phase_builds_the_last_saved_section_again_and_then_the_missing_ones(tmp_path, monkeypatch):
+    stored_context(tmp_path, monkeypatch)
+    runs = []
+    three_sections(monkeypatch, runs)
+    service.build("c1")
+
+    assert service.claim("c1", rerun_last_phase=True)
+    service.process_report("c1")
+    assert runs == [0, 1, 2, 2]
+
+    service.drop("c1", 2)
+    assert service.claim("c1", rerun_last_phase=True)
+    service.process_report("c1")
+    assert runs == [0, 1, 2, 2, 1, 2]
+    assert service.status("c1") == ("done", None)
+
+
 def test_build_times_stay_on_resume_and_go_with_the_sections_a_rerun_drops(tmp_path, monkeypatch):
     stored_context(tmp_path, monkeypatch)
     three_sections(monkeypatch, [])
