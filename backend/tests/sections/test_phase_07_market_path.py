@@ -700,6 +700,21 @@ def test_a_public_body_is_checked_against_the_product(monkeypatch):
     assert "supports only one field" in asked[-1]
 
 
+def test_a_renamed_ministry_gets_its_current_name_and_is_still_known_as_the_projects_funder():
+    seen = {
+        "https://www.bmbf.example/": {"title": "BMBF", "content": "Das BMBF fördert Ausgründungen aus Hochschulen."},
+        "https://www.bmwk.example/": {"title": "BMWK", "content": "Das BMWK fördert Gründungen mit EXIST."},
+    }
+    picks = [
+        pick("BMBF", "https://www.bmbf.example/", "DE", "Das BMBF fördert Ausgründungen", "organisation"),
+        pick("BMWK", "https://www.bmwk.example/", "DE", "Das BMWK fördert Gründungen", "organisation"),
+    ]
+    funder = "Bundesministerium für Forschung, Technologie und Raumfahrt (BMFTR)"
+
+    assert [it.name for it in kept(picks, seen, PUBLIC, 5)] == ["BMFTR", "BMWE"]
+    assert [it.name for it in kept(picks, seen, PUBLIC, 5, skip={funder})] == ["BMWE"]
+
+
 def test_a_quote_counts_on_the_own_page_read_in_full_but_that_page_does_not_make_its_link_shown():
     seen = {"https://news.example/a": {"title": "News", "content": "Siehe https://www.exist.example/ für mehr."}}
     read = {

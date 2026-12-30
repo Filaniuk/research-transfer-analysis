@@ -48,6 +48,12 @@ GENERIC = (
     | set("deutschland germany france italia españa europa europe".split())
 )
 FUND = {"fund", "fonds"}
+RENAMED = {
+    "bmbf": "BMFTR",
+    "bundesministeriumfürbildungundforschung": "BMFTR",
+    "bmwk": "BMWE",
+    "bundesministeriumfürwirtschaftundklimaschutz": "BMWE",
+}
 FILLER = {"home", "startseite", "welcome", "willkommen"}
 HIDDEN = re.compile(r"<(script|style|noscript)\b.*?</\1\s*>", re.IGNORECASE | re.DOTALL)
 LINKED = re.compile(r"\s*\[https?://[^\]\s]*\]\s*$")
@@ -140,6 +146,7 @@ def kept(
             pick = pick.model_copy(update={"url": cited(pick, seen)})
         on = pages(pick, seen, read)
         proof = proven(pick.quote, on)
+        pick = pick.model_copy(update={"name": RENAMED.get(plain(REFERENCE.sub("", pick.name)), pick.name)})
         objections = (
             (not pick.name.strip(), "it has no name"),
             (ours(pick.name, list(skip)) or host(pick.url) in skip, "it is the project's own or listed elsewhere"),
