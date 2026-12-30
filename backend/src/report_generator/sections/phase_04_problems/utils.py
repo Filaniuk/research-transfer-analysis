@@ -43,17 +43,30 @@ def merged(problems: list[Problem], items: list[Remaining]) -> list[Problem]:
     later = set()
     for it in items:
         own, other = keys.get(it.key.strip().upper()), keys.get(it.same_as.strip().upper())
-        if own and other and other < own:
-            log.info("problems: dropped %r, the same cause as %r", problems[own - 1].title, problems[other - 1].title)
+        if not (own and other and other < own):
+            continue
+        problem, earlier = problems[own - 1], problems[other - 1]
+        if akin(problem, earlier):
+            log.info("problems: dropped %r, the same cause as %r", problem.title, earlier.title)
             later.add(own)
+        else:
+            log.info("problems: kept %r, no word in common with %r", problem.title, earlier.title)
     return [problem for n, problem in enumerate(problems, 1) if n not in later]
+
+
+def akin(later: Problem, earlier: Problem) -> bool:
+    """Whether the later problem shares a word stem with the earlier one or its solution."""
+    texts = (f"{later.title} {later.impact}", " ".join([earlier.title, earlier.impact, earlier.done, earlier.reason]))
+    said, known = ({word[:6] for word in re.findall(r"\w{6,}", text.casefold())} for text in texts)
+    return bool(said & known)
 
 
 def under_review(entry: tuple[str, Problem]) -> str:
     """One problem for the review task, with its status and solution."""
     key, problem = entry
     done = f" Solved by: {problem.done}" if problem.done else ""
-    return f"{key}. [{problem.status}] {problem.title}: {problem.impact}{done}"
+    left = f" Still open: {problem.reason}" if problem.status != "solved" and problem.reason else ""
+    return f"{key}. [{problem.status}] {problem.title}: {problem.impact}{done}{left}"
 
 
 def listed(entry: tuple[str, Problem]) -> str:

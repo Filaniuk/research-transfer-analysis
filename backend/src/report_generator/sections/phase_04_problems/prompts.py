@@ -95,9 +95,12 @@ source states it plainly; most problems keep theirs, and when in doubt, partial 
   training or implementing a model, naming, measuring or analysing the problem do not count.
 - items: one per problem; key: its key, e.g. 'P1'; partial: true only then, else false and reason, done, approach and
   quote empty.
-  - same_as: the key of an earlier problem in the list with the same cause, e.g. 'P2' for a P5 'Zeitversatz nur
-    nachträglich korrigierbar' when P2 is 'Keine Hardware-Synchronisation': one is the consequence of the other;
-    else empty. Problems that only share a step or a topic are not the same.
+  - same_as: compare the problem with every earlier one in the list: the key of the earlier one if a reader would ask
+    why both are listed, else empty. So it is when one is the consequence of the other, e.g. 'P2' for a P5
+    'Zeitversatz nur nachträglich korrigierbar' when P2 is 'Keine Hardware-Synchronisation'; or when this problem asks
+    whether the solution of the earlier one works or is good enough, e.g. 'P1' for a P4 'Genauigkeit der schnellen
+    Rechnung unklar' when P1 is 'Rechnung zu langsam' and a faster one replaces it. Problems that only share a step or
+    a topic are not the same.
   - reason: what still remains, at most 15 words in plain German.
   - done and approach: for an open problem only, what the project already did, at most 20 words, and that approach in
     1 to 4 plain German words.

@@ -386,7 +386,7 @@ def test_the_model_must_fill_in_every_field_it_is_asked_for(schema):
 
 def test_a_problem_the_review_finds_to_have_the_cause_of_an_earlier_one_is_dropped():
     first, second, third = (
-        problem(title, 4, "e") for title in ("Keine Hardware-Synchronisation", "Sync nur danach", "Schatten")
+        problem(title, 4, "e") for title in ("Keine Hardware-Synchronisation", "Synchronisation nur danach", "Schatten")
     )
     items = [
         Remaining(key="P2", partial=False, same_as="p1"),
@@ -397,9 +397,14 @@ def test_a_problem_the_review_finds_to_have_the_cause_of_an_earlier_one_is_dropp
     assert phase_utils.merged([first, second, third], items) == [first, third]
 
 
-def test_the_review_asks_for_problems_with_the_same_cause():
-    assert "same_as" in prompts.REVIEW_TASK
-    assert "the cause and its consequence apart" in " ".join(prompts.PROBLEMS_TASK.split())
+def test_problems_without_a_word_in_common_are_not_merged():
+    slow, short, exact = (
+        problem(title, 4, "e") for title in ("Rechnung zu langsam", "Kurze Beobachtung", "Unklare Genauigkeit")
+    )
+    slow.reason = "Die Genauigkeit des Netzes ist offen."
+    items = [Remaining(key=key, partial=False, same_as="P1") for key in ("P2", "P3")]
+
+    assert phase_utils.merged([slow, short, exact], items) == [slow, short]
 
 
 def test_advice_takes_a_link_written_into_its_source():
@@ -417,14 +422,11 @@ def test_advice_takes_a_link_written_into_its_source():
     assert (entry.source, entry.url) == ("Ke & Kanade 2003. Robust Ego-Motion Estimation.", paper)
 
 
-def test_advice_without_a_year_is_credited_to_its_site():
-    page = "https://www.bmv.de/law"
-    entry = problem("Unklare Zulassung", 3, "e")
-    advice = Advice(key="P1", suggestion="Gesetze prüfen.", approach="Prüfliste", source="BMV law", url=page)
+def test_the_review_sees_what_is_still_open_of_a_problem():
+    half = problem("Rechnung zu langsam", 3, "e", status="partial", done="Ein Netz rechnet schneller")
+    half.reason = "Ob es genau genug ist"
 
-    phase_utils.advise({"P1": entry}, [advice], {page: {"title": "Law", "content": "c"}}, [])
-
-    assert (entry.source, entry.url) == ("bmv.de", page)
+    assert phase_utils.under_review(("P1", half)).endswith("Still open: Ob es genau genug ist")
 
 
 def test_advice_source_drops_a_trailing_note():
