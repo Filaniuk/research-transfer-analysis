@@ -20,7 +20,7 @@ from report_generator.sections.phase_05_business_models.schemas import (
     Revised,
     Revision,
 )
-from report_generator.sections.phase_05_business_models.utils import backed, flat, labelled, revised
+from report_generator.sections.phase_05_business_models.utils import backed, doubted, flat, labelled, revised, timed
 
 BENTLEY = "https://www.bentley.com/software/itwin"
 BAST = "https://www.bast.de/pruefung"
@@ -204,6 +204,44 @@ def test_only_a_reason_its_facts_contradict_is_corrected_and_its_score_drops_by_
 
     revised(option, Revision(entry=raised))
     assert (option.entry.score, option.entry.why) == (3, "Eine Ausschreibung ist nötig.")
+
+
+@pytest.mark.parametrize(
+    ("why", "score"),
+    [
+        ("Ausschreibungen dauern etwa ein Jahr.", 3),
+        ("Der Verkauf braucht ein bis zwei Jahre.", 2),
+        ("Kliniken entscheiden erst nach mehreren Jahren.", 2),
+        ("Kunden kaufen in weniger als ein Jahr.", 5),
+        ("Ausschreibungen gibt es alle zwei Jahre, Verträge folgen schnell.", 5),
+        ("Das Jahresabo ist in Wochen gekauft.", 5),
+    ],
+)
+def test_the_score_for_the_entry_fits_the_time_its_reason_names(why, score):
+    option = model(1, (4, 4, 4, 4, 5))
+    option.entry.why = why
+
+    timed([option])
+
+    assert (option.entry.score, option.fit.score) == (score, 4)
+
+
+@pytest.mark.parametrize(
+    ("why", "score"),
+    [
+        ("Kliniken zahlen aber selten für reine Beratung.", 3),
+        ("Operators rarely buy it this way.", 3),
+        ("Kliniken kaufen nicht selten so ein.", 5),
+        ("Kliniken kaufen seltene Geräte regelmäßig so.", 5),
+    ],
+)
+def test_the_score_for_the_relevance_fits_a_reason_that_customers_rarely_buy(why, score):
+    option = model(1, (4, 5, 4, 4, 5))
+    option.relevance.score, option.relevance.why = 5, why
+
+    doubted([option])
+
+    assert (option.relevance.score, option.entry.score) == (score, 5)
 
 
 def test_a_failed_check_of_the_reasons_leaves_them_as_they_are(monkeypatch):

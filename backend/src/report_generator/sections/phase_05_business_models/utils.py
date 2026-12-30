@@ -11,6 +11,14 @@ CRITERIA = ("relevance", "scalability", "fit", "feasibility", "entry")
 TOP = 5
 MAX_BULLETS = 3
 LABEL = re.compile(r"^\s*document:\s*", re.IGNORECASE)
+NOT_THE_TIME = r"(?<!\balle )(?<!\bseit )(?<!\bals )(?<!\bthan )(?<!\bunter )(?<!\bunder )(?<!\bevery )"
+SEVERAL_YEARS = re.compile(
+    NOT_THE_TIME
+    + r"\b(?:mehrere\w*|einige\w*|zwei|drei|vier|fünf|several|two|three|four|five|[2-9]) (?:jahren?|years)\b",
+    re.IGNORECASE,
+)
+RARELY = re.compile(r"(?<!nicht )(?<!not )\b(?:selten|rarely|seldom)\b", re.IGNORECASE)
+ONE_YEAR = re.compile(NOT_THE_TIME + r"\b(?:ein|einem|eines|one|1) (?:jahr(?:es)?|year)\b", re.IGNORECASE)
 
 
 def grounded(asset: Asset, documents: str) -> Asset | None:
@@ -92,6 +100,23 @@ def tempered(models: list[Model]) -> None:
             if (rationale := getattr(model, name)).score == TOP and not rationale.points:
                 rationale.score = TOP - 1
                 log.info("business models: %s %r lowered to %d, no source states it", name, rationale.why, TOP - 1)
+
+
+def timed(models: list[Model]) -> None:
+    """Holds the score for the entry to the time its reason names: 3 for a year, 2 for several."""
+    for entry in (model.entry for model in models):
+        most = 2 if SEVERAL_YEARS.search(entry.why) else 3 if ONE_YEAR.search(entry.why) else TOP
+        if entry.score > most:
+            log.info("business models: entry %r lowered from %d to %d", entry.why, entry.score, most)
+            entry.score = most
+
+
+def doubted(models: list[Model]) -> None:
+    """Holds the score for the relevance at 3 where its reason says that customers rarely buy it this way."""
+    for relevance in (model.relevance for model in models):
+        if relevance.score > 3 and RARELY.search(relevance.why):
+            log.info("business models: relevance %r lowered from %d to 3", relevance.why, relevance.score)
+            relevance.score = 3
 
 
 def flat(models: list[Model]) -> None:

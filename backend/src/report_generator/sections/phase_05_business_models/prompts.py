@@ -90,7 +90,7 @@ e.g. onboarding included in a complete solution. Wrong, because these are one mo
 - Rate every model on five criteria, each with score 1 to 5 and why:
   - relevance: how well this model matches how its payers work and buy today, compared with the other three models,
     5 they routinely buy such offers this way and it is the usual way in this field, 3 some buy this way, 1 they
-    hardly buy it this way; e.g. operators may routinely commission inspection reports but rarely license data;
+    hardly buy it this way; 3 at most where the reason says they rarely do; e.g. operators may routinely commission inspection reports but rarely license data;
   - scalability: how far revenue can grow without costs and staff growing as fast, 5 software sold many times, 3 a
     product or licence that needs some work per customer, 1 work that needs people for every job, e.g. a report or
     a project per building;
@@ -102,7 +102,8 @@ e.g. onboarding included in a complete solution. Wrong, because these are one mo
   - feasibility: how little must be built, integrated and run technically for this model, 5 little, e.g. a report
     per job, 1 a lot, e.g. an online platform with hosting, updates and support; why names what must be built;
   - entry: how fast the first paying customers can be won, e.g. sales cycles, tenders, certifications or contracts
-    they need, 5 within months, 3 about a year, 1 several years.
+    they need, 5 within months, 3 about a year, 1 several years; 3 at most where the payers must run a public
+    tender, as authorities and public hospitals often do; why names the usual time, e.g. 'etwa ein Jahr'.
   why: the main reason for this option's own score, about this option and its customers only, at most 20 words, e.g.
   how they buy it, what they pay today, what offers exist, what a platform costs to run; never a comparison of the
   options and never the same sentence for two options.

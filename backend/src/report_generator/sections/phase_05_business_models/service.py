@@ -19,6 +19,7 @@ from report_generator.sections.phase_05_business_models.schemas import (
 from report_generator.sections.phase_05_business_models.utils import (
     CRITERIA,
     backed,
+    doubted,
     flat,
     grounded,
     labelled,
@@ -26,6 +27,7 @@ from report_generator.sections.phase_05_business_models.utils import (
     revised,
     scored,
     tempered,
+    timed,
 )
 from report_generator.sections.service import fit, glossary
 from report_generator.sections.utils import (
@@ -95,6 +97,8 @@ def build(context: Context, report: Report) -> BusinessModels:
     asset_line = f"{asset.name}: {asset.product} {asset.solution}"
     in_parallel(lambda it: evidence(it, found.categories, asset_line, overview.title, budgeted, texts), models)
     tempered(models)
+    timed(models)
+    doubted(models)
     section = BusinessModels(asset=asset, categories=found.categories, models=models, glossary=found.glossary)
     return tidy(section, overview.title)
 
