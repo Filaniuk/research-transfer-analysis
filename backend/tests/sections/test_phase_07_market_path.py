@@ -239,7 +239,7 @@ def test_entries_whose_link_does_not_answer_are_dropped_but_sites_refusing_scrip
             "programme",
             ("https://agentur.example/programm/gruendung", True),
         ),
-        ("Muster Ventures", "https://www.fonds.example/", "investor", ("https://www.fonds.example/", True)),
+        ("Muster Ventures", "https://www.fonds.example/", "investor", (EVIDENCE, False)),
         (
             "Musterhafen Port Authority",
             "https://www.musterhafen-port-authority.example/de/",
@@ -254,7 +254,7 @@ def test_an_entry_links_its_own_home_page_whose_title_names_it_else_the_page_of_
 ):
     monkeypatch.setattr(service.web, "fetched", lambda address: HOME_PAGES[address])
 
-    found = service.owned(entry(name, url, kind))
+    found = phase_utils.owned(entry(name, url, kind))
 
     assert (found.url, found.own) == linked
 
@@ -267,7 +267,200 @@ def test_an_entry_whose_home_page_does_not_name_it_is_dropped_only_when_its_quot
 
     monkeypatch.setattr(service.web, "fetched", fetched)
 
-    assert service.owned(entry("Stadtwerke Muster", "https://stadt.example/x", "company", DEAD)) is None
+    assert phase_utils.owned(entry("Stadtwerke Muster", "https://stadt.example/x", "company", DEAD)) is None
+
+
+def test_an_entry_from_an_article_links_the_own_site_one_search_finds(monkeypatch):
+    found = ["https://stadt.example/x", "https://presse.example/muster", "https://www.stadtwerke-muster.example/start"]
+    homes = HOME_PAGES | {
+        "https://quelle.example/": b"<html><title>Quelle</title></html>",
+        "https://presse.example/": b"<html><title>Stadtwerke Muster in der Presse</title></html>",
+        "https://www.stadtwerke-muster.example/": b"<html><title>Stadtwerke Muster</title></html>",
+    }
+    queries = []
+
+    def searched(query, results):
+        queries.append(query)
+        return [{"url": url} for url in found]
+
+    monkeypatch.setattr(service.web, "fetched", lambda address: homes[address])
+    monkeypatch.setattr(service.web, "searched", searched)
+
+    linked = phase_utils.owned(entry("Stadtwerke Muster", EVIDENCE, "company"))
+
+    assert (linked.url, linked.own) == ("https://www.stadtwerke-muster.example/", True)
+    assert queries == ["Stadtwerke Muster DE website"]
+
+
+def test_a_copy_of_a_site_on_another_ones_subdomain_is_replaced_by_the_real_site(monkeypatch):
+    homes = {
+        "https://musterfonds3.kopien.example/": b"<html><title>Musterfonds</title></html>",
+        "https://www.musterfonds.example/": b"<html><title>Musterfonds</title></html>",
+    }
+    monkeypatch.setattr(service.web, "fetched", lambda address: homes[address])
+    monkeypatch.setattr(service.web, "searched", lambda query, results: [{"url": url} for url in found])
+    copied = entry("Musterfonds", "https://musterfonds3.kopien.example/feed", "investor")
+
+    found = list(homes)
+    assert phase_utils.owned(copied).url == "https://www.musterfonds.example/"
+    found = []
+    assert phase_utils.owned(copied).url == "https://musterfonds3.kopien.example/"
+    assert phase_utils.addressed("Muster Ltd", "https://www.muster.co.uk/")
+    assert not phase_utils.addressed("Muster", "https://muster.kopien.example/")
+
+
+def test_a_site_without_a_title_or_with_letters_of_the_name_only_is_not_taken_for_the_own_one(monkeypatch):
+    homes = {EVIDENCE: b"<html><title>Artikel</title></html>", "https://quelle.example/": b"<title>Quelle</title>"}
+    homes |= {url: b"<html></html>" for url in ("https://www.u2valencia.example/", "https://u2v.example/")}
+    monkeypatch.setattr(service.web, "fetched", lambda address: homes[address])
+    monkeypatch.setattr(service.web, "searched", lambda query, results: [{"url": url} for url in list(homes)[2:]])
+
+    linked = phase_utils.owned(entry("U2V", EVIDENCE, "investor"))
+
+    assert (linked.url, linked.own) == (EVIDENCE, False)
+    assert not phase_utils.addressed("U2V", "https://www.u2valencia.example/")
+    assert phase_utils.addressed("U2V", "https://u2v.example/")
+
+
+@pytest.mark.parametrize(
+    ("name", "site", "text", "own"),
+    [
+        ("MB i Ventures", "https://www.mbiventures.example/", "MB i Ventures finanziert Gründer", True),
+        ("X2V (Muster2Ventures)", "https://x2v.example/", "Das Team von X2V", True),
+        ("Muster PropTech Fund", "https://muster-proptech.example/", "Der Muster PropTech Fund", True),
+        (
+            "Musterstrom Ventures",
+            "https://musterstrom.example/",
+            "Musterstrom liefert Strom, Musterstrom Ventures",
+            False,
+        ),
+        ("MB i Ventures", "https://www.mbiventures.example/", "Diese Adresse steht zum Verkauf", False),
+    ],
+)
+def test_a_home_page_titled_with_a_slogan_is_the_own_one_if_its_address_is_the_whole_name(
+    monkeypatch, name, site, text, own
+):
+    homes = {site: f"<title>Technik vom ersten Tag an</title><p>{text}</p>".encode(), EVIDENCE: HOME_PAGES[EVIDENCE]}
+    monkeypatch.setattr(service.web, "fetched", lambda address: homes[address])
+    monkeypatch.setattr(service.web, "searched", lambda query, results: [])
+
+    linked = phase_utils.owned(entry(name, site, "investor"))
+
+    assert (linked.url, linked.own) == ((site, True) if own else (EVIDENCE, False))
+
+
+@pytest.mark.parametrize(
+    ("name", "site", "text", "own"),
+    [
+        ("Musa Kliniken", "https://www.musa.example/", "Die Musa Kliniken betreiben 40 Häuser", True),
+        ("Musa Deutschland", "https://www.musa.example/", "Musa pflegt Menschen", True),
+        ("Quirómusa", "https://www.quiromusa.example/", "Quirómusa, grupo hospitalario", True),
+        ("Musa Kliniken", "https://www.musa.example/", "Musa Biotechnology", False),
+        ("Musa Kliniken", "https://www.kliniken.example/", "Portal für Musa Kliniken und andere", False),
+        ("Musa Kliniken", "https://www.amusant.example/", "Musa Kliniken", False),
+    ],
+)
+def test_a_company_is_linked_to_the_site_named_after_its_first_word_that_names_it(monkeypatch, name, site, text, own):
+    homes = {site: f"<title>Startseite für alle</title><p>{text}</p>".encode(), EVIDENCE: HOME_PAGES[EVIDENCE]}
+    homes["https://quelle.example/"] = b"<title>Quelle</title>"
+    monkeypatch.setattr(service.web, "fetched", lambda address: homes[address])
+    monkeypatch.setattr(service.web, "searched", lambda query, results: [{"url": site}])
+
+    linked = phase_utils.owned(entry(name, EVIDENCE, "company"))
+
+    assert (linked.url, linked.own) == ((site, True) if own else (EVIDENCE, False))
+
+
+def test_a_programme_links_the_page_that_names_it_instead_of_another_topic_of_the_same_site(monkeypatch):
+    ocean, news, right = (f"https://eic.union.example/{it}" for it in ("ocean", "news-of-the-year-2026", "accelerator"))
+    pages = {
+        ocean: b"<title>Restore our Ocean</title>",
+        news: b"<title>News on the EIC Accelerator</title>",
+        right: b"<title>EIC Accelerator</title>",
+    }
+    asked = []
+
+    def searched(query, results, domains=()):
+        asked.append((query, domains))
+        return [{"url": url} for url in found]
+
+    monkeypatch.setattr(service.web, "fetched", lambda address: pages[address])
+    monkeypatch.setattr(service.web, "searched", searched)
+
+    found = [ocean, news, right]
+    assert phase_utils.owned(entry("EIC Accelerator", ocean, "programme")).url == right
+    assert asked == [("EIC Accelerator", ("union.example",))]
+    assert phase_utils.owned(entry("EIC Accelerator", right, "programme")).url == right
+    assert len(asked) == 1
+    found = []
+    assert phase_utils.owned(entry("EIC Accelerator", ocean, "programme")).url == ocean
+
+
+def test_a_company_no_search_finds_is_linked_to_the_site_named_after_it_if_that_shows_its_full_name(monkeypatch):
+    shown = "<title>Startseite</title><p>Impressum: Musterwerke Süd AG</p>".encode()
+    homes = {EVIDENCE: HOME_PAGES[EVIDENCE], "https://quelle.example/": b"<title>Quelle</title>"}
+    homes["https://www.musterwerkesued.de/"] = shown
+    blocked = "https://www.musterkliniken.de/"
+
+    def fetched(address):
+        if address == blocked:
+            raise HTTPError(address, 403, "Forbidden", {}, None)
+        if address in homes:
+            return homes[address]
+        raise URLError("Name or service not known")
+
+    monkeypatch.setattr(service.web, "fetched", fetched)
+    monkeypatch.setattr(service.web, "searched", lambda query, results: [])
+
+    assert phase_utils.owned(entry("Musterwerke Süd AG", EVIDENCE, "company")).url == "https://www.musterwerkesued.de/"
+    assert not phase_utils.owned(entry("Musterkliniken GmbH", EVIDENCE, "company")).own
+    homes["https://www.musterwerkesued.de/"] = b"<title>Domain zu verkaufen</title>"
+    assert not phase_utils.owned(entry("Musterwerke Süd AG", EVIDENCE, "company")).own
+
+
+def test_a_site_found_by_search_counts_when_it_blocks_us_and_is_linked_at_its_main_address(monkeypatch):
+    main, press, dead = (
+        f"https://{it}/" for it in ("www.musterauto.example", "presse.musterauto.example", "x.example")
+    )
+
+    def fetched(address):
+        if address in (main, press):
+            raise HTTPError(address, 403, "Forbidden", {}, None)
+        raise URLError("Name or service not known")
+
+    monkeypatch.setattr(service.web, "fetched", fetched)
+    monkeypatch.setattr(service.web, "searched", lambda query, results: [{"url": dead}, {"url": f"{press}news"}])
+
+    assert phase_utils.homepage(entry("Muster Auto", EVIDENCE, "company")) == main
+
+
+def test_a_programme_linked_to_a_ministrys_home_page_gets_the_page_on_the_site_named_after_it(monkeypatch):
+    ministry, blog = "https://www.ministerium.example/", "https://blog.example/exist-gruenderstipendium"
+    right = "https://www.exist.example/gruenderstipendium"
+    title = "<title>EXIST-Gründerstipendium</title>".encode()
+    pages = {ministry: b"<title>Ministerium</title>", blog: title, right: title}
+    monkeypatch.setattr(service.web, "fetched", lambda address: pages[address])
+    monkeypatch.setattr(
+        service.web, "searched", lambda query, results, domains=(): [] if domains else [{"url": it} for it in pages]
+    )
+
+    assert phase_utils.owned(entry("EXIST-Gründerstipendium", ministry, "programme")).url == right
+
+    monkeypatch.setattr(service.web, "searched", lambda query, results, domains=(): [])
+    assert phase_utils.owned(entry("EXIST-Gründerstipendium", ministry, "programme", blog)).url == blog
+
+
+def test_a_page_without_a_title_is_the_own_one_only_if_its_address_names_the_entry(monkeypatch):
+    homes = {"https://startportal.example/": b"<html></html>", EVIDENCE: HOME_PAGES[EVIDENCE]}
+    homes |= dict.fromkeys(("https://ananda.example/", "https://www.htgf.example/"), b"<html></html>")
+    monkeypatch.setattr(service.web, "fetched", lambda address: homes[address])
+    monkeypatch.setattr(service.web, "searched", lambda query, results: [])
+
+    linked = phase_utils.owned(entry("Ananda Impact Ventures", "https://startportal.example/fund", "investor"))
+
+    assert (linked.url, linked.own) == (EVIDENCE, False)
+    assert phase_utils.owned(entry("Ananda Impact Ventures", "https://ananda.example/", "investor")).own
+    assert phase_utils.owned(entry("High-Tech Gründerfonds", "https://www.htgf.example/", "investor")).own
 
 
 def test_a_failed_new_quote_keeps_the_pick_and_never_stops_the_run(monkeypatch):
@@ -278,6 +471,37 @@ def test_a_failed_new_quote_keeps_the_pick_and_never_stops_the_run(monkeypatch):
     chosen = pick("Fonds", VC, "DE", "steht nirgends")
 
     assert service.requote(chosen, {}, {VC: {"content": "Der Fonds investiert."}}) == chosen
+
+
+def test_companies_without_a_site_of_their_own_only_fill_up_a_short_list(monkeypatch):
+    kind = service.COMPANIES._replace(least=3, most=4)
+    first, second = ["Eigen A", "Fremd B", "Fremd C"], ["Eigen D"]
+    answers = [Firms(entries=[pick(name, FUND, "DE", "q") for name in names]) for names in (first, second)]
+    tasks = []
+
+    def researched(kind, focus, searches, base):
+        tasks.append(base)
+        return answers[len(tasks) - 1], {}
+
+    def listed(picks, seen, kind, skip, base):
+        return [entry(it.name, f"https://{it.name[-1]}.example/", "company") for it in picks]
+
+    monkeypatch.setattr(service, "researched", researched)
+    monkeypatch.setattr(service, "checked", listed)
+    monkeypatch.setattr(phase_utils, "owned", lambda it: it.model_copy(update={"own": it.name.startswith("Eigen")}))
+
+    entries, _ = service.gathered(kind, ["Kliniken"], {}, set())
+
+    assert [it.name for it in entries] == ["Eigen A", "Eigen D", "Fremd B"]
+    assert tasks[1]["tried"] == "Eigen A, Fremd B, Fremd C"
+
+
+def test_an_investor_without_a_site_of_its_own_is_not_listed(monkeypatch):
+    monkeypatch.setattr(phase_utils, "owned", lambda it: it.model_copy(update={"own": it.name == "Fonds"}))
+    entries = [entry("Fonds", EVIDENCE, "investor"), entry("Aktion", EVIDENCE, "investor")]
+    entries.append(entry("Werke", EVIDENCE, "company"))
+
+    assert [it.name for it in phase_utils.live(entries)] == ["Fonds", "Werke"]
 
 
 def test_only_an_entry_on_its_own_site_gets_the_logo_of_that_site(monkeypatch):
@@ -490,6 +714,20 @@ def test_a_quote_counts_on_the_own_page_read_in_full_but_that_page_does_not_make
     bodies = kept(picks, seen, PUBLIC, 5, read=read)
 
     assert [(it.name, it.source, it.steps) for it in bodies] == [("EXIST", "https://www.exist.example/", [2])]
+
+
+def test_an_entry_whose_site_no_result_shows_links_the_result_with_its_quote_instead():
+    article = "https://presse.example/fonds"
+    seen = {article: {"title": "Fonds", "content": "Muster Capital investiert in junge Firmen aus der Forschung."}}
+    quote = "investiert in junge Firmen aus der Forschung"
+    picks = [
+        pick("Muster Capital", "https://www.muster.example/", "DE", quote),
+        pick("Andere Capital", "https://www.andere.example/", "DE", quote),
+    ]
+
+    assert [(it.name, it.url) for it in kept(picks, seen, UNION, 5, "investor")] == [("Muster Capital", article)]
+    programme = picks[0].model_copy(update={"kind": "programme"})
+    assert kept([programme], seen, PUBLIC, 5) == []
 
 
 def test_the_own_pages_of_the_picks_are_read_as_text_for_the_checks(monkeypatch):

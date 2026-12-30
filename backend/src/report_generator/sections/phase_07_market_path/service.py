@@ -28,11 +28,13 @@ from report_generator.sections.phase_07_market_path.schemas import (
 )
 from report_generator.sections.phase_07_market_path.utils import (
     PUBLIC,
+    RESULTS_PER_SEARCH,
     UNION,
     acquainted,
     apart,
     incorporated,
     kept,
+    live,
     names,
     pages,
     placed,
@@ -40,7 +42,6 @@ from report_generator.sections.phase_07_market_path.utils import (
     read_pages,
     results,
     supported,
-    titled,
 )
 from report_generator.sections.schemas import Term
 from report_generator.sections.service import fit, glossary
@@ -66,7 +67,6 @@ SEARCHES = 9
 COMPANY_SEARCHES = 12
 AGAIN_SEARCHES = 12
 STANDING_SEARCHES = 10
-RESULTS_PER_SEARCH = 5
 MAX_BODIES, MIN_BODIES = 8, 5
 MAX_INVESTORS, MIN_INVESTORS = 8, 5
 MAX_COMPANIES, MIN_COMPANIES = 12, 8
@@ -229,25 +229,6 @@ def requote(pick: Pick, seen: dict[str, dict], read: dict[str, dict]) -> Pick:
     quote = answer.quote.strip()
     log.info("market path: quoted %r again from its page: %r instead of %r", pick.name, quote, pick.quote)
     return pick.model_copy(update={"quote": quote}) if quote else pick
-
-
-def live(entries: list[Entry]) -> list[Entry]:
-    """The entries whose link answers, linked to their own site where possible."""
-    return [it for it in in_parallel(owned, entries) if it]
-
-
-def owned(entry: Entry) -> Entry | None:
-    """Links the entry's home page, else its quote's page; None if both are dead."""
-    url = entry.url if entry.kind == "programme" else web.home(entry.url)
-    page = web.opened(url)
-    if page is not None and (entry.kind == "programme" or titled(entry.name, page)):
-        return entry.model_copy(update={"url": url})
-    if page is not None:
-        log.info("market path: %r links its quote's page, the site %s may not be its own", entry.name, url)
-    if web.opened(entry.source) is None:
-        log.info("market path: dropped %r, neither %s nor %s answers", entry.name, url, entry.source)
-        return None
-    return entry.model_copy(update={"url": entry.source, "own": False})
 
 
 def standing(context: Context, report: Report) -> Here:

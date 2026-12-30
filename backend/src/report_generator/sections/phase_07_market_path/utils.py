@@ -13,19 +13,27 @@ from report_generator.sections.phase_07_market_path.schemas import Entry, Here, 
 from report_generator.sections.utils import (
     EU,
     MIN_QUOTE_WORDS,
+    REFERENCE,
+    UMLAUTS,
     Source,
+    addressed,
+    ascii_folded,
+    domain,
     holder,
     in_parallel,
     line,
     plain,
+    spellings,
     surroundings,
     verbatim,
+    whole,
 )
 
 log = logging.getLogger(__name__)
 
 UNION = EU | {"EU"}
 PUBLIC = {"DE", "EU"}
+RESULTS_PER_SEARCH = 5
 MAX_STEPS = 3
 MIN_STATUS_WORDS = 5
 MIN_INITIALS = 3
@@ -39,6 +47,7 @@ GENERIC = (
     | set("group gruppe holding authority capital ventures venture vc partners center centre".split())
     | set("deutschland germany france italia españa europa europe".split())
 )
+FUND = {"fund", "fonds"}
 FILLER = {"home", "startseite", "welcome", "willkommen"}
 HIDDEN = re.compile(r"<(script|style|noscript)\b.*?</\1\s*>", re.IGNORECASE | re.DOTALL)
 LINKED = re.compile(r"\s*\[https?://[^\]\s]*\]\s*$")
@@ -127,6 +136,8 @@ def kept(
     entries: list[Entry] = []
     for pick in picks:
         code = "EU" if f".{host(pick.url)}".endswith(".europa.eu") else pick.country.strip().upper()
+        if not shown(pick.url, found) and (kind or pick.kind != "programme"):
+            pick = pick.model_copy(update={"url": cited(pick, seen)})
         on = pages(pick, seen, read)
         proof = proven(pick.quote, on)
         objections = (
@@ -155,6 +166,12 @@ def kept(
             )
         )
     return entries[:limit]
+
+
+def cited(pick: Pick, seen: dict[str, dict]) -> str:
+    """The result that names the pick and holds its quote; '' if none does."""
+    proof = proven(pick.quote, [it for it in results(seen) if named(pick.name, it.text)])
+    return proof.url if proof else ""
 
 
 def proven(quote: str, sources: list[Source]) -> Source | None:
@@ -218,11 +235,110 @@ def backed(pick: Pick, sources: list[Source]) -> list[int]:
     return sorted(list(dict.fromkeys(steps))[:MAX_STEPS])
 
 
-def titled(name: str, page: str) -> bool:
-    """Whether the title names it."""
+def heading(page: str) -> str:
+    """The title of an HTML page in lower case."""
     found = TITLE.search(page)
-    title = html.unescape(found.group(1)).casefold() if found else ""
+    return html.unescape(found.group(1)).casefold() if found else ""
+
+
+def covers(name: str, url: str, page: str) -> bool:
+    """Whether the address or the title of the page names the programme or its abbreviation."""
+    address = re.sub(r"[\W_]+", " ", "".join(urlsplit(url)[1:3]))
+    known = [REFERENCE.sub("", name), *re.findall(r"\(([^()]+)\)", name)]
+    return any(named(it, text) for it in known for text in (address, heading(page)))
+
+
+def joined(name: str) -> str:
+    """The name as an address writes it: bmwiventures for 'BMW i Ventures'."""
+    words = re.findall(r"\w+", REFERENCE.sub("", name).casefold())
+    return ascii_folded("".join(word for word in words if word not in LEGAL | FUND).translate(UMLAUTS))
+
+
+def presents(name: str, url: str, page: str) -> bool:
+    """Whether the address is the whole name and the page names it or blocks us."""
+    mine = joined(name) == domain(url).split(".")[0].replace("-", "")
+    return mine and (not page or named(REFERENCE.sub("", name), readable(page)))
+
+
+def hosted(name: str, url: str, page: str) -> bool:
+    """Whether the address holds the first word of the name and the page all of it: sana.de for 'Sana Kliniken'."""
+    first = next((word for word in re.findall(r"\w+", name.casefold()) if word not in GENERIC), "")
+    return bool(spellings(first) & set(re.split(r"[.-]", domain(url)))) and named(name, readable(page))
+
+
+def its_site(entry: Entry, url: str, page: str) -> bool:
+    """Whether address and text show the entry's own site; a company's may also be its parent's."""
+    return presents(entry.name, url, page) or (entry.kind == "company" and hosted(entry.name, url, page))
+
+
+def live(entries: list[Entry]) -> list[Entry]:
+    """The entries whose link answers, linked to their own site where possible; investors only with one."""
+    linked = []
+    for it in filter(None, in_parallel(owned, entries)):
+        if it.kind == "investor" and not it.own:
+            log.info("market path: dropped the investor %r, no site of its own found", it.name)
+        else:
+            linked.append(it)
+    return linked
+
+
+def owned(entry: Entry) -> Entry | None:
+    """Links the entry's home page, else its quote's page; None if both are dead."""
+    programme = entry.kind == "programme"
+    url = entry.url if programme else web.home(entry.url)
+    page = web.opened(url)
+    own = page is not None and (programme or titled(entry.name, url, page) or its_site(entry, url, page))
+    if own and (covers(entry.name, url, page) if programme else addressed(entry.name, url)):
+        return entry.model_copy(update={"url": url})
+    if site := programme_page(entry) if programme else homepage(entry):
+        return entry.model_copy(update={"url": site})
+    if programme and url == web.home(url) and web.opened(entry.source) is not None:
+        log.info("market path: %r links its quote's page, the home page %s does not name it", entry.name, url)
+        return entry.model_copy(update={"url": entry.source})
+    if own:
+        return entry.model_copy(update={"url": url})
+    if page is not None:
+        log.info("market path: %r links its quote's page, the site %s may not be its own", entry.name, url)
+    if web.opened(entry.source) is None:
+        log.info("market path: dropped %r, neither %s nor %s answers", entry.name, url, entry.source)
+        return None
+    return entry.model_copy(update={"url": entry.source, "own": False})
+
+
+def programme_page(entry: Entry) -> str:
+    """The page that names the programme, on the same site or on one named after it; '' if none does."""
+    for site in ((domain(entry.url),), ()):
+        hits = web.searched(entry.name, RESULTS_PER_SEARCH, site)
+        for url in sorted((hit["url"] for hit in hits if site or addressed(entry.name, hit["url"])), key=len):
+            if (page := web.opened(url)) is not None and covers(entry.name, url, page):
+                log.info("market path: found the page %s of %r", url, entry.name)
+                return url
+    return ""
+
+
+def homepage(entry: Entry) -> str:
+    """The entry's own site, found with one search or named after it; '' if none is surely its own."""
+    hits = web.searched(f"{entry.name} {entry.country} website", RESULTS_PER_SEARCH)
+    for site in dict.fromkeys(web.home(hit["url"]) for hit in hits):
+        page = web.opened(site)
+        if page is None:
+            continue
+        if its_site(entry, site, page) or (addressed(entry.name, site) and named(entry.name, heading(page))):
+            main = f"https://www.{domain(site)}/"
+            site = main if site != main and web.opened(main) is not None else site
+            log.info("market path: found the site %s of %r", site, entry.name)
+            return site
+    site = f"https://www.{joined(entry.name)}.{entry.country.lower()}/"
+    if not incorporated(entry.name) or not whole(entry.name, readable(web.opened(site) or "")):
+        return ""
+    log.info("market path: the site %s is named after %r", site, entry.name)
+    return site
+
+
+def titled(name: str, url: str, page: str) -> bool:
+    """Whether the title names it, or names nothing and the address does."""
+    title, letters = heading(page), acronym(name)
     shown = set(re.findall(r"\w+", title))
     if not shown - FILLER:
-        return True
-    return acronym(name) in shown or named(name, title)
+        return addressed(name, url) or len(letters) >= MIN_INITIALS and letters in domain(url)
+    return letters in shown or named(name, title)
