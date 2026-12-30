@@ -34,6 +34,7 @@ def run(context: Context, report: Report, save: Callable[[Report], None], last: 
         log.info("report: building %s", field)
         start = time.monotonic()
         setattr(report, field, SECTIONS[field].build(context, report))
+        report.seconds[field] = round(time.monotonic() - start, 1)
         save(report)
-        log.info("report: built %s in %.1f s", field, time.monotonic() - start)
+        log.info("report: built %s in %.1f s", field, report.seconds[field])
     return report

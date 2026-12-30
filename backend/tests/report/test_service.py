@@ -126,6 +126,23 @@ def test_rerunning_the_last_phase_builds_it_again_drops_the_later_ones_and_keeps
     assert service.saved("c1") == report
 
 
+def test_build_times_stay_on_resume_and_go_with_the_sections_a_rerun_drops(tmp_path, monkeypatch):
+    stored_context(tmp_path, monkeypatch)
+    three_sections(monkeypatch, [])
+    service.build("c1")
+    report = service.saved("c1")
+    assert list(report.seconds) == ["profile", "overview", "introduction"]
+    report.seconds = {"profile": 10.0, "overview": 20.0, "introduction": 30.0}
+    service.save("c1", report)
+
+    assert service.build("c1").seconds == report.seconds
+    rebuilt = service.build("c1", phase=1, rerun=True).seconds
+
+    assert list(rebuilt) == ["profile", "overview"]
+    assert rebuilt["profile"] == 10.0
+    assert rebuilt["overview"] < 20.0
+
+
 def test_rerunning_a_phase_whose_saved_section_no_longer_fits_the_schema_keeps_the_earlier_phases(
     tmp_path, monkeypatch
 ):

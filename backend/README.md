@@ -12,9 +12,9 @@ No authentication or custom headers are needed.
 | `GET` | `/contexts` | List uploads |
 | `GET` | `/contexts/{id}` | Show an upload and its processing status |
 | `POST` | `/contexts/{id}/report` | Build the report |
-| `GET` | `/contexts/{id}/report/status` | Show the report's progress |
+| `GET` | `/contexts/{id}/report/status` | Show the report's progress and build times |
 | `GET` | `/contexts/{id}/report` | Download the PDF |
-| `GET` | `/reports` | List reports |
+| `GET` | `/reports` | List reports, each with its total build time |
 
 ## Inputs for `POST` `/contexts`
 
@@ -55,6 +55,9 @@ curl -o report.pdf http://127.0.0.1:8000/contexts/{id}/report
 ## Status
 
 Context and report each have a status: `processing`, `done` or `failed`. And an exact execution error (if occurs).
+
+Build times are in seconds: `seconds` per phase (report status only) and `total_seconds`, the sum of all phases. They are
+`null` until the phase or the whole report is built, and for reports built before times were saved.
 
 | Code | Meaning |
 |---|---|

@@ -25,12 +25,14 @@ class Report(BaseModel):
     business_models: BusinessModels | None = None
     competition: Competition | None = None
     market_path: MarketPath | None = None
+    seconds: dict[str, float] = {}
 
 
 class Phase(BaseModel):
     number: int
     name: str
     status: Literal["processing", "done", "failed"]
+    seconds: float | None = None
 
 
 class ReportSummary(BaseModel):
@@ -40,6 +42,7 @@ class ReportSummary(BaseModel):
     report_error: str | None
     created_at: str
     lengths: dict[str, int]
+    total_seconds: float | None
 
 
 class ReportDetails(BaseModel):
@@ -48,3 +51,4 @@ class ReportDetails(BaseModel):
     report_status: Status | None
     report_error: str | None
     phases: list[Phase]
+    total_seconds: float | None

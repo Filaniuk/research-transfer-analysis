@@ -48,21 +48,36 @@ def list_reports() -> list[ReportSummary]:
     with db.transaction() as connection:
         rows = connection.execute(
             "SELECT id, title, report_status, report_error, created_at,"
-            " COALESCE(LENGTH(report_state_json), 0) AS report_state_json FROM contexts"
+            " COALESCE(LENGTH(report_state_json), 0) AS report_state_json,"
+            " COALESCE(json_extract(report_state_json, '$.seconds'), '{}') AS seconds FROM contexts"
             " WHERE report_status IS NOT NULL OR report_state_json IS NOT NULL ORDER BY created_at DESC, rowid DESC"
         ).fetchall()
-    return [ReportSummary(**dict(row), lengths={"report_state_json": row["report_state_json"]}) for row in rows]
+    return [
+        ReportSummary(
+            **dict(row),
+            lengths={"report_state_json": row["report_state_json"]},
+            total_seconds=total(json.loads(row["seconds"])),
+        )
+        for row in rows
+    ]
 
 
 def details(context: Context) -> ReportDetails:
     report_status, report_error = status(context.id)
+    report = saved(context.id)
     return ReportDetails(
         id=context.id,
         title=context.title,
         report_status=report_status,
         report_error=report_error,
-        phases=phases(saved(context.id), report_status),
+        phases=phases(report, report_status),
+        total_seconds=total(report.seconds) if report else None,
     )
+
+
+def total(seconds: dict[str, float]) -> float | None:
+    """The build time of the whole report; None until every section has one."""
+    return round(sum(seconds.values()), 1) if seconds.keys() >= engine.SECTIONS.keys() else None
 
 
 def phases(report: Report | None, report_status: str | None) -> list[Phase]:
@@ -71,7 +86,7 @@ def phases(report: Report | None, report_status: str | None) -> list[Phase]:
     result = []
     for number, name in enumerate(engine.SECTIONS):
         if report and getattr(report, name) is not None:
-            result.append(Phase(number=number, name=name, status="done"))
+            result.append(Phase(number=number, name=name, status="done", seconds=report.seconds.get(name)))
         elif current:
             result.append(Phase(number=number, name=name, status=current))
             current = None
@@ -126,9 +141,10 @@ def drop(context_id: str, fields: list[str]) -> None:
         row = connection.execute("SELECT report_state_json FROM contexts WHERE id = ?", (context_id,)).fetchone()
     if row and row["report_state_json"]:
         state = json.loads(row["report_state_json"])
-        contexts.update(
-            context_id, report_state_json=json.dumps({key: state[key] for key in state if key not in fields})
-        )
+        for field in fields:
+            state.pop(field, None)
+            state.get("seconds", {}).pop(field, None)
+        contexts.update(context_id, report_state_json=json.dumps(state))
 
 
 def save(context_id: str, report: Report) -> None:

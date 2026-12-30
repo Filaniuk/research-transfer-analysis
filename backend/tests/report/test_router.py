@@ -5,6 +5,7 @@ from report_generator.context import service as contexts
 from report_generator.main import app
 from report_generator.report import service
 from report_generator.report.schemas import Report
+from report_generator.sections.phase_00_profile.schemas import Profile
 from report_generator.sections.phase_01_overview.schemas import Overview
 
 REPORT = Report(overview=Overview(title="ISOLDE", subtitle="Sichere RISC-V-Systeme"))
@@ -93,6 +94,25 @@ def test_contexts_and_reports_are_listed_apart(tmp_path, monkeypatch):
     }
     assert (report["id"], report["report_status"], report["report_error"]) == (context_id, "failed", "boom")
     assert report["lengths"] == {"report_state_json": 2}
+
+
+def test_the_status_shows_the_time_of_each_phase_and_the_list_only_the_total(tmp_path, monkeypatch):
+    client, url, context_id = stored_context(tmp_path, monkeypatch)
+    sections = {"profile": None, "overview": None}
+    monkeypatch.setattr(service.engine, "SECTIONS", sections)
+    half = REPORT.model_copy(update={"profile": Profile(), "overview": None, "seconds": {"profile": 60.3}})
+    whole = half.model_copy(update={"overview": REPORT.overview, "seconds": {"profile": 60.3, "overview": 30.4}})
+
+    def shown(report, status):
+        service.save(context_id, report)
+        contexts.update(context_id, report_status=status)
+        body, (listed,) = client.get(f"{url}/status").json(), client.get("/reports").json()
+        assert "phases" not in listed
+        return [phase["seconds"] for phase in body["phases"]], body["total_seconds"], listed["total_seconds"]
+
+    assert shown(half, "processing") == ([60.3, None], None, None)
+    assert shown(whole, "done") == ([60.3, 30.4], 90.7, 90.7)
+    assert shown(whole.model_copy(update={"seconds": {}}), "done") == ([None, None], None, None)
 
 
 def test_the_status_shows_only_the_executed_phases(tmp_path, monkeypatch):

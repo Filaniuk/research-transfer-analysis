@@ -63,6 +63,16 @@ def test_sections_are_built_one_after_another_in_phase_order_each_saved_before_t
     ]
 
 
+def test_each_section_is_saved_with_the_seconds_it_took(monkeypatch):
+    clock, saved = iter([0.0, 12.34, 20.0, 25.0]), []
+    monkeypatch.setattr(engine, "time", SimpleNamespace(monotonic=lambda: next(clock)))
+    install(monkeypatch, {"profile": done(Profile()), "overview": done(OVERVIEW)})
+
+    engine.run(CONTEXT, Report(), lambda report: saved.append(dict(report.seconds)))
+
+    assert saved == [{"profile": 12.3}, {"profile": 12.3, "overview": 5.0}]
+
+
 def test_a_failed_section_stops_the_ones_after_it_and_keeps_the_saved_ones(monkeypatch):
     built, saved = [], []
 
