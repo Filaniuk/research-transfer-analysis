@@ -1,9 +1,9 @@
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from pydantic.json_schema import SkipJsonSchema
 
-from report_generator.sections.schemas import Term
+from report_generator.sections.schemas import Term, all_required
 
 Kind = Literal["publications", "datasets", "software", "prototypes", "awards", "patents"]
 KINDS: tuple[Kind, ...] = Kind.__args__
@@ -47,6 +47,8 @@ class Item(BaseModel):
 
 
 class Results(BaseModel):
+    model_config = ConfigDict(json_schema_extra=all_required)
+
     items: list[Item] = Field([], description="Every single result of the project, one entry each")
 
 
@@ -61,6 +63,8 @@ class Paper(BaseModel):
 
 
 class Listing(BaseModel):
+    model_config = ConfigDict(json_schema_extra=all_required)
+
     papers: list[Paper] = Field([], description="Every entry of the list, one each, in its order")
 
 
@@ -70,6 +74,10 @@ class Output(BaseModel):
 
 
 class Verdict(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={"required": ["number", "own_page", "by_others", "ours", "reason", "about"]}
+    )
+
     number: int = Field(description="The number of the result")
     own_page: bool = Field(description="True if the page is this very result's own page and shows a result of its kind")
     by_others: bool = Field(description="True if the page shows that others made it and the project only uses it")
@@ -83,10 +91,14 @@ class Verdict(BaseModel):
 
 
 class Verdicts(BaseModel):
+    model_config = ConfigDict(json_schema_extra=all_required)
+
     verdicts: list[Verdict] = Field([], description="One per result")
 
 
 class Introduction(BaseModel):
+    model_config = ConfigDict(json_schema_extra=all_required)
+
     summary: str = Field(description="What the project is about in 1 or 2 short, plain sentences")
     logic: Logic
     status: str = Field(description="The current state of the project in 1 or 2 short, plain sentences")

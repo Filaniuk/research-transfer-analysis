@@ -4,9 +4,10 @@ from report_generator.context.schemas import Context
 from report_generator.report.schemas import Report
 from report_generator.retrieval.schemas import Document, Page
 from report_generator.sections import utils
-from report_generator.sections.phase_00_profile.schemas import Profile
+from report_generator.sections.phase_00_profile.schemas import Concept, Profile
 from report_generator.sections.phase_01_overview.schemas import Overview, Person
-from report_generator.sections.phase_02_introduction.schemas import Introduction, Item, Logic, Output, Step
+from report_generator.sections.phase_02_introduction.schemas import Introduction, Item, Logic, Output, Results, Step
+from report_generator.sections.phase_03_relevant_articles.schemas import RelevantArticles
 from report_generator.sections.phase_04_problems import prompts, service
 from report_generator.sections.phase_04_problems import utils as phase_utils
 from report_generator.sections.phase_04_problems.schemas import (
@@ -368,6 +369,15 @@ def test_problems_skip_the_review_and_advice_when_the_sources_show_nothing(monke
     monkeypatch.setattr(service.web, "extract", lambda url: "")
 
     assert service.build(CONTEXT, REPORT) == Problems()
+
+
+@pytest.mark.parametrize(
+    "schema", [Concept, Findings, Difficulties, Review, Advices, Results, Introduction, RelevantArticles]
+)
+def test_the_model_must_fill_in_every_field_it_is_asked_for(schema):
+    fields = schema.model_json_schema()
+
+    assert set(fields["required"]) == set(fields["properties"])
 
 
 def test_a_problem_the_review_finds_to_have_the_cause_of_an_earlier_one_is_dropped():

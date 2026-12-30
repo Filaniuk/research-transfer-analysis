@@ -1,5 +1,7 @@
 from pydantic import BaseModel, ConfigDict, Field
 
+from report_generator.sections.schemas import all_required
+
 
 class Source(BaseModel):
     # required for the model; the default only loads older reports
@@ -23,11 +25,15 @@ class Fact(BaseModel):
 
 
 class Reading(BaseModel):
+    model_config = ConfigDict(json_schema_extra=all_required)
+
     documents: list[Source] = []
     facts: list[Fact] = []
 
 
 class Findings(BaseModel):
+    model_config = ConfigDict(json_schema_extra=all_required)
+
     facts: list[Fact] = []
 
 
@@ -41,6 +47,8 @@ class Check(BaseModel):
 
 
 class Part(BaseModel):
+    model_config = ConfigDict(json_schema_extra=all_required)
+
     name: str = Field(description="What this part of the project is or does, at most 10 English words")
     partner: str = Field("", description="The institution that builds it, as named in the partner facts; or empty")
     tool: str = Field("", description="The named software, model or device this part is or builds on; or empty")
@@ -49,6 +57,8 @@ class Part(BaseModel):
 
 class Concept(BaseModel):
     """How the project works as a whole and what is new about it."""
+
+    model_config = ConfigDict(json_schema_extra=all_required)
 
     parts: list[Part] = Field([], description="Every part of the project's work, one entry each")
     flow: str = Field("", description="How the parts work together, what feeds what, at most 40 English words")

@@ -30,7 +30,7 @@
   heading-row(title + " · " + str(list.len()))
   set text(font: sans, size: 10pt)
   rows(list.map(it => {
-    let about = (it.position, it.institution).filter(part => part != none)
+    let about = (it.position, it.institution).filter(part => part not in (none, ""))
     let name = text(weight: "bold", size: 11pt, it.name)
     (
       stack(spacing: 0.4em, name, if about.len() > 0 { text(fill: muted, about.join(" · ")) } else { hide[x] }),

@@ -1,5 +1,7 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from pydantic.json_schema import SkipJsonSchema
+
+from report_generator.sections.schemas import all_required
 
 
 class Kpi(BaseModel):
@@ -11,6 +13,8 @@ class Kpi(BaseModel):
 
 
 class Person(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"required": ["name", "institution"]})
+
     name: str = Field(description="A natural person, never an organization")
     institution: str | None = Field(None, description="The one university or company, e.g. 'Hochschule München'")
     position: str | None = Field(
@@ -44,6 +48,8 @@ class Contact(BaseModel):
 
 
 class Team(BaseModel):
+    model_config = ConfigDict(json_schema_extra=all_required)
+
     people: list[Person] = Field([], description="Each person once; an empty list if there is none")
 
 
@@ -52,10 +58,14 @@ class Rejected(BaseModel):
 
 
 class Partners(BaseModel):
+    model_config = ConfigDict(json_schema_extra=all_required)
+
     institutions: list[Institution] = Field([], description="Each institution once; an empty list if there is none")
 
 
 class Participants(BaseModel):
+    model_config = ConfigDict(json_schema_extra=all_required)
+
     leads: list[Person] = Field([], description="The people who lead the project, at most 8")
     researchers: list[Person] = Field(
         [],

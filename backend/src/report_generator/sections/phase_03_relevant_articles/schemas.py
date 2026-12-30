@@ -1,5 +1,7 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from pydantic.json_schema import SkipJsonSchema
+
+from report_generator.sections.schemas import all_required
 
 
 class Article(BaseModel):
@@ -11,6 +13,8 @@ class Article(BaseModel):
 
 
 class Picks(BaseModel):
+    model_config = ConfigDict(json_schema_extra=all_required)
+
     article_1: Article | None = None
     article_2: Article | None = None
     article_3: Article | None = None
@@ -24,6 +28,8 @@ class Picks(BaseModel):
 
 
 class RelevantArticles(BaseModel):
+    model_config = ConfigDict(json_schema_extra=all_required)
+
     # fields, not a list: a list made the model write on until it timed out
     picks: Picks | None = Field(
         None,

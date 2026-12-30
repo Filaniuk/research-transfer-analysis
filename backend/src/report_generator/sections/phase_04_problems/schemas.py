@@ -1,7 +1,7 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from pydantic.json_schema import SkipJsonSchema
 
-from report_generator.sections.schemas import Term
+from report_generator.sections.schemas import Term, all_required
 
 
 class Problem(BaseModel):
@@ -45,11 +45,15 @@ class Problems(BaseModel):
 
 
 class Findings(BaseModel):
+    model_config = ConfigDict(json_schema_extra=all_required)
+
     problems: list[Problem] = Field([], description="At most 13 real problems the sources show, most important first")
     glossary: list[Term] = Field([], description="At most 3 terms the texts could not avoid")
 
 
 class Difficulties(BaseModel):
+    model_config = ConfigDict(json_schema_extra=all_required)
+
     risks: list[Risk] = Field([], description="At most 4, the most likely difficulties the sources point to")
     glossary: list[Term] = Field([], description="At most 3 terms the texts could not avoid")
 
@@ -69,6 +73,8 @@ class Original(BaseModel):
 
 
 class Review(BaseModel):
+    model_config = ConfigDict(json_schema_extra=all_required)
+
     items: list[Remaining] = Field([], description="One per problem")
 
 
@@ -81,5 +87,7 @@ class Advice(BaseModel):
 
 
 class Advices(BaseModel):
+    model_config = ConfigDict(json_schema_extra=all_required)
+
     advice: list[Advice] = Field([], description="One per problem and risk")
     glossary: list[Term] = Field([], description="At most 3 terms the texts could not avoid")
