@@ -27,6 +27,8 @@ from report_generator.sections.schemas import Term
 from report_generator.sections.utils import plain
 
 DOCUMENTS = [Document(name="antrag.pdf", pages=[Page(number=1, text="DARE stärkt Europas Autonomie ab 2024")])]
+
+
 OVERVIEW = Overview(
     title="DARE",
     subtitle="RISC-V für Supercomputing",
@@ -35,16 +37,28 @@ OVERVIEW = Overview(
     leads=[Person(name="Prof. Dr. Ada Lovelace")],
     researchers=[Person(name="Bob Stone")],
 )
+
+
 ENDED = OVERVIEW.model_copy(update={"period": "01/2023 – 06/2026"})
+
+
 REPO = "https://github.com/dare-riscv/cores"
+
+
 LOGIC = Logic(problem="P", approach="A", goal="Z")
+
+
 FACT = Fact(
     topic="outputs",
     value="WayMoCo",
     source="https://dare-riscv.eu",
     quote="WayMoCo erschien 2025. RissNet ist unsere Software.",
 )
+
+
 PROFILE = Profile(website="https://dare-riscv.eu", facts=[FACT])
+
+
 CONTEXT = Context(id="c1", title="DARE", files=[], documents=DOCUMENTS)
 
 
@@ -92,6 +106,10 @@ def serve(monkeypatch, pages: dict[str, str]) -> list[str]:
 
 def own(number: int) -> Verdict:
     return Verdict(number=number, own_page=True, by_others=False, reason="")
+
+
+def other_project(number: int) -> Verdict:
+    return Verdict(number=number, own_page=False, by_others=False, ours=False, reason="another project's")
 
 
 def test_a_technology_that_names_one_of_the_projects_results_is_dropped():
@@ -270,10 +288,6 @@ def test_the_documents_are_read_twice_and_both_readings_count(monkeypatch):
     found = service.documented("DARE stärkt Europas Autonomie mit dem DARE Testchip", "Ada", "DARE")
 
     assert sorted(it.name for it in found) == ["DARE Testchip", "DARE stärkt Europas Autonomie"]
-
-
-def other_project(number: int) -> Verdict:
-    return Verdict(number=number, own_page=False, by_others=False, ours=False, reason="another project's")
 
 
 def test_results_without_a_page_are_judged_from_the_passage_that_names_them_and_stay_unless_not_the_projects(

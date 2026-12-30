@@ -13,7 +13,9 @@ the texts.
   depending on the size of the project, fewer is better. title: what happens in at most 4 words; text: one plain
   sentence on what happens and why, at most 20 words, only what the sources say about that step; where something
   was tested or shown, name only the place the sources give (a test site, a simulator, a lab or city traffic) and
-  never turn one into another: 'realistic' is 'realitätsnah', never 'real'. technologies: at most 4 technologies used in that step: the named tools a reader
+  never turn one into another: 'realistic' is 'realitätsnah', never 'real'; what a source only plans is written as
+  planned, e.g. 'Geplant ist, Daten aus Kliniken zu nutzen', and a partner is named only for what a source says it
+  does, never because a list names it. technologies: at most 4 technologies used in that step: the named tools a reader
   could look up to understand how the step works, i.e. software, simulators, sensors and devices, or a well-known
   method or model, with their real names exactly as written in the sources, e.g. 'CARLA', 'Vicon' or 'LiDAR', each
   in one step only. A technology is something the project works with, not where it works, how it is scored or how a
