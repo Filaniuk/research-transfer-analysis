@@ -233,6 +233,20 @@ REPORT = Report(
 )
 
 
+def test_a_term_is_explained_only_where_it_stands_as_a_whole_word():
+    def rendered(offer, term):
+        rival = REPORT.competition.competitors[1].model_copy(update={"offer": offer})
+        glossary = [Term(term=term, explanation="Erklärung im Klartext")]
+        competition = REPORT.competition.model_copy(update={"competitors": [rival], "glossary": glossary})
+        with pymupdf.open(stream=render(REPORT.model_copy(update={"competition": competition}))) as pdf:
+            return "".join(page.get_text() for page in pdf)
+
+    assert "Erklärung im Klartext" not in rendered("Fertige Kerne aus den USA", "US")
+    assert "Erklärung im Klartext" in rendered("Fertige Kerne für US-Firmen", "US")
+    assert "Erklärung im Klartext" in rendered("Fertige Kerne in C++ (offen)", "C++")
+    assert "MERS-19" in rendered("Fertige Kerne gegen MERS-19 und mehr", "MERS")
+
+
 SECTIONS = (
     "FORSCHUNGSBERICHT",
     "PROJEKTEINFÜHRUNG",

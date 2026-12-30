@@ -274,8 +274,14 @@
 #let explained = state("explained", ())
 
 // Puts a footnote with the plain explanation on the first use of each technical term
+#let whole-word(term) = {
+  let escaped = term.replace(regex("[^\\p{L}\\p{N}\\s]"), it => "\\" + it.text)
+  let edge(place) = if term.contains(regex(place)) { "\\b" } else { "" }
+  regex(edge("^\\w") + escaped + edge("\\w$") + "(?:-[\\p{L}\\p{N}]+)*")
+}
+
 #let explain(glossary, body) = glossary.fold(body, (body, entry) => {
-  show entry.term: it => it + context {
+  show whole-word(entry.term): it => it + context {
     if entry.term not in explained.get() {
       explained.update(terms => terms + (entry.term,))
       footnote(entry.explanation)

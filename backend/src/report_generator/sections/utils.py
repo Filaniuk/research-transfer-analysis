@@ -23,7 +23,7 @@ SECOND_LEVEL = {"co", "com", "org", "ac", "gov"}
 
 JARGON = re.compile(r"\b(?:[A-ZÄÖÜ]{2,}s?|[A-Za-z]*[a-z][A-Z]\w*|[A-Za-z]+\d\w*)\b")
 EVERYDAY = set(
-    "ki eu usa gps pdf it tv co2 gmbh ag kg se deep-tech deeptech spin-off spin-offs start-up start-ups startup startups".split()
+    "ki eu us usa tu gps pdf it tv co2 covid covid-19 gmbh ag kg se deep-tech deeptech spin-off spin-offs start-up start-ups startup startups".split()
 ) | {"deep tech"}
 EU = set("AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE".split())
 EUROPE = EU | set("AD AL BA BY CH GB IS LI MC MD ME MK NO RS SM UA VA".split())
@@ -318,7 +318,7 @@ def explained(glossary: list[Term], texts: str) -> list[Term]:
     """The terms found in the texts, as written there."""
     used = []
     for entry in glossary:
-        pattern = rf"{re.escape(entry.term)}\w*"
+        pattern = rf"(?<!\w){re.escape(entry.term)}\w*"
         if entry.term and (word := re.search(pattern, texts) or re.search(pattern, texts, re.IGNORECASE)):
             entry.term = word.group()
             used.append(entry)

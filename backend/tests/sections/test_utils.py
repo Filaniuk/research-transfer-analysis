@@ -7,6 +7,8 @@ from report_generator.retrieval.schemas import Document, Page, Visual
 from report_generator.sections import utils
 from report_generator.sections.phase_00_profile.schemas import Profile
 from report_generator.sections.phase_00_profile.schemas import Source as DocumentSource
+from report_generator.sections.schemas import Term
+from report_generator.sections.service import glossary
 from report_generator.sections.utils import separate_pages
 
 LIMITS = Page(number=1, text="Grenzen des Prototyps: Fehler bei Nässe.")
@@ -18,6 +20,10 @@ WEBSITE = Document(name="https://project.example", pages=[Page(number=1, text="D
 
 CANVAS = Document(name="canvas_rival.pdf", pages=[Page(number=1, text="Der Wettbewerber verkauft Kerne.")])
 OWN_CONTEXT = Context(id="c", title="MUSTER", files=[], project_url=WEBSITE.name, documents=[REPORT, CANVAS, WEBSITE])
+
+
+def test_an_everyday_abbreviation_is_not_explained():
+    assert glossary([Term(term="TU", explanation="Technische Universität")], "Die TU Berlin rechnet.") == []
 
 
 def test_own_documents_leave_out_the_ones_the_profile_marks_as_background():
