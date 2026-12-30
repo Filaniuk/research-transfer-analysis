@@ -7,11 +7,12 @@ from report_generator import config
 from report_generator.context.schemas import Context
 from report_generator.llm import service as llm
 from report_generator.llm import web
-from report_generator.llm.utils import host, results_text, shown
+from report_generator.llm.utils import format_result, host, results_text, shown
 from report_generator.report.schemas import Report
 from report_generator.sections import logos
 from report_generator.sections.phase_06_competition import prompts
 from report_generator.sections.phase_06_competition.schemas import (
+    Candidate,
     Capabilities,
     Check,
     Competition,
@@ -25,6 +26,7 @@ from report_generator.sections.phase_06_competition.schemas import (
     Plan,
     Profile,
     Rivals,
+    Scouted,
 )
 from report_generator.sections.phase_06_competition.utils import (
     CORE_FEATURES,
@@ -59,6 +61,7 @@ from report_generator.sections.utils import (
     batches,
     described,
     in_parallel,
+    mixed,
     own_documents,
     plain,
     separate_pages,
@@ -71,8 +74,9 @@ TOPIC = (
     "competitor competition market product comparison compared alternative existing solution commercial vendor "
     "Wettbewerb Wettbewerber Markt Produkt Vergleich verglichen Alternative bestehende Lösung kommerziell Anbieter"
 )
-MARKET_SEARCHES = 60
-PROFILE_SEARCHES = 6
+MARKET_SEARCHES = 20
+SCOUT_SEARCHES = 10
+PROFILE_SEARCHES = 4
 PROJECT_SEARCHES = 12
 RESULTS_PER_SEARCH = 10
 PAGE_CHARS = 20_000
@@ -93,23 +97,33 @@ def build(context: Context, report: Report) -> Competition:
     tools = dict.fromkeys([*built_on, *(tool for step in report.introduction.steps for tool in step.technologies)])
     own = [overview.title, *(institution.name for institution in overview.institutions), *tools]
     asset = f"{business.asset.name}: {business.asset.product} {business.asset.solution}"
+    base = {
+        "title": overview.title,
+        "subtitle": overview.subtitle,
+        "asset": asset,
+        "concept": described(concept),
+        "own": ", ".join(own),
+    }
     task = prompts.MARKET_TASK.format(
+        **base,
         named=", ".join(rivals(context)) or "none",
-        title=overview.title,
-        subtitle=overview.subtitle,
         core=CORE_FEATURES,
-        asset=asset,
-        concept=described(concept),
         steps="\n".join(f"- {step.title}: {step.text}" for step in report.introduction.steps) or "unknown",
-        own=", ".join(own),
     )
-    market, seen = web.research(task, Market, MARKET_SEARCHES, RESULTS_PER_SEARCH)
+    with ThreadPoolExecutor(len(prompts.FOCUSES)) as pool:
+        scouts = [pool.submit(scouted, focus, base) for focus in prompts.FOCUSES]
+        market, seen = web.research(task, Market, MARKET_SEARCHES, RESULTS_PER_SEARCH, temperature=TEMPERATURE)
+        found = [(market.competitors, seen), *(it.result() for it in scouts)]
+    names = ", ".join(dict.fromkeys(it.name for candidates, _ in found for it in candidates))
+    found.append(scouted(prompts.ALTERNATIVES, base, names))
+    candidates = mixed([it for it, _ in found])
+    seen = {url: hit for _, results in found for url, hit in results.items()}
     core = arranged([Feature(**it.model_dump()) for it in market.features], CORE_FEATURES)
     if not core:
         log.warning("competition: no features to compare, the section shows the competitors only")
-    competitors = picked(market.competitors, seen, own)
+    competitors = picked(candidates, seen, own)
     if not competitors:
-        log.warning("competition: none of %d competitors kept, the section is left out", len(market.competitors))
+        log.warning("competition: none of %d competitors kept, the section is left out", len(candidates))
         return Competition()
     with ThreadPoolExecutor(config.LLM_WORKERS) as pool:
         leads = list(pool.map(lambda it: discovered(it, seen, core, asset), competitors))
@@ -141,6 +155,24 @@ def rivals(context: Context) -> list[str]:
     failure = "competition: the competitors the documents name not read"
     answer = llm.attempt(task, Rivals, failure, thinking=False, temperature=TEMPERATURE)
     return written(answer.names, documents) if answer else []
+
+
+def scouted(focus: str, base: dict[str, str], found: str = "none") -> tuple[list[Candidate], dict[str, dict]]:
+    """The competitors a search for one kind of offer finds; none if it fails."""
+    task = prompts.SCOUT_TASK.format(**base, focus=focus, found=found or "none")
+    try:
+        answer, seen = web.research(task, Scouted, SCOUT_SEARCHES, RESULTS_PER_SEARCH, temperature=TEMPERATURE)
+    except (*llm.FAILED, ValidationError) as error:
+        log.warning("competition: the search for %.40s... failed (%r), going on without it", focus, error)
+        return [], {}
+    log.info("competition: the search for %.40s... found %s", focus, [it.name for it in answer.competitors])
+    if answer.competitors or not seen:
+        return answer.competitors, seen
+    again = prompts.SCOUT_AGAIN.format(task=task, results="\n\n".join(map(format_result, seen.values())))
+    failure = f"competition: the search for {focus:.40}... not asked again"
+    answer = llm.attempt(again, Scouted, failure, temperature=TEMPERATURE) or answer
+    log.info("competition: asked again, the results name %s", [it.name for it in answer.competitors])
+    return answer.competitors, seen
 
 
 def discovered(competitor: Competitor, seen: dict[str, dict], core: list[Feature], asset: str) -> Lead:

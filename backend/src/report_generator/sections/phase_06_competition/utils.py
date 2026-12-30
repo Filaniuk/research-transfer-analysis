@@ -15,11 +15,18 @@ from report_generator.sections.phase_06_competition.schemas import (
     Offered,
     Profile,
 )
-from report_generator.sections.utils import EUROPE, MIN_QUOTE_WORDS, Source, holder, plain, separate_pages
+from report_generator.sections.utils import (
+    EUROPE,
+    MIN_QUOTE_WORDS,
+    Source,
+    holder,
+    plain,
+    separate_pages,
+)
 
 log = logging.getLogger(__name__)
 
-MAX_COMPETITORS = 12
+MAX_COMPETITORS = 20
 MIN_TICKS = 2
 CORE_FEATURES = 5
 NEW_FEATURE = 2

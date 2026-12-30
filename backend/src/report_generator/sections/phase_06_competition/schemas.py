@@ -68,7 +68,7 @@ class Candidate(BaseModel):
 
 class Market(BaseModel):
     features: list[Capability] = Field(description="The 5 capabilities of the core asset")
-    competitors: list[Candidate] = Field(min_length=1, description="The 12 to 16 closest competitors")
+    competitors: list[Candidate] = Field(min_length=1, description="The 8 to 12 closest competitors")
     glossary: list[Term] = Field([], description="At most 3 terms the texts could not avoid")
 
     @field_validator("features")
@@ -78,6 +78,10 @@ class Market(BaseModel):
         if missing := [feature.name for feature in features if not feature.meaning.strip()]:
             raise ValueError(f"every feature needs its meaning, missing for: {', '.join(missing)}")
         return features
+
+
+class Scouted(BaseModel):
+    competitors: list[Candidate] = Field([], max_length=20, description="Up to 12 competitors, the closest first")
 
 
 class Plan(BaseModel):

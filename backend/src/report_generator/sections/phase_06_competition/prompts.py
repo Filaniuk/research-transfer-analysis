@@ -1,4 +1,20 @@
-MARKET_TASK = """Who already offers what the core asset of the research project "{title}" ({subtitle}) offers? For
+RIVAL_RULES = """Its competing offer is one of its main offers and does the main job of the core asset, or the job of
+  one of its parts, on the same kind of object. A name in a list of alternatives, competitors or companies, e.g. on a
+  company database, is only a lead: keep it only if a result shows its own offer. Never: the project, its institutions
+  or anything the institutes taking part run, e.g. a chair, lab or research group; a tool or platform the project
+  builds on, listed below; a service provider or company that would use the core asset rather than offer it; a large
+  company whose similar offer the results do not show; a general agency, consultancy or platform for many industries; an association, society or
+  network; a private person's or student's project, e.g. a code repository under a personal account that nothing shows
+  others use; an offer still under construction; an offer for
+  other objects, e.g. machines or aircraft instead of buildings; an offer that only serves the same objects or
+  customers in another way, e.g. their operation, energy, facility or workplace management. name: the name that tells
+  the company apart from others with a similar name, e.g. 'Bachmann electronic' rather than 'Bachmann', or its
+  competing offer, at most 4 words. url: its home page or the page of its competing offer, exactly as found; never a
+  news, blog or article page. country: the ISO 3166-1 alpha-2 code of the country of its head office, e.g. 'DE' or
+  'US'."""
+
+MARKET_TASK = (
+    """Who already offers what the core asset of the research project "{title}" ({subtitle}) offers? For
 a German transfer report read by a general audience and the project leads.
 
 Search broadly for every kind of competitor, whatever its business model: companies, start-ups, service providers,
@@ -40,25 +56,14 @@ Report only facts the search results state. Never judge, rate or compare the com
   general mention of AI do not count'. Never a feature nearly every offer in this field claims, e.g. high performance,
   energy efficiency or AI, unless its test asks for something specific; no two features may rest on the same thing,
   e.g. two that both follow from using one open standard.
-- competitors: always fill it, an answer without competitors is invalid: the 12 to 16 competitors the search results
+- competitors: always fill it, an answer without competitors is invalid: the 8 to 12 competitors the search results
   show that offer the same kind of thing as the core asset to the same customers, ordered by how closely they do.
-  Search for offers that do what the whole project does, combining its parts as described below, and for offers of
-  each of its parts; those covering more of the whole come first. Search on, e.g. for start-ups, regional providers,
-  the offers lists and comparisons in this field name and
-  'alternatives to' each one found, until you have found at least 12. A name in a list of alternatives, competitors
-  or companies, e.g. on a company database, is only a lead: keep it only if a result shows its own offer. Its
-  competing offer is one of its main offers and does the main job of the core asset, the first feature, on the same
-  kind of object. Never: the project, its institutions or anything they run, e.g. a
-  chair, lab or research group; a tool or platform the project builds on, listed below; a service provider or
-  company that would use the core asset rather than offer it; a large company whose similar offer the results do not
-  show; a general agency or platform for many industries; an offer for other objects, e.g. machines or aircraft
-  instead of buildings; an offer that only serves the same objects or customers in another way, e.g. their
-  operation, energy, facility or workplace management. name: the name that tells the company apart from others with
-  a similar name, e.g. 'Bachmann electronic' rather than 'Bachmann', or its competing offer, at most 4 words. url:
-  its home page or the page of its competing offer, exactly as found; never a news, blog or article page. country:
-  the ISO 3166-1 alpha-2 code of the country of its head office, e.g. 'DE' or 'US'. The project's own documents
-  compare it with these offers: {named}. Search each one first and list it when a result shows its own competing
-  offer.
+  Search for offers that do what the whole project does, combining its parts as described below; those covering more
+  of the whole come first. The project's own documents compare it with these offers: {named}. Search each one first
+  and list it when a result shows its own competing offer.
+  """
+    + RIVAL_RULES
+    + """
 - Plain German a 15-year-old understands: describe what something does instead of naming it, no abbreviations, no
   English terms, no jargon. Where a technical term cannot be avoided, use it and add it to the glossary with a plain
   explanation of at most 12 words; at most 3 terms.
@@ -74,6 +79,54 @@ Report only facts the search results state. Never judge, rate or compare the com
 
 # The project, its partners and the tools it builds on, never competitors
 {own}"""
+)
+
+COMPANIES = """companies, start-ups, service providers and spin-offs that sell such an offer, in Europe, the USA and
+elsewhere: search the words a buyer would type, in German and in English, vendor lists and product comparisons"""
+TOOLS = """open-source tools, research software and models that others can use, with a website, documentation or code
+page of their own: search in English for the best-known ones of this field, by the words their makers use, and for
+reviews and lists that compare such tools"""
+PARTS = """offers that do the job of one of the project's parts or combine several of them, as described below: search
+for each part on its own, by what it does, in the words of its field"""
+EUROPE = """offers from Europe: companies, university spin-offs, institutes and research software from Germany,
+Austria, Switzerland and the rest of Europe: search in German and in English, each time with 'Europe' or the name of
+one of its countries in the query"""
+FOCUSES = (COMPANIES, TOOLS, PARTS, EUROPE)
+ALTERNATIVES = """alternatives to the offers found already, listed below: search for 'alternatives to', 'vs' and
+'compared with' for each of the closest ones, and for studies and lists that name several of them"""
+
+SCOUT_TASK = (
+    """Who already offers what the core asset of the research project "{title}" ({subtitle}) offers? For a German
+transfer report read by a general audience and the project leads. This search looks only for {focus}. Other searches
+find the rest.
+
+Use what you know about this field to choose what to search for, but list only offers the search results show.
+
+- competitors: up to 12, the closest first, as many as the results show; an empty list if they show none.
+  """
+    + RIVAL_RULES
+    + """
+
+# Core asset
+{asset}
+
+# How the project works as a whole
+{concept}
+
+# Found already, never list them again
+{found}
+
+# The project, its partners and the tools it builds on, never competitors
+{own}"""
+)
+
+SCOUT_AGAIN = """{task}
+
+# Search results
+{results}
+
+You answered with an empty list. Go through the results one by one and list every offer they name that does this job or
+a part of it, also research software; an empty list only if no result names one."""
 
 RIVALS_TASK = """Which companies, products or offers do the documents of a research project below compare the
 project with, e.g. in a market overview, a comparison table or the state of practice? names: each one as written in
@@ -96,7 +149,8 @@ CHECKS = """- checks: one answer per question below, in its order, each judged o
   statement about a technology, standard or market. No quote, no yes; never guess."""
 
 PROFILE_TASK = """Research the company "{name}" ({url}) for a German transfer report read by a general audience. Every
-search names "{name}" or its site: its company facts and what it offers, e.g. its about and product pages.
+search names "{name}", never only 'site:' and an address: its company facts and what it offers, e.g. its about and
+product pages.
 
 Report only facts the search results state about the company behind {url}, never about another company with a
 similar name, and never your own knowledge; never judge or rate it. Leave a field empty, or 0, if no result states
