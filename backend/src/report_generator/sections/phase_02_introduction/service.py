@@ -2,8 +2,6 @@ import logging
 import re
 from concurrent.futures import ThreadPoolExecutor
 
-from pydantic import ValidationError
-
 from report_generator.context.schemas import Context
 from report_generator.llm import service as llm
 from report_generator.llm import web
@@ -19,18 +17,22 @@ from report_generator.sections.phase_02_introduction.schemas import (
     Owned,
     Paper,
     Results,
+    Verdict,
     Verdicts,
 )
 from report_generator.sections.phase_02_introduction.utils import (
     candidate,
+    completed,
     evidenced,
+    excerpt,
     first,
     fits,
     grouped,
     linked,
     named_once,
-    passage,
     ranked,
+    rejected,
+    tied,
     uncited,
     unique,
     written,
@@ -39,6 +41,7 @@ from report_generator.sections.schemas import Term
 from report_generator.sections.service import fit, glossary
 from report_generator.sections.utils import (
     address,
+    described,
     ended,
     in_parallel,
     own_documents,
@@ -56,7 +59,7 @@ TOPIC = (
     "Problem Ziel Ansatz Methode Ergebnis Veröffentlichung Publikation Datensatz Software Prototyp Demonstrator Nutzen"
 )
 INTRODUCTION_SEARCHES, OUTPUTS_SEARCHES, OUTPUTS_ROUNDS, RESULTS_PER_SEARCH = 10, 20, 4, 8
-EXCERPT_CHARS, CHECK_BATCH, MAX_READ = 1500, 15, 20
+CHECK_BATCH, CHECK_ROUNDS, MAX_READ = 15, 2, 20
 MAX_BENEFITS, MAX_LISTS, LIST_CHARS, OWNED_READINGS = 4, 4, 8000, 2
 LISTS = re.compile(r"/publi(?:cations?|kationen)", re.IGNORECASE)
 
@@ -99,10 +102,14 @@ def build(context: Context, report: Report) -> Introduction:
         [(introduction, seen), *found_outputs] = pool.map(lambda call: web.research(*call), calls)
     everything = web.merged(seen, *(results for _, results in found_outputs))
     material += facts + results_text(everything)
+    about = (
+        f"{overview.title}: {overview.subtitle}, duration {overview.period or 'unknown'}\n{described(profile.concept)}"
+    )
     found, lists = listed_publications(everything, overview.title)
     everything |= {url: {**everything[url], "content": text} for url, text in lists.items()}
-    items = [*owned.result(), *(item for results, _ in found_outputs for item in results.items), *found]
-    introduction.outputs = verified(items, "\n".join([material, *lists.values()]), overview, everything)
+    searched = tied([item for results, _ in found_outputs for item in results.items], budgeted, overview)
+    items = [*owned.result(), *searched, *found]
+    introduction.outputs = verified(items, "\n".join([material, *lists.values()]), overview, everything, about)
     return tidy(introduction, material, overview.title)
 
 
@@ -114,12 +121,21 @@ def documented(documents: str, team: str, title: str) -> list[Item]:
     return written([item for reading in readings if reading for item in reading.items], documents)
 
 
-def verified(items: list[Item], material: str, overview: Overview, seen: dict[str, dict] | None = None) -> list[Output]:
+def verified(
+    items: list[Item],
+    material: str,
+    overview: Overview,
+    seen: dict[str, dict] | None = None,
+    about: str = "",
+) -> list[Output]:
     """The project's own results, checked and linked to their own pages."""
     seen, period = seen or {}, overview.period
     for item in items:
         item.url = address(item.url)
-    items = first(unique([item for item in items if not (item.planned and ended(period))]), MAX_READ)
+        item.name = item.name.strip(' "„“”')
+        item.name = completed(item.name, material) if item.kind == "publications" else item.name
+    items = [item for item in items if plain(item.name) and not (item.planned and ended(period))]
+    items = first(unique(items), MAX_READ)
     tried = {item.url for item in items if item.url}
     pages = web.read_results(list(dict.fromkeys(item.url for item in items if item.url and fits(item, item.url))), seen)
     linked(items, pages)
@@ -131,7 +147,7 @@ def verified(items: list[Item], material: str, overview: Overview, seen: dict[st
     )
     linked(missing, pages)
     candidates = [*(item for item in items if item.url), *(item for item in items if not item.url)]
-    foreign = judged(candidates, pages, overview.title, material)
+    foreign = judged(candidates, pages, overview.title, material, about)
     items = [item for item in items if item not in foreign]
     return grouped(evidenced(items, material, period[3:7] if period else None, overview.title))
 
@@ -155,42 +171,30 @@ def papers_on(url: str, text: str, title: str) -> list[Paper]:
     return listing.papers if listing else []
 
 
-def judged(items: list[Item], pages: dict[str, str], title: str, material: str) -> list[Item]:
-    """Checks the results in parallel batches."""
+def judged(items: list[Item], pages: dict[str, str], title: str, material: str, about: str) -> list[Item]:
+    """Checks the results in parallel batches; returns the ones to drop."""
     batches = [items[start : start + CHECK_BATCH] for start in range(0, len(items), CHECK_BATCH)]
-    with ThreadPoolExecutor(len(batches) or 1) as pool:
-        return [
-            item
-            for foreign in pool.map(lambda batch: judged_batch(batch, pages, title, material), batches)
-            for item in foreign
-        ]
+    dropped = in_parallel(lambda batch: judged_batch(batch, pages, title, material, about), batches)
+    return [item for foreign in dropped for item in foreign]
 
 
-def judged_batch(items: list[Item], pages: dict[str, str], title: str, material: str) -> list[Item]:
-    """Has the model check each result against its page or passage."""
-    listed = "\n\n".join(
-        f"{number}. {item.kind}: {item.name} — {item.url or 'no page'}\n"
-        f"{' '.join((pages[item.url] if item.url else passage(material, item.name)).split())[:EXCERPT_CHARS]}"
+def judged_batch(items: list[Item], pages: dict[str, str], title: str, material: str, about: str) -> list[Item]:
+    """Has the model check each result against its page or passage, once more where it leaves some out."""
+    texts = {
+        number: f"{number}. {item.kind}: {item.name} — {item.url or 'no page'}\n{excerpt(item, pages, material)}"
         for number, item in enumerate(items, 1)
-    )
-    task = prompts.CHECK_TASK.format(title=title, results=listed)
-    try:
-        verdicts = {it.number: it for it in llm.complete([{"role": "user", "content": task}], Verdicts).verdicts}
-    except (*llm.FAILED, ValidationError) as error:
-        log.warning("introduction: results not checked (%r), their links dropped", error)
-        verdicts = {}
-    foreign = []
-    for number, item in enumerate(items, 1):
-        verdict = verdicts.get(number)
-        if verdict and (verdict.by_others or not verdict.ours) and not item.documented:
-            log.info("introduction: dropped result %r, %s", item.name, verdict.reason)
-            foreign.append(item)
-        elif item.url and not (verdict and verdict.own_page):
-            log.info("introduction: dropped link %s of %r, %s", item.url, item.name, verdict.reason if verdict else "")
-            item.url = None
-        elif item.url and verdict.about.strip() and item.kind != "publications":
-            item.about = verdict.about.strip()
-    return foreign
+    }
+    verdicts: dict[int, Verdict] = {}
+    for _ in range(CHECK_ROUNDS):
+        unchecked = [text for number, text in texts.items() if number not in verdicts]
+        if not unchecked:
+            break
+        task = prompts.CHECK_TASK.format(title=title, project=about or title, results="\n\n".join(unchecked))
+        reply = llm.attempt(task, Verdicts, f"introduction: {len(unchecked)} results not checked, their links dropped")
+        if reply is None:
+            break
+        verdicts = {it.number: it for it in reply.verdicts} | verdicts
+    return rejected(items, verdicts)
 
 
 def tidy(introduction: Introduction, material: str, title: str = "") -> Introduction:
@@ -218,6 +222,7 @@ def tidy(introduction: Introduction, material: str, title: str = "") -> Introduc
             *[(logic, part, 12) for part in ("problem", "approach", "goal")],
             *[(step, part, words) for step in introduction.steps for part, words in (("title", 4), ("text", 20))],
             *[(it, "group", 5) for it in introduction.beneficiaries],
+            *[(it, "about", 6) for it in items if it.about],
         ]
     )
     benefits = [(it, number) for it in introduction.beneficiaries for number in range(len(it.benefits))]

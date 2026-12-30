@@ -108,10 +108,6 @@ def own(number: int) -> Verdict:
     return Verdict(number=number, own_page=True, by_others=False, reason="")
 
 
-def other_project(number: int) -> Verdict:
-    return Verdict(number=number, own_page=False, by_others=False, ours=False, reason="another project's")
-
-
 def test_a_technology_that_names_one_of_the_projects_results_is_dropped():
     step = Step(title="Testen", text="Test.", technologies=["VR-based simulation environment", "CARLA", "LiDAR"])
     material = plain(" ".join(step.technologies))
@@ -290,72 +286,6 @@ def test_the_documents_are_read_twice_and_both_readings_count(monkeypatch):
     assert sorted(it.name for it in found) == ["DARE Testchip", "DARE stärkt Europas Autonomie"]
 
 
-def test_results_without_a_page_are_judged_from_the_passage_that_names_them_and_stay_unless_not_the_projects(
-    monkeypatch,
-):
-    uploaded = Item(kind="publications", name="Hybrid Calibration of a Laser Scanner", year="2026", documented=True)
-    searched = Item(kind="publications", name="Unrelated Survey of Bridges", year="2026")
-    chip = Item(kind="prototypes", name="Vector Accelerator", year="2026")
-    material = f"{uploaded.name}. Project DARE on drug abuse: {searched.name}. DARE builds the {chip.name} chiplet."
-    tasks = judge(monkeypatch, [other_project(1), other_project(2)])
-
-    outputs = service.verified([uploaded, searched, chip], material, OVERVIEW)
-
-    assert [[item.name for item in output.items] for output in outputs] == [[uploaded.name], [chip.name]]
-    [task] = tasks
-    passage = f"— no page\n{material}"
-    assert f"2. publications: {searched.name} {passage}" in task
-    assert f"3. prototypes: {chip.name} {passage}" in task
-
-
-def test_a_result_links_only_to_a_readable_page_that_is_its_own(monkeypatch):
-    report, other, repo = "https://oa.tib.eu/report", "https://lab.example/news", "https://github.com/lab/habit"
-    gone, nuscenes, code = (
-        "https://lab.example/gone",
-        "https://nuscenes.org",
-        "https://github.com/lab/DeepUrban_TrajData",
-    )
-    items = [
-        Item(kind="datasets", name="DeepUrban", url=report, year="2024"),
-        Item(kind="datasets", name="BikeActions", url=report, year="2025"),
-        Item(kind="datasets", name="WayMoCo", url=other, year="2025"),
-        Item(kind="datasets", name="HABIT", url=repo, year="2025"),
-        Item(kind="software", name="HABIT", url=repo, year="2025"),
-        Item(kind="datasets", name="nuScenes", url=nuscenes, year="2024"),
-        Item(kind="prototypes", name="FUSE-Bike", url=gone, year="2025"),
-        Item(kind="software", name="DeepUrban TrajData", url=code + "&language=en", year="2024"),
-    ]
-    pages = {
-        report: "Schlussbericht: DeepUrban und BikeActions",
-        other: "Neuigkeiten aus dem Labor",
-        repo: "HABIT benchmark, code and data",
-        code: "Intelligent-Vehicles-Lab-HM/DeepUrban_TrajData: an extension of trajdata",
-    }
-    serve(monkeypatch, pages)
-    seen = {nuscenes: {"url": nuscenes, "title": "nuScenes", "content": "nuScenes by Motional"}}
-    tasks = judge(
-        monkeypatch,
-        [
-            own(1),
-            Verdict(number=2, own_page=True, by_others=True, reason="made by Motional"),
-            Verdict(number=3, own_page=False, by_others=False, reason="a list of projects"),
-        ],
-    )
-    material = "DeepUrban BikeActions WayMoCo HABIT nuScenes FUSE-Bike TrajData"
-
-    outputs = service.verified(items, material, ENDED, seen)
-
-    assert [(output.kind, [(item.name, item.url) for item in output.items]) for output in outputs] == [
-        ("datasets", [("DeepUrban", None), ("BikeActions", None), ("WayMoCo", None), ("HABIT", None)]),
-        ("software", [("HABIT", repo), ("DeepUrban TrajData", None)]),
-        ("prototypes", [("FUSE-Bike", None)]),
-    ]
-    [task] = tasks
-    assert "1. software: HABIT" in task
-    assert "2. datasets: nuScenes" in task
-    assert "DeepUrban und BikeActions" not in task
-
-
 def test_a_linked_result_is_described_as_its_page_shows_it(monkeypatch):
     page, other = "https://lab.example/deepurban", "https://lab.example/fuse"
     items = [
@@ -452,6 +382,49 @@ def test_the_projects_publication_lists_are_read_in_full_in_parts(monkeypatch):
     assert [(item.kind, item.name, item.url, item.year) for item in found] == [
         ("publications", "SpaceDrive", "https://arxiv.org/pdf/2", "2026")
     ]
+
+
+def test_a_searched_result_whose_page_names_nobody_of_the_project_is_a_namesakes(monkeypatch):
+    pages = {
+        "https://github.com/x/dare_sem": "dare_sem: code of DARE-Sem, industrial twins by J. Doe",
+        "https://arxiv.org/abs/1": "Vector Cores. Ada Lovelace, J. Doe",
+        "https://github.com/lab/isa": "ISA tools of the DARE project",
+        "https://github.com/x/big": "A big program",
+    }
+    monkeypatch.setattr(service.web, "extract_pages", lambda urls: {url: pages[url] for url in urls})
+    names = ["dare_sem", "Vector Cores", "ISA", "ownBranch", "CrackSet"]
+    items = [Item(kind="software", name=name, url=url) for name, url in zip(names, [*pages, None])]
+
+    assert [it.name for it in phase_utils.tied(items, "", OVERVIEW)] == names[1:]
+    assert [it.name for it in phase_utils.tied(items, "Our code dare_sem", OVERVIEW)] == names
+
+
+def test_results_the_check_leaves_out_are_checked_again_from_the_passage_that_names_them(monkeypatch):
+    first, second = "https://arxiv.org/abs/1", "https://arxiv.org/abs/2"
+    papers = [
+        Item(kind="publications", name="Open Vector Cores", url=first, year="2026"),
+        Item(kind="publications", name="Fusion Plasma Multigrid", url=second, year="2026"),
+    ]
+    menu = "Menu and cookies " * 200
+    serve(
+        monkeypatch, {first: f"{menu} Open Vector Cores. We build", second: f"{menu} Fusion Plasma Multigrid. We solve"}
+    )
+    off_topic = Verdict(number=2, own_page=True, by_others=False, ours=False, reason="another subject")
+    replies, tasks = iter([[own(1)], [off_topic]]), []
+
+    def complete(messages, schema, **_):
+        tasks.append(messages[0]["content"])
+        return Verdicts(verdicts=next(replies))
+
+    monkeypatch.setattr(service.llm, "complete", complete)
+
+    [publications] = service.verified(papers, "", OVERVIEW, about="DARE: open vector cores")
+
+    assert [(it.name, it.url) for it in publications.items] == [("Open Vector Cores", first)]
+    assert "Open Vector Cores. We build" in tasks[0]
+    assert "2. publications: Fusion Plasma" in tasks[1]
+    assert "1. publications: Open" not in tasks[1]
+    assert all("# The project\nDARE: open vector cores" in task for task in tasks)
 
 
 def test_the_results_explain_their_own_names_in_the_glossary(monkeypatch):
@@ -704,6 +677,41 @@ def test_a_description_used_as_a_name_stays_whole_while_a_proper_name_loses_its_
     assert [it.name for it in prototypes.items] == ["prototype dashboard application", "HABIT"]
 
 
+def test_a_made_up_title_the_project_itself_and_a_default_branch_are_no_results(monkeypatch):
+    page = "https://ieee.example/1"
+    items = [
+        Item(kind="publications", name="HABIT: Human Action Benchmark", year="2026"),
+        Item(kind="publications", name="HABIT Benchmark for Action", url=page, year="2026"),
+        Item(kind="publications", name="DARE: Vector Cores for Everyone", year="2026"),
+        Item(kind="software", name="main", year="2026", documented=True),
+    ]
+    material = "HABIT: Human Action Benchmark. DARE: Vector Cores for Everyone. The main branch"
+    serve(monkeypatch, {page: "HABIT: Human Action Benchmark for IEEE"})
+
+    [publications] = service.verified(items, material, OVERVIEW)
+
+    assert [it.name for it in publications.items] == ["HABIT: Human Action Benchmark"]
+
+
+def test_a_name_loses_its_kind_and_a_list_suffix_but_a_description_stays_whole():
+    names = ["prototype dashboard application", "HABIT benchmark code", "VR-based simulation environment"]
+    paper = Item(kind="publications", name="Semantic Segmentation | Request PDF")
+
+    [papers, prototypes] = phase_utils.grouped([paper, *(Item(kind="prototypes", name=name) for name in names)])
+
+    assert [it.name for it in papers.items] == ["Semantic Segmentation"]
+    assert [it.name for it in prototypes.items] == [names[0], "HABIT", names[2]]
+
+
+def test_a_placeholder_is_no_result_even_where_the_documents_hold_the_word():
+    names = ["none", "Keine", "keine Angabe", "Nonewater Patent"]
+    items = [Item(kind="patents", name=name) for name in names]
+
+    kept = phase_utils.evidenced(items, "Patents: none. Keine Angabe. Nonewater Patent", None)
+
+    assert [it.name for it in kept] == ["Nonewater Patent"]
+
+
 def test_the_project_itself_and_a_prototype_named_twice_are_no_extra_results():
     names = [
         "DARE – Plattform für Prozessoren",
@@ -745,3 +753,36 @@ def test_a_result_the_documents_name_only_loses_a_link_to_someone_elses_page(mon
 
 def test_a_researchgate_page_counts_as_a_papers_own_page():
     assert "ResearchGate" in " ".join(service.prompts.CHECK_TASK.split())
+
+
+def test_a_result_of_the_documents_only_loses_a_link_to_others_and_an_award_may_be_granted_by_them(monkeypatch):
+    post = "https://www.linkedin.example/posts/other-graph"
+    items = [
+        Item(kind="prototypes", name="Knowledge Graph", url=post, year="2025", documented=True),
+        Item(kind="awards", name="Muster-Ideen-Award", year="2026"),
+    ]
+    serve(monkeypatch, {post: "Knowledge Graph: my own open-source package"})
+    judge(monkeypatch, [Verdict(number=n, own_page=False, by_others=True, reason="someone else's") for n in (1, 2)])
+
+    outputs = service.verified(items, "The Knowledge Graph won the Muster-Ideen-Award", OVERVIEW)
+
+    assert [(it.name, it.url) for output in outputs for it in output.items] == [
+        ("Knowledge Graph", None),
+        ("Muster-Ideen-Award", None),
+    ]
+
+
+def test_the_passage_on_a_short_name_is_the_one_that_writes_it():
+    text = "Julie and Slava. The points lie on a line. " + "x " * 20 + "The planner LIE predicts."
+
+    assert phase_utils.passage(text, "LIE", 20).startswith("e planner LIE")
+    assert phase_utils.passage(text, "AVA") == ""
+
+
+def test_a_title_that_starts_in_its_middle_gets_its_beginning_from_the_documents():
+    text = "[7] Bicker J, Kerkmann D. Memilio – a modular epidemics\nsimulation software for multi-scale models. arxiv 2026."
+
+    whole = phase_utils.completed("software for multi-scale models", text)
+
+    assert whole == "Memilio – a modular epidemics simulation software for multi-scale models"
+    assert phase_utils.completed("software for something else", text) == "software for something else"

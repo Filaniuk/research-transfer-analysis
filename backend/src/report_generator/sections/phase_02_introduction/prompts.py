@@ -67,14 +67,14 @@ KINDS = """- items: every result of the project, one entry each, with its kind:
     demonstrator, each once; the named parts of the project's system count, e.g. each of its chips; never the
     project's whole system or platform as one, which is the project itself; never a device, software or product of
     others it bought or only uses, e.g. a commercial laser scanner or drone, and never a method, a model architecture
-    or a technique it only applies.
+    or a technique it only applies, nor the subject it studies or simulates, e.g. 'Unfälle an Kreuzungen'.
   - awards: prizes the project's work received; url: the page of the prize that names it.
   - patents: patents filed for the project's work.
   For every kind but publications: name: its own name without words for its kind, e.g. 'HABIT', not 'HABIT dataset';
   a dataset or software without a name of its own is left out, never named by a description such as
   'Multimodal dataset for crack detection'; a prototype without a name gets the words the sources use for it, at most
   5 words, copied as written there in their language, never translated or made up, e.g. 'Ontologie + Wissensgraph';
-  about: what it is, a plain German phrase of at most 8 words without its name, e.g. 'Sensorfahrrad für
+  about: what it is, a plain German phrase of at most 5 words without its name, e.g. 'Sensorfahrrad für
   Datenaufnahmen'; for one result listed under two kinds, which part it is, e.g. 'Code des Benchmarks für CARLA'.
   For every kind: url: its own page exactly as written in the sources, or none; never the page of a report, press
   release, news item or list about the whole project; year: the year it was published or released, four digits such
@@ -137,9 +137,9 @@ LISTS_TASK = """A part of a publication list that may hold publications of the p
 
 {pages}"""
 
-CHECK_TASK = """Results of the project "{title}", collected from its documents and the web: for each, the beginning of
-the page it links to or, without a link, the passage of the sources that names it. For every result, judge from that
-text alone:
+CHECK_TASK = """Results of the project "{title}", collected from its documents and the web: for each, the passage of the
+page it links to or, without a link, of the sources that names it. Give one verdict for every result, none left out,
+judged from that text and the project's description below alone:
 - own_page: true only if it has a page and the page is about this very result and fits its kind: a publication's
   page at the publisher, DOI, arXiv, ResearchGate or a repository such as Zenodo; a dataset's page; software's
   repository; a prototype's or award's own page. False without a page, and for a report, press release, news item or
@@ -147,11 +147,24 @@ text alone:
   something else.
 - by_others: true only if the text shows that others made the result and the project only uses it.
 - ours: false only if the text shows it is no result of this project: a result of another project, e.g. one with the
-  same acronym in another field, or no result at all, e.g. an event or the project itself; a phase or sub-grant of
-  this project, e.g. 'SGA1', is this project. True when the text leaves it open.
-- about: for every kind but publications, if own_page: what the result is and what it is for, as the page shows it,
-  a plain, correct German phrase of at most 8 words with a noun for what it is, without its name, e.g. 'Drohnendaten
-  von Kreuzungen für die Bewegungsvorhersage'; for software what the code does, for a dataset what data it holds;
-  otherwise empty.
+  same acronym in another field, a publication on another subject than the project's work, also one by a member of
+  its team, or no result at all, e.g. an event or the project itself; a phase or sub-grant of this project, e.g.
+  'SGA1', is this project. True when the text leaves it open.
+- tool: true if the project's own text names it only as something it uses: a library, framework, database or program
+  of others, e.g. 'FastAPI' or 'Neo4j', or a technique. False for what the project built itself, also with such tools
+  or as its own branch of a program of others.
+- general: true if the name is no single thing one could show or hand over, but a general term for what the project
+  works on, uses or studies, e.g. 'digitale Zwillinge', 'Daten aus Kliniken' or 'Unfälle an Kreuzungen'. False for one
+  thing it built, also without a name of its own, e.g. 'custom mount' or 'dashboard application', and for every
+  publication.
+- about: for every kind but publications: what it is, 1 to 5 plain, correct German words with a noun and without its
+  name, straight to the point, so a reader understands a short name such as 'AVA' at once, e.g. 'Forschungsfahrzeug'
+  or 'Drohnendaten von Kreuzungen'; for software what the code does, for a dataset what data it holds. From its own
+  page or the project's own text, never from a page about something else and never guessed from the name; empty if
+  neither says what it is.
 
+# The project
+{project}
+
+# The results
 {results}"""

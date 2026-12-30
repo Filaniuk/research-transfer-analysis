@@ -39,7 +39,7 @@ class Item(BaseModel):
         description="A publication's full title exactly as on its page; otherwise its own name exactly as in the "
         "sources, without words for its kind, e.g. 'HABIT', not 'HABIT dataset'"
     )
-    about: str = Field("", description="Not for publications: what it is, a plain German phrase of at most 8 words")
+    about: str = Field("", description="Not for publications: what it is, a plain German phrase of at most 5 words")
     url: str | None = Field(None, description="Its own page, exactly as in the documents or search results")
     year: str = Field("", description="The year it was published or released, 'YYYY'")
     planned: bool = Field(False, description="True if still planned, not yet achieved")
@@ -75,7 +75,9 @@ class Output(BaseModel):
 
 class Verdict(BaseModel):
     model_config = ConfigDict(
-        json_schema_extra={"required": ["number", "own_page", "by_others", "ours", "reason", "about"]}
+        json_schema_extra={
+            "required": ["number", "own_page", "by_others", "ours", "tool", "general", "reason", "about"]
+        }
     )
 
     number: int = Field(description="The number of the result")
@@ -84,10 +86,12 @@ class Verdict(BaseModel):
     ours: bool = Field(
         True, description="False if the text shows it is no result of this project, e.g. of a namesake project"
     )
-    reason: str = Field(description="Why, at most 12 words")
-    about: str = Field(
-        "", description="Not for publications: what the page shows the result is and is for, at most 8 words"
+    tool: bool = Field(False, description="True if it is a tool, library or technique of others the project only uses")
+    general: bool = Field(
+        False, description="True if the name is a general term or a subject of study, no single thing"
     )
+    reason: str = Field(description="Why, at most 12 words")
+    about: str = Field("", description="Not for publications: what the result is, at most 5 plain German words")
 
 
 class Verdicts(BaseModel):

@@ -1,10 +1,32 @@
 import logging
 import re
 from collections import Counter, defaultdict
+from collections.abc import Sequence
 
+from report_generator.llm import web
 from report_generator.llm.utils import SCHEME, host
-from report_generator.sections.phase_02_introduction.schemas import KINDS, Beneficiary, Item, Output, Stakeholders, Step
-from report_generator.sections.utils import HOSTS, plain, proper, whole, words
+from report_generator.sections.phase_01_overview.schemas import Overview
+from report_generator.sections.phase_02_introduction.schemas import (
+    KINDS,
+    Beneficiary,
+    Item,
+    Output,
+    Stakeholders,
+    Step,
+    Verdict,
+)
+from report_generator.sections.utils import (
+    HOSTS,
+    JARGON,
+    NOTHING,
+    address,
+    ascii_folded,
+    name_pattern,
+    plain,
+    proper,
+    whole,
+    words,
+)
 
 log = logging.getLogger(__name__)
 
@@ -13,9 +35,18 @@ HARDWARE = re.compile(r"\b(?:[CGT]PUs?|RTX|GTX)\b", re.IGNORECASE)
 CITATION = re.compile(r"\s*\[?https?://[^\s\]]+\]?")
 MAX_TECHNOLOGIES, MAX_ITEMS, MAX_NAME_WORDS, MAX_BARE_WORDS = 4, 12, 5, 3
 LINKED = ("datasets", "software")
-TITLE_WORDS, PROTOTYPE_WORDS, PASSAGE_CHARS = 8, 2, 1500
+BUILT = {*LINKED, "prototypes"}
+ADJECTIVE = re.compile(r"-[a-zäöü]\w*$")
+TITLE_WORDS, PROTOTYPE_WORDS, PASSAGE_CHARS, EXCERPT_CHARS = 8, 2, 1500, 1500
+DEFAULT_BRANCH = re.compile(r"main|master|develop", re.IGNORECASE)
+NOTE = re.compile(r"\s*\([^()]*\)$")
 LIST_SUFFIX = re.compile(r"\s+\|\s+[^|]*$")
 GENERIC = {"llm", "llms", "ki", "ai", "kamera", "kameras", "sensor", "sensoren", "software", "motioncapture"}
+
+
+def shows(item: Item, text: str) -> bool:
+    """Whether the text names the result, a publication by its whole title."""
+    return plain(item.name) in plain(text) if item.kind == "publications" else names(item.name, text)
 
 
 def names(name: str, text: str) -> bool:
@@ -42,11 +73,11 @@ def candidate(item: Item, seen: dict[str, dict], tried: set[str]) -> str | None:
     )
 
 
-def linked(items: list[Item], pages: dict[str, str]) -> list[Item]:
+def linked(items: list[Item], pages: dict[str, str]) -> None:
     """Keeps only the links that fit their result."""
     shown: dict[str, set[str]] = defaultdict(set)
     for item in items:
-        if item.url and fits(item, item.url) and names(item.name, pages.get(item.url, "")):
+        if item.url and fits(item, item.url) and shows(item, pages.get(item.url, "")):
             shown[item.url].add(plain(item.name))
     for item in items:
         if not item.url:
@@ -56,14 +87,26 @@ def linked(items: list[Item], pages: dict[str, str]) -> list[Item]:
             why = "does not fit its kind"
         elif page is None:
             why = "could not be read"
-        elif not names(item.name, page):
+        elif not shows(item, page):
             why = "does not name it"
         else:
             why = "is shared with other results" if len(shown[item.url]) > 1 else ""
         if why:
             log.info("introduction: dropped link %s of %r, the page %s", item.url, item.name, why)
             item.url = None
-    return [item for item in items if item.url]
+
+
+def tied(items: list[Item], documents: str, overview: Overview, others: Sequence[Item] = ()) -> list[Item]:
+    """The searched results without the team's other papers and those whose own page names nobody of this project."""
+    pages = web.extract_pages(list(dict.fromkeys(url for it in items if (url := address(it.url)))))
+    text, foreign, kept = plain(documents), {plain(it.name) for it in others}, []
+    for item in items:
+        page, name = pages.get(address(item.url) or "", ""), plain(item.name)
+        if name in text or name not in foreign and (not names(item.name, page) or involved(page, overview)):
+            kept.append(item)
+        else:
+            log.info("introduction: dropped result %r, nothing ties %s to the project", item.name, item.url)
+    return kept
 
 
 def written(items: list[Item], documents: str) -> list[Item]:
@@ -71,6 +114,8 @@ def written(items: list[Item], documents: str) -> list[Item]:
     joined, text = "".join(documents.split()).casefold(), plain(documents)
     kept = []
     for item in items:
+        if plain(item.name) not in text:
+            item.name = NOTE.sub("", item.name)
         if not (plain(item.name) and plain(item.name) in text):
             log.info("introduction: dropped result %r, the documents do not name it", item.name)
             continue
@@ -84,8 +129,56 @@ def written(items: list[Item], documents: str) -> list[Item]:
 
 def passage(text: str, name: str, chars: int = PASSAGE_CHARS) -> str:
     """The text around the first place that names the result, for checking what it is."""
-    at = text.casefold().find(name.casefold())
-    return text[max(0, at - chars // 2) : at + len(name) + chars // 2] if at >= 0 else ""
+    text, pattern = " ".join(text.split()), rf"(?<!\w){re.escape(' '.join(name.split()))}(?!\w)"
+    # as written first: 'LIE' is not 'lie'
+    found = re.search(pattern, text) or re.search(pattern, text, re.IGNORECASE)
+    return text[max(0, found.start() - chars // 2) : found.end() + chars // 2] if found else ""
+
+
+def excerpt(item: Item, pages: dict[str, str], material: str) -> str:
+    """The passages that name the result, on its page and in the project's material."""
+    said = passage(material, item.name)[:EXCERPT_CHARS]
+    if not item.url:
+        return said
+    page = " ".join(pages[item.url].split())
+    shown = (passage(page, item.name) or page)[:EXCERPT_CHARS]
+    return f"{shown}\nIn the project's documents: {said}" if item.documented and said else shown
+
+
+def rejected(items: list[Item], verdicts: dict[int, Verdict]) -> list[Item]:
+    """Corrects links and descriptions by the verdicts; returns the results to drop."""
+    dropped = []
+    for number, item in enumerate(items, 1):
+        verdict = verdicts.get(number)
+        if verdict and foreign(item, verdict):
+            log.info("introduction: dropped result %r, %s", item.name, verdict.reason)
+            dropped.append(item)
+            continue
+        if item.url and not (verdict and verdict.own_page):
+            log.info("introduction: dropped link %s of %r, %s", item.url, item.name, verdict.reason if verdict else "")
+            item.url = None
+        if verdict is None:
+            continue
+        if item.kind != "publications":
+            item.about = verdict.about.strip() or item.about
+        if item.kind in BUILT and JARGON.fullmatch(item.name) and not (item.url or item.about):
+            log.info("introduction: dropped result %r, nothing says what it is", item.name)
+            dropped.append(item)
+    return dropped
+
+
+def foreign(item: Item, verdict: Verdict) -> bool:
+    """Whether the verdict calls the result someone else's, a tool or a general term."""
+    others = verdict.by_others and item.kind != "awards" or not verdict.ours
+    return others and not item.documented or (verdict.tool or verdict.general) and item.kind in BUILT
+
+
+def completed(title: str, text: str) -> str:
+    """The title, one that starts in its middle with its beginning from the text."""
+    if not title[:1].islower():
+        return title
+    found = re.search(rf"[^.\[\]]*{r'\s+'.join(map(re.escape, title.split()))}", text)
+    return " ".join(found.group().split()) if found else title
 
 
 def evidenced(items: list[Item], text: str, since: str | None, title: str = "") -> list[Item]:
@@ -93,15 +186,16 @@ def evidenced(items: list[Item], text: str, since: str | None, title: str = "") 
     kept = []
     for item in items:
         early = bool(since and YEAR.fullmatch(item.year) and item.year < since and not item.planned)
-        if not plain(item.name):
+        if NOTHING.fullmatch(item.name) or DEFAULT_BRANCH.fullmatch(item.name):
             continue
-        if title and item.kind != "publications" and re.fullmatch(rf"{re.escape(title)}(?:\s*[–:-]\s.*)?", item.name):
+        own_paper = item.kind == "publications" and item.url
+        if title and not own_paper and re.fullmatch(rf"{re.escape(title)}(?:\s*[–:-]\s.*)?", item.name):
             log.info("introduction: dropped result %r, it is the project itself", item.name)
         elif item.kind in LINKED and len(item.name.split()) > MAX_NAME_WORDS:
             log.info("introduction: dropped %s %r, no name of its own", item.kind, item.name)
         elif early:
             log.info("introduction: dropped result %r from %r, before the project", item.name, item.year)
-        elif item.url or names(item.name, text):
+        elif item.url or shows(item, text):
             kept.append(item)
         else:
             log.info("introduction: dropped result %r, not in the documents or search results", item.name)
@@ -129,6 +223,18 @@ def unique(items: list[Item]) -> list[Item]:
     return merged
 
 
+def involved(page: str, overview: Overview) -> bool:
+    """Whether the page names the project, someone of its team or a partner."""
+    text = ascii_folded(" ".join(page.split()).casefold())
+    people = [name_pattern(ascii_folded(it.name)) for it in [*overview.leads, *overview.researchers]]
+    places = [name for it in overview.institutions if it.role != "funder" for name in (it.name, *it.units)]
+    return (
+        bool(re.search(rf"(?<![\w-]){re.escape(overview.title)}(?![\w-])", page))
+        or any(person.search(text) for person in people)
+        or any(whole(ascii_folded(place.split(" (")[0].casefold()), text) for place in places)
+    )
+
+
 def alike(one: Item, other: Item) -> bool:
     """Whether one prototype's name holds the other's."""
     first, second = plain(one.name), plain(other.name)
@@ -149,7 +255,12 @@ def first(items: list[Item], limit: int) -> list[Item]:
 def bare(name: str) -> str:
     """The short name of a result, e.g. 'HABIT' for 'HABIT benchmark code'."""
     parts = name.split()
-    while parts[0][:1].isupper() and 1 < len(parts) <= MAX_BARE_WORDS and parts[-1].islower():
+    while (
+        parts[0][:1].isupper()
+        and not ADJECTIVE.search(parts[0])
+        and 1 < len(parts) <= MAX_BARE_WORDS
+        and parts[-1].islower()
+    ):
         parts.pop()
     return " ".join(parts)
 
@@ -196,4 +307,5 @@ def ranked(groups: Stakeholders) -> list[Beneficiary]:
 
 
 def uncited(text: str) -> str:
+    """The text without its links."""
     return CITATION.sub("", text).strip()
