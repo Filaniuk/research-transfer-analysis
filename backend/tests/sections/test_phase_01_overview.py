@@ -480,12 +480,6 @@ def test_faculties_listed_as_institutions_are_units_of_the_first_university_with
     ]
 
 
-def test_a_word_every_university_has_never_makes_a_site_its_own():
-    assert not on_site("Hochschule München", "https://www.hdbw-hochschule.de/")
-    assert on_site("Hochschule München", "https://hm.edu/")
-    assert on_site("Nemetschek Innovationsstiftung", "https://www.nemetschek-innovationsstiftung.de/")
-
-
 def test_a_unit_written_with_the_institutions_initials_is_listed_once():
     names = ["Institut für Softwaretechnologie", "DLR-Institut für Softwaretechnologie", "Institut für Software"]
     center = institution("Zentrum für Luftfahrt (DLR)", units=names)
@@ -639,53 +633,49 @@ def test_eu_funding_of_another_project_makes_no_funding_agency_the_coordinator()
     ]
 
 
-def test_a_home_page_written_without_https_gets_it(monkeypatch):
+@pytest.mark.parametrize(
+    ("written", "page"), [("www.uni-musterstadt.example", "https://www.uni-musterstadt.example"), ("null", None)]
+)
+def test_a_home_page_written_without_https_gets_it_and_null_is_none(monkeypatch, written, page):
     overview = Overview(title="M", subtitle="s", institutions=[Institution(name="Uni")])
-    without_pages(monkeypatch, {"Uni": (Contact(page="www.uni-musterstadt.example"), {})})
-    pages = {"https://www.uni-musterstadt.example": b"Uni"}
-    monkeypatch.setattr(service.web, "fetched", pages.__getitem__)
+    without_pages(monkeypatch, {"Uni": (Contact(page=written), {})})
+    monkeypatch.setattr(service.web, "fetched", {page: b"Uni"}.__getitem__)
 
     service.contact(overview, "")
 
-    assert overview.institutions[0].page == "https://www.uni-musterstadt.example"
+    assert overview.institutions[0].page == page
 
 
-def test_null_written_as_a_page_is_no_page(monkeypatch):
-    overview = Overview(title="M", subtitle="s", institutions=[Institution(name="Uni")])
-    without_pages(monkeypatch, {"Uni": (Contact(page="null"), {})})
+@pytest.mark.parametrize(
+    ("name", "whole"),
+    [
+        ("L. Krefft", "Lorenz Krefft"),
+        ("V. G. Dalvi", "Vedant Grilish Dalvi"),
+        ("S. Keshri", "Shriman Keshri"),
+        ("M. Keshri", None),
+        ("D. Fröhlich", None),
+        ("Ludwig Hoegner", None),
+    ],
+)
+def test_initials_become_the_full_name_the_documents_write_never_running_text(name, whole):
+    documents = "Lorenz Krefft1, Ludwig Hoegner2\nCornelius Preidel\nVedant Grilish Dalvi\nFröhlich, D², Krefft, L 1. "
+    documents += "This work was Made and Supported by Keshri. Author: Shriman Keshri"
 
-    service.contact(overview, "")
-
-    assert overview.institutions[0].page is None
-
-
-def test_initials_never_become_a_stretch_of_running_text():
-    assert full_name("S. Keshri", "This work was Supported by Keshri. Author: Shriman Keshri") == "Shriman Keshri"
-    assert full_name("S. Keshri", "This work was Supported by Keshri.") is None
-
-
-def test_initials_become_the_full_name_the_documents_write():
-    documents = "Lorenz Krefft1, Ludwig Hoegner2\nCornelius Preidel\nVedant Grilish Dalvi\nFröhlich, D², Krefft, L 1"
-
-    assert full_name("L. Krefft", documents) == "Lorenz Krefft"
-    assert full_name("V. G. Dalvi", documents) == "Vedant Grilish Dalvi"
-    assert full_name("D. Fröhlich", documents) is None
-    assert full_name("Ludwig Hoegner", documents) is None
+    assert full_name(name, documents) == whole
 
 
-def test_a_persons_email_carries_their_name():
-    text = "ludwig.hoegner@hm.edu lorenz.krefft@hm.edu t.mueller@hm.edu"
-
-    assert verified_email(text, "Ludwig.Hoegner@hm.edu", name="Prof. Dr. Ludwig Hoegner") == "Ludwig.Hoegner@hm.edu"
-    assert verified_email(text, "lorenz.krefft@hm.edu", name="VG Dalvi") is None
-    assert verified_email(text, "t.mueller@hm.edu", name="T. Müller") == "t.mueller@hm.edu"
-
-
-def test_an_address_on_a_domain_named_like_the_person_is_a_namesake_companys():
-    text = "buerkle@buerkle-gmbh.de lutz.buerkle@bosch.com"
-
-    assert verified_email(text, "buerkle@buerkle-gmbh.de", name="Dr. Lutz Bürkle") is None
-    assert verified_email(text, "lutz.buerkle@bosch.com", name="Dr. Lutz Bürkle") == "lutz.buerkle@bosch.com"
+@pytest.mark.parametrize(
+    ("name", "email", "counts"),
+    [
+        ("Prof. Dr. Ludwig Hoegner", "Ludwig.Hoegner@hm.edu", True),
+        ("T. Müller", "t.mueller@hm.edu", True),
+        ("VG Dalvi", "lorenz.krefft@hm.edu", False),
+        ("Dr. Lutz Bürkle", "lutz.buerkle@bosch.com", True),
+        ("Dr. Lutz Bürkle", "buerkle@buerkle-gmbh.de", False),
+    ],
+)
+def test_a_persons_email_carries_their_name_and_is_no_namesake_companys(name, email, counts):
+    assert verified_email(f"Kontakt: {email.lower()}", email, name=name) == (email if counts else None)
 
 
 def test_researchers_are_the_documents_authors_or_staff_of_a_listed_institution_the_web_ties_to_the_project():
@@ -832,13 +822,6 @@ def test_project_roles_and_the_institution_itself_are_no_units():
     ]
 
 
-def test_a_ministrys_site_is_never_that_of_its_topic():
-    name = "Bundesministerium für Wirtschaft und Klimaschutz (BMWK/BMWE)"
-
-    assert not on_site(name, "https://www.klimaschutz.de/kontakt")
-    assert on_site(name, "https://www.bmwk.de/kontakt")
-
-
 def test_names_from_a_publication_list_are_turned_round_and_abbreviated_surnames_dropped():
     people = [Person(name="Li, P."), Person(name="R. Ch."), Person(name="Pechinger, Mathias")]
     text = "li, p., r. ch., pechinger, m."
@@ -961,11 +944,21 @@ def test_a_staff_page_names_the_person_with_their_initial():
 MSC = "Musterstadt Supercomputing Center (MSC-CNS)"
 
 
-def test_the_project_site_is_the_leads_institution_page_only_on_a_domain_of_its_name_or_initials():
-    assert on_site("Hochschule Musterstadt", "https://hm.example/projekte/7.html")
-    assert on_site(MSC, "https://www.msc.example/dare")
-    assert on_site("Universität Beispielstadt", "https://www.beispielstadt.example/")
-    assert not on_site(MSC, "https://hm.example/projekte/7.html")
+@pytest.mark.parametrize(
+    ("name", "url", "own"),
+    [
+        ("Hochschule München", "https://hm.edu/", True),
+        ("Hochschule München", "https://www.hdbw-hochschule.de/", False),
+        ("Nemetschek Innovationsstiftung", "https://www.nemetschek-innovationsstiftung.de/", True),
+        ("Universität Beispielstadt", "https://www.beispielstadt.example/", True),
+        (MSC, "https://www.msc.example/dare", True),
+        (MSC, "https://hm.example/projekte/7.html", False),
+        ("Bundesministerium für Wirtschaft und Klimaschutz (BMWK/BMWE)", "https://www.bmwk.de/kontakt", True),
+        ("Bundesministerium für Wirtschaft und Klimaschutz (BMWK/BMWE)", "https://www.klimaschutz.de/kontakt", False),
+    ],
+)
+def test_a_site_is_an_institutions_own_only_by_its_name_or_initials(name, url, own):
+    assert bool(on_site(name, url)) == own
 
 
 def test_a_lead_at_another_institution_than_the_project_sites_gets_no_page_from_it(monkeypatch):

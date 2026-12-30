@@ -427,14 +427,25 @@ def test_the_review_sees_what_is_still_open_of_a_problem():
     assert phase_utils.under_review(("P1", half)).endswith("Still open: Ob es genau genug ist")
 
 
-def test_advice_source_drops_a_trailing_note():
-    page = "https://arxiv.org/html/2210.11271"
-    entry = problem("Zu wenig Daten", 3, "e")
-    advice = Advice(key="P1", suggestion="S.", approach="A", source="Meiser et al. 2022 (arXiv)", url=page)
+@pytest.mark.parametrize(
+    ("source", "url", "credited"),
+    [
+        (
+            f"Ke & Kanade 2003. Robust Ego-Motion Estimation. {OTHER}",
+            None,
+            "Ke & Kanade 2003. Robust Ego-Motion Estimation.",
+        ),
+        ("Meiser et al. 2022 (arXiv)", OTHER, "Meiser et al. 2022"),
+        ("BMV law", OTHER, "arxiv.org"),
+    ],
+)
+def test_advice_names_its_source_without_link_or_note_and_without_a_year_its_site(source, url, credited):
+    entry = problem("Kamera bewegt sich", 3, "e")
+    advice = Advice(key="P1", suggestion="Prüfen.", approach="Prüfung", source=source, url=url)
 
-    phase_utils.advise({"P1": entry}, [advice], {page: {"title": "Paper", "content": "c"}}, [])
+    phase_utils.advise({"P1": entry}, [advice], {OTHER: {"title": "Paper", "content": "c"}}, [])
 
-    assert entry.source == "Meiser et al. 2022"
+    assert (entry.source, entry.url) == (credited, OTHER)
 
 
 def test_advice_keeps_a_link_that_only_shares_a_word_with_an_own_result():

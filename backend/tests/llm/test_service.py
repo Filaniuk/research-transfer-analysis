@@ -136,23 +136,15 @@ def test_a_reply_running_away_in_whitespace_is_cut_and_asked_again_without_the_j
     assert any("ran away" in message for message in caplog.messages)
 
 
-def test_a_reply_repeating_one_piece_without_end_is_cut_and_asked_again(monkeypatch, caplog):
-    requests = gateway(monkeypatch, [reply('{"value": {' + " }" * 200), reply('{"value": 7}')])
+@pytest.mark.parametrize("value", ["{" + " }" * 200, '"' + "Demonstrator-" * 60])
+def test_a_reply_repeating_itself_without_end_is_cut_and_asked_again(monkeypatch, caplog, value):
+    requests = gateway(monkeypatch, [reply('{"value": ' + value), reply('{"value": 7}')])
 
     with caplog.at_level(logging.WARNING, logger=service.log.name):
         assert service.complete([{"role": "user", "content": "hi"}], Answer, model="m") == Answer(value=7)
 
-    assert len(requests) == 2
+    assert ["response_format" in request for request in requests] == [True, False]
     assert any("ran away" in message for message in caplog.messages)
-
-
-def test_a_reply_repeating_one_word_without_end_is_cut_and_asked_again(monkeypatch):
-    requests = gateway(monkeypatch, [reply('{"value": "' + "Demonstrator-" * 60), reply('{"value": 7}')])
-
-    assert service.complete([{"role": "user", "content": "hi"}], Answer, model="m") == Answer(value=7)
-    grammar, plain = requests
-    assert "response_format" in grammar
-    assert "response_format" not in plain
 
 
 def test_a_long_list_of_alike_entries_is_no_runaway():

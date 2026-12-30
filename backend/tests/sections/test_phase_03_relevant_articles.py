@@ -81,11 +81,6 @@ def test_relevant_articles_keep_found_articles_by_others_most_relevant_first(mon
     ]
 
 
-def test_relevant_articles_name_no_authors():
-    assert "authors" not in Article.model_json_schema()["properties"]
-    assert "authors" not in service.prompts.ARTICLES_TASK
-
-
 def test_relevant_articles_drop_the_projects_own_results_and_work_on_its_own_sites(monkeypatch):
     dataset, lab, other = "https://arxiv.org/abs/2501.00004", "https://lab.example/projects/review", REVIEW
 

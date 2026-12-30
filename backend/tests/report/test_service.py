@@ -21,7 +21,9 @@ SITE = "https://isolde-project.eu"
 def stored_context(tmp_path, monkeypatch, read=None):
     monkeypatch.setattr(config, "LOCAL_DATA_DIR", tmp_path)
     monkeypatch.setattr(
-        service.contexts.retrieval.web, "extract", lambda url: (read if read is not None else []).append(url) or "neu"
+        service.contexts.retrieval.web,
+        "extract",
+        lambda url: (read if read is not None else []).append(url) or "neu",
     )
     context = Context(
         id="c1",

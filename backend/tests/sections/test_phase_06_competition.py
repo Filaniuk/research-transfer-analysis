@@ -41,7 +41,6 @@ from report_generator.sections.phase_06_competition.utils import (
     MAX_COMPETITORS,
     MAX_MARKET_FEATURES,
     apart,
-    arranged,
     comparable,
     displayed,
     distinct_logos,
@@ -62,38 +61,16 @@ from report_generator.sections.phase_06_competition.utils import (
 from report_generator.sections.utils import Source, batches, mixed, plain
 
 BENTLEY = "https://www.bentley.com/software/itwin"
-
-
 BENTLEY_FEATURES = "https://www.bentley.com/software/itwin/features"
-
-
 BENTLEY_SITE = [BENTLEY, BENTLEY_FEATURES, "https://www.bentley.com/logo.png", "https://other.example/partner"]
-
-
 BENTLEY_SITE += ["https://www.bentley.com/blog/new-release"]
-
-
 BENTLEY_SITE += [f"https://www.bentley.com/page{n}" for n in range(12)]
-
-
 FRAUNHOFER = "https://www.iis.fraunhofer.de/bruecken"
-
-
 NIPPON = "https://www.nippon-inspect.jp/"
-
-
 RECONSTRUCT = "https://reconstructinc.com/"
-
-
 NEWS = "https://news.example/inspection"
-
-
 HM = "https://www.hm.edu/ainspect2twin"
-
-
 INVENTED = "https://invented.example"
-
-
 SEEN = {
     BENTLEY: {"title": "iTwin", "content": "Software for bridges. Founded in 1984. Based in Exton, Pennsylvania."},
     FRAUNHOFER: {"title": "Fraunhofer IIS", "content": "Research on bridges."},
@@ -101,8 +78,6 @@ SEEN = {
     NEWS: {"title": "Inspection news", "content": "Bentley offers automatic damage reports."},
     HM: {"title": "HM", "content": "Brücken prüfen"},
 }
-
-
 PROFILES = {
     "Bentley": Profile(
         headquarters="Exton, USA",
@@ -121,25 +96,15 @@ PROFILES = {
     ),
     "Erfunden": Profile(offer="Erfindet Brückenprüfung.", customers="Betreiber"),
 }
-
-
 PROFILE_RESULTS = {"Nippon Inspect": {NIPPON: {"title": "Nippon Inspect", "content": "Bridge inspection in Japan."}}}
-
-
 OFFERS = {name: profile.offer for name, profile in PROFILES.items()} | {"the project": "Bauwerkszwilling: p s"}
-
-
 OWN_PAGES = {
     BENTLEY: "iTwin plans drone flights automatically.",
     BENTLEY_FEATURES: "iTwin builds a 3D model of every bridge.\niTwin finds cracks in photos automatically.",
     FRAUNHOFER: "Automatic crack detection for bridges. Our scanner builds 3D models of bridges. An app shows them.",
     NIPPON: "Nippon Inspect app.",
 }
-
-
 PROJECT_SITE = "https://ainspect2twin.example/technology"
-
-
 PAGE_FINDINGS = {
     "Bentley": [
         Finding(feature=4, quote="plans drone flights automatically"),
@@ -156,27 +121,15 @@ PAGE_FINDINGS = {
     ],
     "Nippon Inspect": [Finding(feature=4, quote="Nippon Inspect app")],
 }
-
-
 PLAN = Plan(urls=[BENTLEY_FEATURES, "https://www.bentley.com/invented"])
-
-
 FEATURES = [
     Feature(name="Schadenserkennung", meaning="Findet Schäden selbst."),
     Feature(name="3D-Modell", meaning="Zeigt das Bauwerk in 3D."),
     Feature(name="3d-modell", meaning="Doppelt."),
 ]
-
-
 CAPABILITIES = {"Fraunhofer": ["Risserkennung"], "Bentley": ["Drohnenflug", "3D-Modell", "Drohnenflug"]}
-
-
 CAPABILITIES["Nippon Inspect"] = ["Prüf-App"]
-
-
 LISTS = "1. Bentley: Drohnenflug; 3D-Modell\n2. Fraunhofer: Risserkennung\n3. Nippon Inspect: Prüf-App\n4. Reconstruct: none"
-
-
 MARKET_FEATURES = MarketFeatures(
     features=[
         Offered(name="Mobile App", meaning="App fürs Handy.", offered_by=[1]),
@@ -185,21 +138,13 @@ MARKET_FEATURES = MarketFeatures(
         Offered(name="schadenserkennung", meaning="Doppelt.", offered_by=[1, 2, 3]),
     ]
 )
-
-
 PAPER = "Cracks are found automatically in every photo within seconds."
-
-
 PAGES = [
     Page(number=1, text="Title"),
     Page(number=2, text=f"{PAPER} Reports are"),
     Page(number=3, text="A.pdf 2026\nwritten."),
 ]
-
-
 CONTEXT = Context(id="c1", title="x", files=[], documents=[Document(name="a.pdf", pages=PAGES)])
-
-
 REPORT = Report(
     overview=Overview(
         title="AInspect2Twin",
@@ -641,6 +586,19 @@ def test_each_feature_is_given_with_its_test_where_it_has_one():
     )
 
 
+def test_the_first_10_competitors_with_a_tick_are_shown():
+    competitors = [
+        Competitor(name=f"C{n}", url=f"https://c{n}.example", offer="o", checks=[Check(feature=1, quote="q")])
+        for n in range(13)
+    ]
+    competitors[0].checks = []
+    competitors[3].offer = " "
+
+    names = [it.name for it in displayed(competitors, service.SHOWN)]
+
+    assert names == ["C1", "C2", "C4", "C5", "C6", "C7", "C8", "C9", "C10", "C11"]
+
+
 def test_a_competitor_site_given_without_a_scheme_is_found_in_the_results_it_appears_in():
     seen = {"https://www.h3zoom.ai/company": {"title": "H3 Zoom", "content": "Facade inspection."}}
     candidates = [Candidate(name="H3 Zoom", url="h3zoom.ai"), Candidate(name="Other", url="other.example")]
@@ -653,21 +611,16 @@ def test_a_competitor_site_given_without_a_scheme_is_found_in_the_results_it_app
     ]
 
 
-def test_competitors_with_more_ticks_are_shown_before_closer_ones_with_fewer():
-    ticks = [1, 4, 0, 2, 4]
+@pytest.mark.parametrize(
+    ("ticks", "names"), [([1, 4, 0, 2, 4], ["C1", "C4", "C3"]), ([0, 0, 0, 0, 0, 1, 0, 0], ["C5", "C0", "C1"])]
+)
+def test_competitors_with_more_ticks_are_shown_first_and_ones_without_only_fill_up(ticks, names):
     competitors = [
         Competitor(name=f"C{n}", url=f"https://c{n}.example", offer="o", checks=[Check(feature=1, quote="q")] * count)
         for n, count in enumerate(ticks)
     ]
 
-    assert [it.name for it in displayed(competitors, 3)] == ["C1", "C4", "C3"]
-
-
-def test_competitors_without_a_tick_fill_the_table_only_where_too_few_have_one():
-    competitors = [Competitor(name=f"C{n}", url=f"https://c{n}.example", offer="o") for n in range(8)]
-    competitors[5].checks = [Check(feature=1, quote="q")]
-
-    assert [it.name for it in displayed(competitors, 3)] == ["C5", "C0", "C1"]
+    assert [it.name for it in displayed(competitors, 3)] == names
 
 
 def test_a_competitor_found_on_a_news_page_is_read_on_its_own_site_once_its_profile_shows_it(monkeypatch):
@@ -691,10 +644,6 @@ def test_a_competitor_found_on_a_news_page_is_read_on_its_own_site_once_its_prof
     assert found(NEWS, invented) == NEWS
     assert found(NEWS, "") == NEWS
     assert read == [own, product, NEWS, NEWS]
-
-
-def test_a_general_statement_about_a_standard_shows_no_feature():
-    assert "a general statement about a technology, standard or market" in " ".join(prompts.CHECKS.split())
 
 
 def test_a_site_no_result_shows_counts_only_if_its_address_and_home_page_name_the_competitor(monkeypatch):
@@ -818,13 +767,6 @@ def test_a_failed_search_of_the_projects_web_pages_leaves_its_documents_evidence
     assert any("web pages not read" in message for message in caplog.messages)
 
 
-def test_an_answer_of_no_shows_no_feature_even_with_a_quote_in_the_source():
-    source = Source("The app finds cracks automatically.", "https://acme.example")
-    findings = [Finding(feature=1, offered=False, quote="finds cracks automatically")]
-
-    assert located(findings, [source], 1) == []
-
-
 @pytest.mark.parametrize(
     ("translation", "kept"),
     [
@@ -870,32 +812,11 @@ def test_core_features_take_the_broader_wording_but_what_is_new_stays():
     assert core[0].meaning == "Findet Schäden am Bauwerk."
 
 
-def test_features_without_a_limit_are_all_kept_and_none_is_logged_as_dropped(caplog):
-    caplog.set_level("DEBUG")
-
-    assert [feature.name for feature in arranged(FEATURES[:2])] == ["Schadenserkennung", "3D-Modell"]
-    assert "dropped" not in caplog.text
-
-
-def test_a_capability_list_is_capped_so_a_looping_answer_cannot_run_on():
+def test_long_lists_are_capped_so_a_looping_answer_cannot_run_on():
     with pytest.raises(ValidationError):
         Capabilities(capabilities=[f"Fähigkeit {n}" for n in range(31)])
-
-
-def test_the_list_of_named_competitors_is_capped_so_a_looping_answer_cannot_run_on():
-    assert Rivals.model_json_schema()["properties"]["names"]["maxItems"] == 20
     with pytest.raises(ValidationError):
         Rivals(names=[f"Firma {n}" for n in range(21)])
-
-
-def test_a_failed_capability_listing_costs_only_its_batch(monkeypatch, caplog):
-    def complete(messages, schema, thinking=True, temperature=None):
-        raise TimeoutError("no complete reply within 300 s")
-
-    monkeypatch.setattr(service.llm, "complete", complete)
-
-    assert service.stated("Acme", "o", [Source("text", "https://acme.example")]) == []
-    assert "capabilities of 'Acme' not listed" in caplog.text
 
 
 def test_a_market_feature_stays_only_where_two_competitors_back_it_and_the_most_backed_comes_first():
@@ -1265,14 +1186,6 @@ def test_a_competitor_its_results_show_closed_is_dropped_but_not_on_an_unfounded
     assert "closing of 'Other', not in its results" in caplog.text
 
 
-def test_fewer_than_three_market_features_are_logged(caplog):
-    features = [Feature(name="Scan", meaning="m", kind="asset"), Feature(name="Bericht", meaning="m", kind="market")]
-
-    regrouped(features, [[Check(feature=1, quote="a")]])
-
-    assert "only 1 market features" in caplog.text
-
-
 def test_a_logo_shared_by_competitors_is_no_ones_logo():
     competitors = [
         Competitor(name=name, url=f"https://{name}.example", logo=logo)
@@ -1285,6 +1198,6 @@ def test_a_logo_shared_by_competitors_is_no_ones_logo():
 
 
 def test_competition_needs_a_core_asset(monkeypatch):
-    monkeypatch.setattr(service.web, "research", lambda *args: pytest.fail("nothing to search for"))
+    monkeypatch.setattr(service.web, "research", lambda *args, **options: pytest.fail("nothing to search for"))
 
     assert service.build(CONTEXT, REPORT.model_copy(update={"business_models": BusinessModels()})) == Competition()

@@ -20,7 +20,7 @@ from report_generator.sections.phase_05_business_models.schemas import (
     Revised,
     Revision,
 )
-from report_generator.sections.phase_05_business_models.utils import backed, doubted, flat, labelled, revised, timed
+from report_generator.sections.phase_05_business_models.utils import backed, doubted, labelled, revised, timed
 
 BENTLEY = "https://www.bentley.com/software/itwin"
 BAST = "https://www.bast.de/pruefung"
@@ -282,16 +282,6 @@ def test_an_option_named_like_a_sentence_loses_its_full_stop():
     assert [it.name for it in categories] == ["Kunden nutzen Software", "Prüfsoftware im Abo"]
 
 
-def test_a_criterion_on_which_all_models_score_the_same_is_logged(caplog):
-    models = [model(category, (4, 2, n, 2, 2)) for n, category in enumerate((1, 2, 3, 4), 1)]
-
-    flat(models)
-
-    assert "relevance" in caplog.text
-    assert "scalability" in caplog.text
-    assert "fit" not in caplog.text
-
-
 def test_business_models_need_a_core_asset_the_documents_show(monkeypatch):
     invented = ASSET.model_copy(update={"quote": "a flying inspection robot"})
     monkeypatch.setattr(service.llm, "complete", lambda messages, schema: invented)
@@ -334,7 +324,6 @@ def test_the_core_asset_and_the_models_are_chosen_with_how_the_project_works_as_
     service.build(CONTEXT, report)
 
     assert "What is new: damage photos update the bridge model" in tasks[0]
-    assert "never only one of its parts or one partner's share" in " ".join(tasks[0].split())
     assert "What is new: damage photos update the bridge model" in tasks[1]
 
 

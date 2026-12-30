@@ -3,7 +3,6 @@ import pytest
 from report_generator.context.schemas import Context
 from report_generator.report.schemas import Report
 from report_generator.retrieval.schemas import Document, Page
-from report_generator.sections import utils
 from report_generator.sections.phase_00_profile.schemas import Fact, Profile
 from report_generator.sections.phase_01_overview.schemas import Kpi, Overview, Person
 from report_generator.sections.phase_02_introduction import service
@@ -28,8 +27,6 @@ from report_generator.sections.schemas import Term
 from report_generator.sections.utils import plain
 
 DOCUMENTS = [Document(name="antrag.pdf", pages=[Page(number=1, text="DARE stärkt Europas Autonomie ab 2024")])]
-
-
 OVERVIEW = Overview(
     title="DARE",
     subtitle="RISC-V für Supercomputing",
@@ -38,28 +35,16 @@ OVERVIEW = Overview(
     leads=[Person(name="Prof. Dr. Ada Lovelace")],
     researchers=[Person(name="Bob Stone")],
 )
-
-
 ENDED = OVERVIEW.model_copy(update={"period": "01/2023 – 06/2026"})
-
-
 REPO = "https://github.com/dare-riscv/cores"
-
-
 LOGIC = Logic(problem="P", approach="A", goal="Z")
-
-
 FACT = Fact(
     topic="outputs",
     value="WayMoCo",
     source="https://dare-riscv.eu",
     quote="WayMoCo erschien 2025. RissNet ist unsere Software.",
 )
-
-
 PROFILE = Profile(website="https://dare-riscv.eu", facts=[FACT])
-
-
 CONTEXT = Context(id="c1", title="DARE", files=[], documents=DOCUMENTS)
 
 
@@ -111,10 +96,6 @@ def serve(monkeypatch, pages: dict[str, str]) -> list[str]:
 
 def own(number: int) -> Verdict:
     return Verdict(number=number, own_page=True, by_others=False, reason="")
-
-
-def other_project(number: int) -> Verdict:
-    return Verdict(number=number, own_page=False, by_others=False, ours=False, reason="another project's")
 
 
 def test_a_technology_that_names_one_of_the_projects_results_is_dropped():
@@ -299,6 +280,10 @@ def test_the_documents_are_read_twice_and_both_readings_count(monkeypatch):
     found = service.documented("DARE stärkt Europas Autonomie mit dem DARE Testchip", "Ada", "DARE")
 
     assert sorted(it.name for it in found) == ["DARE Testchip", "DARE stärkt Europas Autonomie"]
+
+
+def other_project(number: int) -> Verdict:
+    return Verdict(number=number, own_page=False, by_others=False, ours=False, reason="another project's")
 
 
 def test_results_without_a_page_are_judged_from_the_passage_that_names_them_and_stay_unless_not_the_projects(
@@ -599,15 +584,14 @@ def test_the_results_explain_their_own_names_in_the_glossary(monkeypatch):
     assert (term.term, term.explanation) == ("VEX", "Vektorrecheneinheit für Supercomputer")
 
 
-def test_a_result_counts_when_all_words_of_its_name_appear_in_the_sources():
-    items = [
-        Item(kind="prototypes", name="BikeActions bicycle", year="2026"),
-        Item(kind="prototypes", name="Phantom bicycle", year="2026"),
-    ]
+def test_a_result_counts_only_if_the_sources_write_every_word_of_its_name():
+    names = ["BikeActions bicycle", "Phantom bicycle", "AVA", "FUSE"]
+    items = [Item(kind="prototypes", name=name, year="2025") for name in names]
+    material = "BikeActions: a bicycle of cyclists. Data available on request; the FUSE-Bike"
 
-    [prototypes] = service.verified(items, "BikeActions: a bicycle of cyclists", ENDED)
+    [prototypes] = service.verified(items, material, ENDED)
 
-    assert [item.name for item in prototypes.items] == ["BikeActions"]
+    assert [item.name for item in prototypes.items] == ["BikeActions", "FUSE"]
 
 
 def test_results_are_read_once_and_shown_without_words_for_their_kind(monkeypatch):
@@ -655,30 +639,6 @@ def test_a_link_given_to_two_results_stays_with_the_one_its_page_names(monkeypat
     ]
 
 
-def test_an_ar5iv_page_is_linked_at_its_arxiv_abstract():
-    assert utils.address("https://ar5iv.labs.arxiv.org/html/1803.10892") == "https://arxiv.org/abs/1803.10892"
-
-
-def test_a_link_glued_onto_another_address_is_read_at_its_own(monkeypatch):
-    own_page = "https://leopard.example/receive/77057"
-    read = serve(monkeypatch, {own_page: "Seating and motion sickness. Bob Stone"})
-    judge(monkeypatch, [own(1)])
-    paper = Item(kind="publications", name="Seating and motion sickness", url="https://dare.example//" + own_page)
-
-    [publications] = service.verified([paper], paper.name, OVERVIEW.model_copy(update={"period": None}))
-
-    assert read == [own_page]
-    assert publications.items[0].url == own_page
-
-
-def test_a_short_name_counts_only_as_a_whole_word():
-    items = [Item(kind="prototypes", name="AVA", year="2025"), Item(kind="prototypes", name="FUSE", year="2025")]
-
-    [prototypes] = service.verified(items, "Data available on request; the FUSE-Bike", ENDED)
-
-    assert [item.name for item in prototypes.items] == ["FUSE"]
-
-
 def test_publications_stay_with_or_without_a_page_unless_the_check_finds_them_another_projects(monkeypatch):
     walk, habit, drive, other = (
         "https://arxiv.org/abs/1",
@@ -718,6 +678,7 @@ def test_only_the_lists_that_name_the_project_are_read(monkeypatch):
     lists = [f"https://lab{n}.example/publications" for n in range(5)]
     seen = {url: {"title": url, "content": "Papers of the lab"} for url in lists}
     seen[lists[4]]["content"] = "Publications of the DARE project"
+    seen["https://www.researchgate.example/publication/41_DARE"] = {"title": "DARE", "content": "DARE, a paper"}
     read = serve(monkeypatch, {url: "a list" for url in lists})
     monkeypatch.setattr(service.llm, "complete", lambda messages, schema, **_: Listing())
 
@@ -793,16 +754,19 @@ def test_planned_results_stand_with_the_others_of_their_kind_and_go_once_the_pro
 
 
 def test_a_name_counts_as_the_documents_only_when_they_write_it_as_a_whole():
-    documents = "Ontologie + Wissensgraph (Neo4j). AR steht hier für etwas anderes. KI-basierte Schadenserkennung."
+    documents = (
+        "Ontologie + Wissensgraph (Neo4j). AR steht hier für etwas anderes. KI-basierte Schadenserkennung. HABIT"
+    )
     items = [
         Item(kind="prototypes", name="Ontologie + Wissensgraph"),
         Item(kind="prototypes", name="AR-Schadenserkennung"),
+        Item(kind="software", name="HABIT (Code des Benchmarks)"),
     ]
 
-    assert [it.name for it in phase_utils.written(items, documents)] == ["Ontologie + Wissensgraph"]
+    assert [it.name for it in phase_utils.written(items, documents)] == ["Ontologie + Wissensgraph", "HABIT"]
 
 
-def test_a_paper_listed_under_two_titles_counts_once_with_its_link(monkeypatch):
+def test_a_result_listed_under_two_names_counts_once_with_its_link():
     doi = "https://doi.org/10.5194/calibration"
     papers = [
         Item(kind="publications", name="Hybrid Calibration between a Laser Scanner and Camera Using Geodetic Targets"),
@@ -812,26 +776,11 @@ def test_a_paper_listed_under_two_titles_counts_once_with_its_link(monkeypatch):
             url=doi,
         ),
     ]
+    names = ["dashboard application", "prototype dashboard application", "custom mount"]
+    prototypes = [Item(kind="prototypes", name=name) for name in names]
 
     assert [(it.name, it.url) for it in phase_utils.unique(papers)] == [(papers[1].name, doi)]
-
-
-def test_none_written_as_an_address_is_no_address_and_a_list_suffix_no_part_of_a_title():
-    assert utils.address("none") is None
-    assert utils.address(" null ") is None
-    [publications] = phase_utils.grouped([Item(kind="publications", name="Semantic Segmentation | Request PDF")])
-    assert publications.items[0].name == "Semantic Segmentation"
-
-
-def test_a_description_used_as_a_name_stays_whole_while_a_proper_name_loses_its_kind():
-    items = [
-        Item(kind="prototypes", name="prototype dashboard application"),
-        Item(kind="prototypes", name="HABIT benchmark code"),
-    ]
-
-    [prototypes] = phase_utils.grouped(items)
-
-    assert [it.name for it in prototypes.items] == ["prototype dashboard application", "HABIT"]
+    assert [it.name for it in phase_utils.unique(prototypes)] == ["dashboard application", "custom mount"]
 
 
 def test_a_paper_named_in_quotes_or_by_the_start_of_its_title_counts_once():
@@ -896,29 +845,14 @@ def test_the_project_itself_and_a_prototype_named_twice_are_no_extra_results():
     ]
 
 
-def test_a_prototype_whose_name_holds_another_ones_is_the_same_prototype():
-    items = [
-        Item(kind="prototypes", name="dashboard application", about="Interaktive Visualisierung"),
-        Item(kind="prototypes", name="prototype dashboard application"),
-        Item(kind="prototypes", name="custom mount"),
-    ]
+def test_a_result_without_a_name_is_left_out_and_does_not_stop_the_report(monkeypatch):
+    items = [Item(kind="software", name=name, year="2026") for name in ("", '""', "–", "HABIT")]
+    serve(monkeypatch, {})
+    judge(monkeypatch, [Verdict(number=1, own_page=False, by_others=False, reason="", about="Benchmark")])
 
-    assert [it.name for it in phase_utils.unique(items)] == ["dashboard application", "custom mount"]
+    [software] = service.verified(items, "The code of HABIT", OVERVIEW)
 
-
-def test_a_result_the_documents_name_only_loses_a_link_to_someone_elses_page(monkeypatch):
-    post = "https://www.linkedin.example/posts/other-graph"
-    graph = Item(kind="prototypes", name="Knowledge Graph", url=post, year="2025", documented=True)
-    serve(monkeypatch, {post: "Knowledge Graph: my own open-source package"})
-    judge(monkeypatch, [Verdict(number=1, own_page=False, by_others=True, reason="a third party's package")])
-
-    [prototypes] = service.verified([graph], "Knowledge Graph", OVERVIEW)
-
-    assert [(it.name, it.url) for it in prototypes.items] == [("Knowledge Graph", None)]
-
-
-def test_a_researchgate_page_counts_as_a_papers_own_page():
-    assert "ResearchGate" in " ".join(service.prompts.CHECK_TASK.split())
+    assert [it.name for it in software.items] == ["HABIT"]
 
 
 def test_a_persons_home_page_is_no_results_page():

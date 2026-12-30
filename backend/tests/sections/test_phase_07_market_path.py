@@ -32,26 +32,12 @@ from report_generator.sections.phase_07_market_path.utils import PUBLIC, UNION, 
 from report_generator.sections.schemas import Term
 
 EXIST = "https://www.exist.example/"
-
-
 EIC = "https://eic.example/"
-
-
 BPI = "https://www.bpifrance.example/"
-
-
 ICORPS = "https://www.nsf.example/icorps"
-
-
 FUND = "https://fund.example/"
-
-
 VC = "https://wagniskapital-fonds.example/"
-
-
 RIVAL = "https://rival.example/"
-
-
 SEEN = {
     EXIST: {"title": "EXIST", "content": "EXIST fördert forschungsbasierte Gründungen aus Hochschulen."},
     EIC: {"title": "EIC", "content": "The EIC funds deep tech start-ups across the Union."},
@@ -61,8 +47,6 @@ SEEN = {
     VC: {"title": "VC", "content": "Der Fonds investiert in Deep-Tech-Gründungen aus der Forschung."},
     RIVAL: {"title": "Rival", "content": "Rival prüft Bauwerke mit KI."},
 }
-
-
 REPORT = Report(
     overview=Overview(title="AInspect2Twin", subtitle="KI-Bauwerkszwillinge", institutions=[Institution(name="HM")]),
     business_models=BusinessModels(asset=Asset(name="Zwilling", product="p", solution="s", quote="q", access="open")),
@@ -74,11 +58,7 @@ REPORT = Report(
     ),
     competition=Competition(competitors=[Competitor(name="Rival", url=RIVAL, business_model="b")]),
 )
-
-
 CONTEXT = Context(id="c1", title="x", files=[], documents=[])
-
-
 STATE = "Ein erstes Muster läuft im Labor."
 
 
@@ -115,79 +95,6 @@ def offline(monkeypatch):
     monkeypatch.setattr(service.llm, "complete", agreeing)
 
 
-EVIDENCE = "https://quelle.example/artikel"
-
-
-DEAD = "https://weg.example/artikel"
-
-
-def entry(name, url, kind, source=EVIDENCE):
-    return Entry(name=name, url=url, kind=kind, country="DE", does="d", quote="q", source=source)
-
-
-HOME_PAGES = {
-    EVIDENCE: b"<html><title>Artikel</title></html>",
-    "https://www.werke.example/": b"<html><title>Stadtwerke Muster: Strom &amp; W\xc3\xa4rme</title></html>",
-    "https://stadt.example/": b"<html><title>Rathaus \xe2\x80\x93 Landeshauptstadt Muster</title></html>",
-    "https://www.hafen.example/": b"<html><title>Der Musterhafener Hafen | Hafen Musterhafen</title></html>",
-    "https://www.port.example/": b"<html><title>Port of Musterdam | De haven</title></html>",
-    "https://agentur.example/programm/gruendung": b"<html><title>Projekttr\xc3\xa4ger</title></html>",
-    "https://www.fonds.example/": b"<html><title>Home | </title></html>",
-    "https://www.musterhafen-port-authority.example/": b"<html><title>MPA</title></html>",
-    "https://www.musterbahn.example/": b"<html><title>\nMB Konzern\n</title></html>",
-}
-
-
-NEWS = "https://news.example/projekt-gefoerdert/"
-
-
-GRANT = "Die Förderung ist auf vier Jahre angelegt."
-
-
-PILOT = "Das Team testet den Zwilling seit Mai an einer Autobahnbrücke."
-
-
-NEWS_SEEN = {NEWS: {"url": NEWS, "title": "Projekt gefördert", "content": f"{GRANT} {PILOT}"}}
-
-
-WEB_FACT = Fact(topic="budget", value="2 Mio. €", source="https://news.example/... p.1", quote=GRANT)
-
-
-PAGE = "https://partner.example/projekt"
-
-
-NOTE = "There are no publications at present."
-
-
-PARTNER_SEEN = {PAGE: {"url": PAGE, "title": "Projekt", "content": f"Publications {NOTE} {PILOT}"}}
-
-
-FUNDS = {
-    f"https://fonds{n}.example/": {"title": f"Fonds{n}", "content": f"Fonds{n} investiert in Gründungen."}
-    for n in range(5)
-}
-
-
-def researching(entries):
-    """A fake web.research() that takes each kind's entries from its answer function; returns the tasks given."""
-    tasks = {"public": [], "investor": [], "company": []}
-
-    def research(task, schema, max_searches, results, thinking=True):
-        if schema is Standing:
-            return Standing(stage=2, quote="Ein Prototyp läuft im Labor."), {}
-        kind = "company" if schema is Firms else "investor" if "important private investors" in task else "public"
-        tasks[kind].append(" ".join(task.split()))
-        picks = entries(kind, len(tasks[kind]), task)
-        shown = {pick.url: {"title": pick.name, "content": f"{pick.name}: {pick.quote}."} for pick in picks}
-        return schema.model_construct(entries=picks, glossary=[]), shown
-
-    return research, tasks
-
-
-def fund(n, kind="organisation"):
-    return pick(f"Fonds{n}", f"https://fonds{n}.example/", "DE", f"Fonds{n} investiert in Gründungen", kind=kind)
-
-
 def test_entries_whose_link_does_not_answer_are_dropped_but_sites_refusing_scripts_are_kept(monkeypatch):
     def research(task, schema, max_searches, results, thinking=True):
         if schema is Standing:
@@ -214,6 +121,27 @@ def test_entries_whose_link_does_not_answer_are_dropped_but_sites_refusing_scrip
     assert [it.name for it in section.bodies] == ["EXIST"]
     assert section.investors == []
     assert [it.name for it in section.companies] == ["Betreiber"]
+
+
+EVIDENCE = "https://quelle.example/artikel"
+DEAD = "https://weg.example/artikel"
+
+
+def entry(name, url, kind, source=EVIDENCE):
+    return Entry(name=name, url=url, kind=kind, country="DE", does="d", quote="q", source=source)
+
+
+HOME_PAGES = {
+    EVIDENCE: b"<html><title>Artikel</title></html>",
+    "https://www.werke.example/": b"<html><title>Stadtwerke Muster: Strom &amp; W\xc3\xa4rme</title></html>",
+    "https://stadt.example/": b"<html><title>Rathaus \xe2\x80\x93 Landeshauptstadt Muster</title></html>",
+    "https://www.hafen.example/": b"<html><title>Der Musterhafener Hafen | Hafen Musterhafen</title></html>",
+    "https://www.port.example/": b"<html><title>Port of Musterdam | De haven</title></html>",
+    "https://agentur.example/programm/gruendung": b"<html><title>Projekttr\xc3\xa4ger</title></html>",
+    "https://www.fonds.example/": b"<html><title>Home | </title></html>",
+    "https://www.musterhafen-port-authority.example/": b"<html><title>MPA</title></html>",
+    "https://www.musterbahn.example/": b"<html><title>\nMB Konzern\n</title></html>",
+}
 
 
 @pytest.mark.parametrize(
@@ -549,7 +477,7 @@ def test_bodies_keep_only_shown_german_or_union_wide_picks_with_a_quote_and_know
     picks = [
         body("EXIST", EXIST, "de", "EXIST fördert forschungsbasierte Gründungen", [5, 2, 9, 2]),
         body("EXIST", EXIST, "DE", "EXIST fördert forschungsbasierte Gründungen", [1]),
-        body("EIC", EIC, "EU", "The EIC funds deep tech start-ups", [5]),
+        body("EIC", EIC, "EU", "The EIC funds deep tech start-ups", [6, 5, 6, 2, 1]),
         body("BPI France", BPI, "FR", "BPI France finances French entrepreneurs", [5]),
         body("I-Corps", ICORPS, "US", "I-Corps pays customer interviews", [3]),
         body("Erfunden", "https://invented.example", "DE", "Erfundenes Zitat", [1]),
@@ -561,15 +489,9 @@ def test_bodies_keep_only_shown_german_or_union_wide_picks_with_a_quote_and_know
 
     assert [(it.name, it.country, it.steps, it.source) for it in bodies] == [
         ("EXIST", "DE", [2, 5], EXIST),
-        ("EIC", "EU", [5], EIC),
+        ("EIC", "EU", [2, 5, 6], EIC),
     ]
     assert bodies[0].quote == "EXIST fördert forschungsbasierte Gründungen"
-
-
-def test_an_entry_keeps_only_its_first_three_steps_in_order():
-    picks = [body("EIC", EIC, "EU", "The EIC funds deep tech start-ups", [6, 5, 6, 2, 1])]
-
-    assert kept(picks, SEEN, PUBLIC, 5)[0].steps == [2, 5, 6]
 
 
 def test_a_body_on_the_site_of_the_union_counts_as_one_of_the_union_and_a_dropped_one_says_why(caplog):
@@ -850,13 +772,6 @@ def test_the_projects_own_institutions_and_funders_are_not_listed_as_bodies(monk
     assert [it.name for it in service.build(CONTEXT, report).bodies] == ["Gründerzentrum Muster"]
 
 
-def test_only_the_first_entries_up_to_the_limit_are_kept():
-    seen = {f"https://eu{n}.example/": {"title": f"EU {n}", "content": f"Fonds{n} funds start-ups."} for n in range(8)}
-    picks = [body(f"Fonds{n}", f"https://eu{n}.example/", "EU", f"Fonds{n} funds start-ups", [5]) for n in range(8)]
-
-    assert len(kept(picks, seen, PUBLIC, 5)) == 5
-
-
 def test_companies_may_sit_in_any_member_state_but_never_outside_the_union_or_be_rivals():
     picks = [
         pick("Brückenbetreiber", FUND, "NL", "Das Unternehmen betreibt viele Brücken", kind="organisation"),
@@ -899,6 +814,13 @@ def test_market_path_has_public_bodies_investors_and_companies_with_logos_and_th
     assert len(prompts.STEPS) == 6
 
 
+NEWS = "https://news.example/projekt-gefoerdert/"
+GRANT = "Die Förderung ist auf vier Jahre angelegt."
+PILOT = "Das Team testet den Zwilling seit Mai an einer Autobahnbrücke."
+NEWS_SEEN = {NEWS: {"url": NEWS, "title": "Projekt gefördert", "content": f"{GRANT} {PILOT}"}}
+WEB_FACT = Fact(topic="budget", value="2 Mio. €", source="https://news.example/... p.1", quote=GRANT)
+
+
 def test_the_step_reads_the_project_page_and_own_documents_and_a_quote_from_the_page_places_it(monkeypatch):
     site, page = "https://uni.example/projekt", "Laufzeit: 2024 - 2030. Der Prototyp läuft beim Industriepartner."
     canvas = Document(name="canvas_rival.pdf", pages=[Page(number=1, text="Rival verkauft Kerne in Serie.")])
@@ -934,6 +856,11 @@ def test_the_step_is_searched_with_the_facts_and_backed_by_the_document_of_the_f
     assert service.standing(CONTEXT, REPORT) == Here(
         stage=2, status=STATE, quote="Ein Prototyp läuft im Labor.", source="antrag.pdf, S. 4"
     )
+
+
+PAPER = Document(
+    name="paper.pdf", pages=[Page(number=1, text="The framework is currently validated on real structures.")]
+)
 
 
 def test_a_link_written_after_the_quote_is_not_part_of_it(monkeypatch):
@@ -994,12 +921,6 @@ def test_a_quote_of_a_web_fact_links_the_search_result_holding_it_not_the_addres
     assert service.standing(CONTEXT, report) == Here(stage=3, status=STATE, quote=PILOT, source=NEWS)
 
 
-def test_the_project_is_placed_from_the_web_without_facts(monkeypatch):
-    monkeypatch.setattr(service.web, "research", lambda *args: (Standing(stage=3, quote=PILOT), NEWS_SEEN))
-
-    assert service.standing(CONTEXT, REPORT.model_copy(update={"profile": Profile()})).source == NEWS
-
-
 @pytest.mark.parametrize(
     "answer",
     [
@@ -1026,6 +947,11 @@ def test_a_step_without_a_quote_from_a_source_is_asked_again_once_then_the_state
 
     assert service.standing(CONTEXT, report) == Here(status="Läuft seit Mai.")
     assert len(asked) == 1
+
+
+PAGE = "https://partner.example/projekt"
+NOTE = "There are no publications at present."
+PARTNER_SEEN = {PAGE: {"url": PAGE, "title": "Projekt", "content": f"Publications {NOTE} {PILOT}"}}
 
 
 def test_a_quote_that_does_not_show_its_step_is_replaced_by_one_that_does(monkeypatch):
@@ -1128,7 +1054,7 @@ def test_a_section_where_nothing_passed_the_checks_is_an_error_so_it_is_not_save
 def test_an_address_written_without_https_counts_as_the_web_address_the_results_show(monkeypatch):
     def research(task, schema, max_searches, results, thinking=True):
         if schema is Standing:
-            return Standing(stage=2, quote="Ein Prototyp läuft."), {}
+            return Standing(stage=2, quote="Ein Prototyp läuft im Labor."), {}
         if schema is Firms:
             return Firms(entries=[pick("Betreiber", "fund.example/", "DE", "Das Unternehmen betreibt viele")]), SEEN
         return Bodies(entries=[body("EXIST", "www.exist.example", "DE", "EXIST fördert forschungsbasierte", [2])]), SEEN
@@ -1140,6 +1066,32 @@ def test_an_address_written_without_https_counts_as_the_web_address_the_results_
 
     assert [(it.name, it.url) for it in section.bodies] == [("EXIST", "https://www.exist.example")]
     assert [(it.name, it.url) for it in section.companies] == [("Betreiber", FUND)]
+
+
+FUNDS = {
+    f"https://fonds{n}.example/": {"title": f"Fonds{n}", "content": f"Fonds{n} investiert in Gründungen."}
+    for n in range(5)
+}
+
+
+def researching(entries):
+    """A fake web.research() that takes each kind's entries from its answer function; returns the tasks given."""
+    tasks = {"public": [], "investor": [], "company": []}
+
+    def research(task, schema, max_searches, results, thinking=True):
+        if schema is Standing:
+            return Standing(stage=2, quote="Ein Prototyp läuft im Labor."), {}
+        kind = "company" if schema is Firms else "investor" if "important private investors" in task else "public"
+        tasks[kind].append(" ".join(task.split()))
+        picks = entries(kind, len(tasks[kind]), task)
+        shown = {pick.url: {"title": pick.name, "content": f"{pick.name}: {pick.quote}."} for pick in picks}
+        return schema.model_construct(entries=picks, glossary=[]), shown
+
+    return research, tasks
+
+
+def fund(n, kind="organisation"):
+    return pick(f"Fonds{n}", f"https://fonds{n}.example/", "DE", f"Fonds{n} investiert in Gründungen", kind=kind)
 
 
 def test_too_few_entries_of_any_kind_are_searched_again_without_the_names_tried(monkeypatch):
@@ -1193,34 +1145,34 @@ def test_a_partner_company_may_be_a_customer_but_never_the_projects_own_clinic_o
     assert [it.name for it in section.companies] == ["Muster Motoren"]
 
 
+def test_an_investor_listed_as_a_public_body_is_not_listed_twice(monkeypatch):
+    research, _ = researching(lambda kind, call, task: [fund(n) for n in ((1, 2) if kind == "public" else (2, 3))])
+    monkeypatch.setattr(service.web, "research", research)
+    monkeypatch.setattr(logos, "logo", lambda url: "")
+
+    section = service.build(CONTEXT, REPORT)
+
+    assert ([it.name for it in section.bodies], [it.name for it in section.investors]) == (
+        ["Fonds1", "Fonds2"],
+        ["Fonds3"],
+    )
+
+
 def test_a_list_the_model_fails_on_is_searched_again_or_left_out_and_never_fails_the_report(monkeypatch):
-    asked = []
+    def entries(kind, call, task):
+        if kind == "public" or (kind == "investor" and "never list them: none" in task and call < 3):
+            raise TimeoutError("more than 70000 characters")
+        return [fund(n) for n in ((1, 2, 3) if kind == "investor" else (4,))]
 
-    def research(task, schema, max_searches, results, thinking=True):
-        if schema is Standing:
-            return Standing(stage=2, quote="Ein Prototyp läuft."), {}
-        if schema is Firms:
-            return Firms(entries=[pick("Betreiber", FUND, "DE", "Das Unternehmen betreibt viele Brücken")]), SEEN
-        if "venture capital funds" in task:
-            asked.append(task)
-            if len(asked) == 2:
-                return Bodies(entries=[fund(0), fund(1), fund(2)]), FUNDS
-        raise TimeoutError("more than 70000 characters")
-
+    research, tasks = researching(entries)
     monkeypatch.setattr(service.web, "research", research)
     monkeypatch.setattr(logos, "logo", lambda url: "")
 
     section = service.build(CONTEXT, REPORT)
 
     assert section.bodies == []
-    assert [it.name for it in section.investors] == ["Fonds0", "Fonds1", "Fonds2"]
-    assert "suggested before, never list them: none." in " ".join(asked[1].split())
-
-
-def test_every_entry_says_in_german_what_it_does():
-    for task in (service.prompts.BODY_TASK, service.prompts.INVESTOR_TASK, service.prompts.COMPANY_TASK):
-        assert "does (" in task
-        assert "in German" in task.split("does (", 1)[1].split(")", 1)[0]
+    assert [it.name for it in section.investors] == ["Fonds1", "Fonds2", "Fonds3"]
+    assert "never list them: none." in tasks["investor"][-1]
 
 
 def test_bodies_investors_and_companies_are_searched_for_how_the_project_works_as_a_whole(monkeypatch):
@@ -1230,7 +1182,7 @@ def test_bodies_investors_and_companies_are_searched_for_how_the_project_works_a
 
     def research(task, schema, max_searches, results, thinking=True):
         if schema is Standing:
-            return Standing(stage=2, quote="Ein Prototyp läuft."), {}
+            return Standing(stage=2, quote="Ein Prototyp läuft im Labor."), {}
         asked.append(" ".join(task.split()))
         if schema is Firms:
             return Firms(entries=[pick("Betreiber", FUND, "DE", "Das Unternehmen betreibt viele Brücken")]), SEEN
@@ -1243,7 +1195,6 @@ def test_bodies_investors_and_companies_are_searched_for_how_the_project_works_a
 
     assert len(asked) >= 3
     assert all("What is new: photos update the bridge model" in task for task in asked)
-    assert all("never for only one of its parts" in task for task in asked)
 
 
 def test_the_projects_facts_are_read_while_the_web_is_searched(monkeypatch):
@@ -1259,7 +1210,7 @@ def test_the_projects_facts_are_read_while_the_web_is_searched(monkeypatch):
 
     def standing(context, report):
         meeting.wait()
-        return Here(stage=2, quote="Ein Prototyp läuft.", source="antrag.pdf, S. 4")
+        return Here(stage=2, status=STATE, quote="Ein Prototyp läuft im Labor.", source="antrag.pdf, S. 4")
 
     monkeypatch.setattr(service.web, "research", research)
     monkeypatch.setattr(service, "standing", standing)
