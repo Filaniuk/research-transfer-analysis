@@ -9,6 +9,7 @@ from report_generator.sections.phase_00_profile.schemas import Profile as FactSh
 from report_generator.sections.phase_00_profile.schemas import Source as DocumentSource
 from report_generator.sections.phase_01_overview.schemas import Institution, Overview
 from report_generator.sections.phase_02_introduction.schemas import Introduction, Logic, Step
+from report_generator.sections.phase_04_problems.schemas import Problem, Problems
 from report_generator.sections.phase_05_business_models.schemas import Asset, BusinessModels, Category
 from report_generator.sections.phase_06_competition import prompts, service
 from report_generator.sections.phase_06_competition.schemas import (
@@ -245,6 +246,26 @@ def test_the_project_column_reads_only_the_projects_own_documents(monkeypatch):
 
     assert tasks
     assert not any("Rival liefert" in task for task in tasks)
+
+
+def test_the_project_column_is_checked_with_the_problems_still_open(monkeypatch):
+    def problem(title, status):
+        return Problem(title=title, impact="Fehlt.", severity=3, evidence="e", status=status, reason="r")
+
+    problems = Problems(problems=[problem("Lüftung fehlt", "open"), problem("Daten fehlen", "solved")])
+    tasks = []
+
+    def complete(messages, schema, thinking=True, temperature=None):
+        tasks.append(messages[0]["content"])
+        return Findings(checks=[])
+
+    monkeypatch.setattr(service.llm, "complete", complete)
+    monkeypatch.setattr(service.web, "research", lambda task, *args, **options: tasks.append(task) or (Findings(), {}))
+
+    service.standing(CONTEXT, REPORT.model_copy(update={"problems": problems}), FEATURES, "a")
+
+    assert len(tasks) > 1
+    assert all("- Lüftung fehlt: Fehlt.\n" in task and "Daten fehlen" not in task for task in tasks)
 
 
 def test_only_pages_of_the_own_site_that_can_show_the_product_count():

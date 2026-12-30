@@ -6,6 +6,7 @@ from urllib.parse import urlsplit
 
 from report_generator.llm.utils import host, results_text, shown
 from report_generator.retrieval.schemas import Document, Page
+from report_generator.sections.phase_04_problems.schemas import Problems
 from report_generator.sections.phase_06_competition.schemas import (
     Candidate,
     Capability,
@@ -263,6 +264,12 @@ def confirmed(competitor: Competitor, results: dict[str, dict]) -> bool:
     if not found:
         log.info("competition: dropped competitor %r, no search result shows its site", competitor.name)
     return found
+
+
+def unsolved(problems: Problems | None) -> str:
+    """The problems the project has not solved yet, as prompt text."""
+    left = [it for it in (problems.problems if problems else []) if it.status == "open"]
+    return "\n".join(f"- {it.title}: {it.impact}" for it in left) or "nothing known"
 
 
 def joined(batch: list[Source]) -> str:

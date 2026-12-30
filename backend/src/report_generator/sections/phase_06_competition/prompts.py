@@ -300,6 +300,9 @@ your own knowledge and never another project with a similar name.
 
 {checks}
 
+# Still open in the project, by its own sources: no quote shows that it does this already
+{open}
+
 # Questions
 {features}"""
 
@@ -307,6 +310,9 @@ STANDING_TASK = """Which of the features below does the research project "{title
 documents show it? Only what the documents show, never your own knowledge.
 
 {checks}
+
+# Still open in the project, by its own sources: no quote shows that it does this already
+{open}
 
 # Questions
 {features}

@@ -56,6 +56,7 @@ from report_generator.sections.phase_06_competition.utils import (
     regrouped,
     settled,
     ticked,
+    unsolved,
     widened,
     written,
 )
@@ -349,6 +350,7 @@ def standing(context: Context, report: Report, features: list[Feature], asset: s
             subtitle=report.overview.subtitle,
             checks=prompts.CHECKS.format(material="documents", name="the project", offer=asset),
             features=questions(features, "the project"),
+            open=unsolved(report.problems),
             documents="\n\n".join(source.text for source in batch),
         )
         for batch in parts
@@ -367,6 +369,7 @@ def project_pages(report: Report, features: list[Feature], asset: str) -> list[C
         subtitle=report.overview.subtitle,
         checks=prompts.CHECKS.format(material="pages", name="the project", offer=asset),
         features=questions(features, "the project"),
+        open=unsolved(report.problems),
     )
     try:
         findings, seen = web.research(
