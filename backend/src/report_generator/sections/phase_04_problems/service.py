@@ -23,6 +23,7 @@ from report_generator.sections.phase_04_problems.utils import (
     listed,
     merged,
     quote_of,
+    repeated,
     reviewed,
     sources,
     under_review,
@@ -153,6 +154,8 @@ def tidy(section: Problems, title: str) -> Problems:
     """Fits the texts to their word limits and explains their terms."""
     items = section.problems + section.risks
     fit([(it, name, words) for it in items for name, words in WORDS.items() if getattr(it, name, None)])
+    for it in section.problems:
+        it.reason = "" if repeated(it.reason, it.done) else it.reason
     used = " ".join(getattr(it, name, None) or "" for it in items for name in WORDS if name != "source")
     section.glossary = glossary(section.glossary, used, title, GLOSSARY_LIMIT)
     return section

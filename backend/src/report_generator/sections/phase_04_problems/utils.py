@@ -69,6 +69,12 @@ def under_review(entry: tuple[str, Problem]) -> str:
     return f"{key}. [{problem.status}] {problem.title}: {problem.impact}{done}{left}"
 
 
+def repeated(reason: str, done: str) -> bool:
+    """Whether at least half of the reason's words stand in the solution already."""
+    said, shown_words = (set(re.findall(r"\w{4,}", text.casefold())) for text in (reason, done))
+    return bool(said) and 2 * len(said & shown_words) >= len(said)
+
+
 def listed(entry: tuple[str, Problem]) -> str:
     """One problem for the advice task, with its current approach and what is missing."""
     key, problem = entry

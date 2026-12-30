@@ -407,19 +407,17 @@ def test_problems_without_a_word_in_common_are_not_merged():
     assert phase_utils.merged([slow, short, exact], items) == [slow, short]
 
 
-def test_advice_takes_a_link_written_into_its_source():
-    paper = "https://workshop.github.io/papers/ke_cvpr03.pdf"
-    entry = problem("Kamera bewegt sich", 3, "e")
-    advice = Advice(
-        key="P1",
-        suggestion="Eigenbewegung schätzen.",
-        approach="Eigenbewegung",
-        source=f"Ke & Kanade 2003. Robust Ego-Motion Estimation. {paper}",
-    )
+def test_a_reason_that_only_repeats_the_solution_is_left_out():
+    done = "Ein Netz ersetzt die langsame Strömungsrechnung."
+    same = problem("A", 3, "e", status="partial", done=done)
+    same.reason = done
+    close = same.model_copy(update={"reason": "Ein Netz ersetzt die Strömungsrechnung bereits."})
+    other = same.model_copy(update={"reason": "Die Genauigkeit in großen Räumen ist offen."})
+    unsolved = problem("B", 3, "e")
 
-    phase_utils.advise({"P1": entry}, [advice], {paper: {"title": "Robust Ego-Motion", "content": "c"}}, [])
+    section = service.tidy(Problems(problems=[same, close, other, unsolved]), "T")
 
-    assert (entry.source, entry.url) == ("Ke & Kanade 2003. Robust Ego-Motion Estimation.", paper)
+    assert [it.reason for it in section.problems] == ["", "", "Die Genauigkeit in großen Räumen ist offen.", "r"]
 
 
 def test_the_review_sees_what_is_still_open_of_a_problem():

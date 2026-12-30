@@ -28,8 +28,8 @@ audience and the project leads. {tense} Be fair: a problem the project solved co
     exactly as given below.
   - status: 'solved' if the sources show the project solved it, 'partial' if a source names what still remains,
     'open' if the sources show it unsolved.
-  - reason: why it is solved, what still remains, or why it is open, at most 15 words, e.g. 'Die Halterung hilft am
-    Boden, bei Drohnenflügen bleibt ein Versatz.'
+  - reason: why it is solved, what still remains, or why it is open, at most 15 words, never what done says already,
+    e.g. 'Die Halterung hilft am Boden, bei Drohnenflügen bleibt ein Versatz.'
   - done: for 'solved' and 'partial', how the project solved it in at most 20 words; done_quote: one passage
     that shows it, copied like evidence; approach: that solution's approach in 1 to 4 plain German words, e.g.
     'Eigene Aufnahmen von Radfahrern'. All three empty for 'open'.
