@@ -94,7 +94,7 @@
     ),
     ..it.competitors.map(competitor => (
       badge: logo(competitor),
-      name: link(competitor.url)[#competitor.name ↗],
+      name: link(competitor.url)[#competitor.name.replace("_", "_\u{200b}") ↗],
       checks: competitor.checks,
     )),
   )

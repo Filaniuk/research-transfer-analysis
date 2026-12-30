@@ -537,6 +537,22 @@ def test_the_feature_table_has_a_page_of_its_own_and_is_never_split():
         assert "keine Angabe gefunden" in texts[table]
 
 
+def test_long_names_of_competitors_stay_in_their_column_of_the_table():
+    names = ["Firma", "in-class_covid_transmission", "agent-based-epidemic-sim", *["Nachbar"] * 7]
+    competitors = [Competitor(name=name, url="https://firma.example", offer="o", region="europe") for name in names]
+    competition = Competition(features=[Feature(name="L", meaning="m", kind="market")], competitors=competitors)
+    report = Report(overview=Overview(title="T", subtitle="s"), competition=competition)
+
+    with pymupdf.open(stream=render(report), filetype="pdf") as pdf:
+        table = next(page for page in pdf if "FUNKTIONEN IM VERGLEICH" in page.get_text())
+        lines = [line for block in table.get_text("dict")["blocks"] for line in block.get("lines", [])]
+        boxes = [pymupdf.Rect(span["bbox"]) for line in lines for span in line["spans"] if span["size"] < 7.5]
+
+    columns = sorted({round((box.x0 + box.x1) / 2) for box in boxes if box.width > 15})
+    assert len(boxes) > 15
+    assert max(box.width for box in boxes) < (columns[-1] - columns[0]) / 10
+
+
 def test_every_narrow_problem_tile_shows_its_title():
     titles = ["Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta", "Eta"]
     problems = [
