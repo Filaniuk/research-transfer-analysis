@@ -148,9 +148,33 @@ Scores from 1 (weak) to 5 (strong) and their main reasons:
   the source's language, never translated, without quotation marks or '…'; source: the search result's URL exactly
   as found, or the project document's name exactly as given below.
 - Only facts for the same payers and field or about this project; never a page about another industry, a general
-  definition or your own knowledge. A bullet whose quote its source does not hold is removed; fewer bullets are fine.
+  definition or your own knowledge. Look at whose page it is: never a maker of another kind of product, e.g. of kitchen
+  equipment or cleaning services for a simulation software, even if its text uses the same words. A bullet whose quote its source does not hold is removed; fewer bullets are fine.
 - Search for each criterion: how these payers buy and use such offers, prices, tenders, sales cycles and providers
   in this field.
 
 # Project documents
 {documents}"""
+
+REVISION_TASK = """A German transfer report rates one business model for this research product: {asset}
+
+Option: {name}. {meaning} Payer: {payer}. Money flow: {revenue}.
+Below, for each criterion, are its score from 1 (weak) to 5 (strong), the reason the report gives and the numbered facts
+it prints under the reason, each with the quote it rests on. The reason was written before the facts were found, so a
+reader may see one contradict the other. Find these cases; there are few, most reasons stay as they are.
+
+- unproven: the numbers of the facts whose quote is about something else or lacks the fact's main point, e.g.
+  'Zertifizierungen sind erforderlich' with a quote that only asks for pilot customers, or 'Aufträge werden zeitnah
+  vergeben' with one that only names the customers. A quote that says the same in other words, in another language or
+  in more detail proves its fact, and so does one a reader would draw the fact from. Empty in most cases; leave a fact
+  out of this list if you are unsure.
+- against: the numbers of the facts that say the opposite of the reason, so that both cannot be true, e.g. 'Behörden
+  müssen Aufträge oft ausschreiben' against 'Keine lange Beschaffung'. Not a fact that adds to the reason, is more
+  precise or is about something else. Empty in most cases.
+- why: only if against names a fact: the reason corrected by it, e.g. 'Kleine Studien gehen schnell, größere Aufträge
+  müssen Behörden oft ausschreiben'. A plain German sentence a 15-year-old understands, at most 20 words, no
+  abbreviations, only what the reason or the facts state. Else empty.
+- score: only if against names a fact: the score that fits the corrected reason, the same or one lower.
+
+# Criteria
+{criteria}"""

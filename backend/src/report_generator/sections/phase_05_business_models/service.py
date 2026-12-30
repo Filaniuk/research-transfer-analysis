@@ -14,6 +14,7 @@ from report_generator.sections.phase_05_business_models.schemas import (
     Evidence,
     Model,
     Models,
+    Revision,
 )
 from report_generator.sections.phase_05_business_models.utils import (
     CRITERIA,
@@ -21,6 +22,8 @@ from report_generator.sections.phase_05_business_models.utils import (
     flat,
     grounded,
     labelled,
+    rated,
+    revised,
     scored,
     tempered,
 )
@@ -100,23 +103,31 @@ def evidence(
     model: Model, categories: list[Category], asset: str, title: str, documents: str, texts: dict[str, str]
 ) -> None:
     """Researches sourced facts for each criterion of one model."""
+    offer = {
+        "asset": asset,
+        "name": categories[model.category - 1].name,
+        "meaning": model.meaning,
+        "payer": model.payer,
+        "revenue": model.revenue,
+    }
     task = prompts.EVIDENCE_TASK.format(
+        **offer,
         title=title,
-        asset=asset,
-        name=categories[model.category - 1].name,
-        meaning=model.meaning,
-        payer=model.payer,
-        revenue=model.revenue,
         scores="\n".join(f"- {name}: {getattr(model, name).score}/5, {getattr(model, name).why}" for name in CRITERIA),
         documents=documents,
     )
     try:
         found, seen = web.research(task, Evidence, EVIDENCE_SEARCHES)
     except (*llm.FAILED, ValidationError) as error:
-        log.warning("business models: no evidence for %r (%r)", categories[model.category - 1].name, error)
+        log.warning("business models: no evidence for %r (%r)", offer["name"], error)
         return
     for name in CRITERIA:
         getattr(model, name).points = backed(getattr(found, name), seen, texts)
+    if not any(getattr(model, name).points for name in CRITERIA):
+        return
+    task = prompts.REVISION_TASK.format(**offer, criteria=rated(model))
+    if revision := llm.attempt(task, Revision, f"business models: the reasons of {offer['name']!r} not checked"):
+        revised(model, revision)
 
 
 def tidy(section: BusinessModels, title: str) -> BusinessModels:

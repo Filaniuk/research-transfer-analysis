@@ -17,8 +17,10 @@ from report_generator.sections.phase_05_business_models.schemas import (
     Model,
     Models,
     Rationale,
+    Revised,
+    Revision,
 )
-from report_generator.sections.phase_05_business_models.utils import backed, flat, labelled
+from report_generator.sections.phase_05_business_models.utils import backed, flat, labelled, revised
 
 BENTLEY = "https://www.bentley.com/software/itwin"
 BAST = "https://www.bast.de/pruefung"
@@ -121,7 +123,9 @@ def test_business_models_keep_category_order_bounded_scores_and_bullets_their_so
         return Evidence(relevance=[BACKED, INVENTED, UNSEEN, DOCUMENTED, BACKED], fit=[DOCUMENTED])
 
     fake, tasks = research(evidence)
-    monkeypatch.setattr(service.llm, "complete", lambda messages, schema: ASSET.model_copy())
+    monkeypatch.setattr(
+        service.llm, "complete", lambda messages, schema: ASSET.model_copy() if schema is Asset else schema()
+    )
     monkeypatch.setattr(service.web, "research", fake)
 
     section = service.build(CONTEXT, REPORT)
@@ -144,7 +148,9 @@ def test_business_models_score_5_only_with_a_backed_bullet(monkeypatch):
         return Evidence(entry=[BACKED]) if "Option: Auftrag" in task else Evidence()
 
     fake, _ = research(evidence)
-    monkeypatch.setattr(service.llm, "complete", lambda messages, schema: ASSET.model_copy())
+    monkeypatch.setattr(
+        service.llm, "complete", lambda messages, schema: ASSET.model_copy() if schema is Asset else schema()
+    )
     monkeypatch.setattr(service.web, "research", fake)
 
     first, second, *_ = service.build(CONTEXT, REPORT).models
@@ -159,12 +165,58 @@ def test_business_models_keep_their_scores_when_the_evidence_research_of_one_fai
         return Evidence(fit=[DOCUMENTED])
 
     fake, _ = research(evidence)
-    monkeypatch.setattr(service.llm, "complete", lambda messages, schema: ASSET.model_copy())
+    monkeypatch.setattr(
+        service.llm, "complete", lambda messages, schema: ASSET.model_copy() if schema is Asset else schema()
+    )
     monkeypatch.setattr(service.web, "research", fake)
 
     section = service.build(CONTEXT, REPORT)
 
     assert [model.fit.points for model in section.models] == [[DOCUMENTED], [], [DOCUMENTED], [DOCUMENTED]]
+
+
+def test_a_fact_its_quote_does_not_state_is_dropped_and_corrects_no_reason():
+    option = model(1, (4, 4, 4, 5, 4))
+    unproven = BACKED.model_copy(update={"text": "Zertifizierungen sind erforderlich."})
+    option.entry.points, option.fit.points = [unproven, BACKED], [BACKED]
+
+    revised(option, Revision(entry=Revised(unproven=[1], against=[1], why="Dauert lange.", score=3)))
+
+    assert (option.entry.score, option.entry.why, option.entry.points) == (4, "w", [BACKED])
+    assert option.fit.points == [BACKED]
+
+
+def test_only_a_reason_its_facts_contradict_is_corrected_and_its_score_drops_by_one_at_most():
+    option = model(1, (4, 4, 4, 5, 4))
+    option.entry.points, option.relevance.points = [BACKED], [BACKED]
+    corrected = Revised(against=[1], why="Aufträge brauchen oft eine Ausschreibung.", score=1)
+    raised = Revised(against=[1], why="Eine Ausschreibung ist nötig.", score=5)
+    unbacked = Revised(against=[1], why="Neu ohne Beleg.", score=1)
+    reworded = Revised(why="Nur anders gesagt.", score=1)
+
+    revised(option, Revision(entry=corrected, relevance=reworded))
+    assert (option.entry.score, option.entry.why) == (3, "Aufträge brauchen oft eine Ausschreibung.")
+    assert option.entry.points == [BACKED]
+    assert (option.relevance.score, option.relevance.why, option.relevance.points) == (4, "w", [BACKED])
+
+    revised(option, Revision(fit=unbacked))
+    assert (option.fit.score, option.fit.why) == (4, "w")
+
+    revised(option, Revision(entry=raised))
+    assert (option.entry.score, option.entry.why) == (3, "Eine Ausschreibung ist nötig.")
+
+
+def test_a_failed_check_of_the_reasons_leaves_them_as_they_are(monkeypatch):
+    def complete(messages, schema):
+        if schema is Revision:
+            raise TimeoutError("gateway")
+        return ASSET.model_copy()
+
+    fake, _ = research(lambda task: Evidence(fit=[DOCUMENTED]))
+    monkeypatch.setattr(service.llm, "complete", complete)
+    monkeypatch.setattr(service.web, "research", fake)
+
+    assert all(it.fit.points == [DOCUMENTED] and it.fit.why == "w" for it in service.build(CONTEXT, REPORT).models)
 
 
 def test_a_bullet_quoted_in_parts_counts_when_each_part_stands_in_its_source():

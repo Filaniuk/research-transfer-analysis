@@ -1,7 +1,7 @@
 import logging
 import re
 
-from report_generator.sections.phase_05_business_models.schemas import Asset, Bullet, Category, Model
+from report_generator.sections.phase_05_business_models.schemas import Asset, Bullet, Category, Model, Revision
 from report_generator.sections.utils import plain, quoted, verbatim
 
 log = logging.getLogger(__name__)
@@ -56,6 +56,33 @@ def backed(bullets: list[Bullet], seen: dict[str, dict], documents: dict[str, st
         elif bullet not in kept:
             kept.append(bullet)
     return kept[:MAX_BULLETS]
+
+
+def rated(model: Model) -> str:
+    """Each criterion with its score, reason and numbered facts, as prompt text."""
+    lines = []
+    for name in CRITERIA:
+        rationale = getattr(model, name)
+        lines.append(f"- {name}: {rationale.score}/5, {rationale.why}")
+        lines += [f'  {n}. {it.text} ("{it.quote}")' for n, it in enumerate(rationale.points, 1)]
+    return "\n".join(lines)
+
+
+def revised(model: Model, revision: Revision) -> None:
+    """Drops the facts their quotes do not state and corrects each reason a fact contradicts, by one point at most."""
+    for name in CRITERIA:
+        rationale, new = getattr(model, name), getattr(revision, name)
+        why = new.why.strip()
+        against = {number for number in new.against if 1 <= number <= len(rationale.points)} - set(new.unproven)
+        for number, point in enumerate(rationale.points, 1):
+            if number in new.unproven:
+                log.info("business models: dropped %r, its quote does not state it: %r", point.text, point.quote)
+        rationale.points = [it for number, it in enumerate(rationale.points, 1) if number not in new.unproven]
+        if not why or not against:
+            continue
+        score = min(max(new.score, rationale.score - 1, 1), rationale.score) if new.score else rationale.score
+        log.info("business models: %s %d %r is now %d %r", name, rationale.score, rationale.why, score, why)
+        rationale.why, rationale.score = why, score
 
 
 def tempered(models: list[Model]) -> None:

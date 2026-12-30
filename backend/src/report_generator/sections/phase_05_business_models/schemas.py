@@ -69,6 +69,21 @@ class Evidence(BaseModel):
     entry: list[Bullet] = Field([], description="2 or 3 sourced facts behind the entry score")
 
 
+class Revised(BaseModel):
+    unproven: list[int] = Field([], description="The numbers of the facts their own quote does not state")
+    against: list[int] = Field([], description="The numbers of the facts that say the opposite of the reason")
+    why: str = Field("", description="A reason that agrees with them, at most 20 words; empty if none contradicts it")
+    score: int = Field(0, description="The score that fits the new reason, one higher or lower at most")
+
+
+class Revision(BaseModel):
+    relevance: Revised = Revised()
+    scalability: Revised = Revised()
+    fit: Revised = Revised()
+    feasibility: Revised = Revised()
+    entry: Revised = Revised()
+
+
 class BusinessModels(BaseModel):
     asset: Asset | None = None
     categories: list[Category] = []
