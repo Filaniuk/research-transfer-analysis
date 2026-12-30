@@ -9,6 +9,7 @@ from report_generator.retrieval.schemas import Document, Page
 from report_generator.sections import logos
 from report_generator.sections.phase_00_profile.schemas import Concept, Fact, Profile, Source
 from report_generator.sections.phase_01_overview.schemas import Institution, Overview
+from report_generator.sections.phase_02_introduction.schemas import Introduction, Logic
 from report_generator.sections.phase_05_business_models.schemas import Asset, BusinessModels
 from report_generator.sections.phase_06_competition.schemas import Competition, Competitor
 from report_generator.sections.phase_07_market_path import prompts, service
@@ -22,10 +23,12 @@ from report_generator.sections.phase_07_market_path.schemas import (
     Here,
     MarketPath,
     Pick,
+    Reached,
     Requote,
     Standing,
+    Verdict,
 )
-from report_generator.sections.phase_07_market_path.utils import PUBLIC, UNION, acquainted, kept
+from report_generator.sections.phase_07_market_path.utils import PUBLIC, UNION, acquainted, kept, supported
 from report_generator.sections.schemas import Term
 
 EXIST = "https://www.exist.example/"
@@ -43,7 +46,7 @@ ICORPS = "https://www.nsf.example/icorps"
 FUND = "https://fund.example/"
 
 
-VC = "https://vc.example/"
+VC = "https://wagniskapital-fonds.example/"
 
 
 RIVAL = "https://rival.example/"
@@ -66,7 +69,7 @@ REPORT = Report(
     profile=Profile(
         facts=[
             Fact(topic="goals", value="v", source="antrag.pdf, S. 1", quote="Ziel ist ein Zwilling."),
-            Fact(topic="status", value="Prototyp", source="antrag.pdf, S. 4", quote="Ein Prototyp läuft."),
+            Fact(topic="status", value="Prototyp", source="antrag.pdf, S. 4", quote="Ein Prototyp läuft im Labor."),
         ]
     ),
     competition=Competition(competitors=[Competitor(name="Rival", url=RIVAL, business_model="b")]),
@@ -74,6 +77,9 @@ REPORT = Report(
 
 
 CONTEXT = Context(id="c1", title="x", files=[], documents=[])
+
+
+STATE = "Ein erstes Muster läuft im Labor."
 
 
 def pick(name, url, country, quote, kind="programme", steps=()):
@@ -92,13 +98,21 @@ def body(name, url, country, quote, steps):
     return pick(name, url, country, quote, steps=steps)
 
 
+def agreeing(messages, schema, thinking=True):
+    """The model agrees with every step and entry and answers all else with the defaults."""
+    if schema is Claim:
+        return Claim(fits=True, does="Fördert Gründungen aus der Forschung.")
+    return Verdict(fits=True, summary=STATE) if schema is Verdict else schema()
+
+
 @pytest.fixture(autouse=True)
 def offline(monkeypatch):
     monkeypatch.setattr(
         service.llm, "condense", lambda texts: [" ".join(text.split()[:words]) for text, words in texts]
     )
     monkeypatch.setattr(service.web, "fetched", lambda url: b"<html></html>")
-    monkeypatch.setattr(service.llm, "complete", lambda messages, schema, thinking=True: schema())
+    monkeypatch.setattr(service.web, "searched", lambda query, results, domains=(): [])
+    monkeypatch.setattr(service.llm, "complete", agreeing)
 
 
 EVIDENCE = "https://quelle.example/artikel"
@@ -133,27 +147,25 @@ GRANT = "Die Förderung ist auf vier Jahre angelegt."
 PILOT = "Das Team testet den Zwilling seit Mai an einer Autobahnbrücke."
 
 
-NEWS_SEEN = {NEWS: {"title": "Projekt gefördert", "content": f"{GRANT} {PILOT}"}}
+NEWS_SEEN = {NEWS: {"url": NEWS, "title": "Projekt gefördert", "content": f"{GRANT} {PILOT}"}}
 
 
 WEB_FACT = Fact(topic="budget", value="2 Mio. €", source="https://news.example/... p.1", quote=GRANT)
 
 
-PAPER = Document(
-    name="paper.pdf", pages=[Page(number=1, text="The framework is currently validated on real structures.")]
-)
+PAGE = "https://partner.example/projekt"
+
+
+NOTE = "There are no publications at present."
+
+
+PARTNER_SEEN = {PAGE: {"url": PAGE, "title": "Projekt", "content": f"Publications {NOTE} {PILOT}"}}
 
 
 FUNDS = {
     f"https://fonds{n}.example/": {"title": f"Fonds{n}", "content": f"Fonds{n} investiert in Gründungen."}
     for n in range(5)
 }
-
-
-def fund(n):
-    return pick(
-        f"Fonds{n}", f"https://fonds{n}.example/", "DE", f"Fonds{n} investiert in Gründungen", kind="organisation"
-    )
 
 
 def researching(entries):
@@ -170,6 +182,10 @@ def researching(entries):
         return schema.model_construct(entries=picks, glossary=[]), shown
 
     return research, tasks
+
+
+def fund(n, kind="organisation"):
+    return pick(f"Fonds{n}", f"https://fonds{n}.example/", "DE", f"Fonds{n} investiert in Gründungen", kind=kind)
 
 
 def test_entries_whose_link_does_not_answer_are_dropped_but_sites_refusing_scripts_are_kept(monkeypatch):
@@ -289,12 +305,18 @@ def test_terms_everyone_knows_are_not_explained_even_when_the_model_lists_them(m
             Term(term="PropTech", explanation="Technik für Immobilien"),
         ]
         quote = "EXIST fördert forschungsbasierte Gründungen"
-        does = "Fördert KI-, Deep-Tech- und PropTech-Spin-offs."
-        entries = [pick("EXIST", EXIST, "DE", quote, steps=[2]).model_copy(update={"does": does})]
+        entries = [pick("EXIST", EXIST, "DE", quote, steps=[2])]
         return (Firms if schema is Firms else Bodies)(entries=entries, glossary=terms), SEEN
 
     monkeypatch.setattr(service.web, "research", research)
     monkeypatch.setattr(logos, "logo", lambda url: "")
+
+    claim = Claim(fits=True, does="Fördert KI-, Deep-Tech- und PropTech-Spin-offs.")
+    monkeypatch.setattr(
+        service.llm,
+        "complete",
+        lambda messages, schema: claim if schema is Claim else agreeing(messages, schema),
+    )
 
     assert [it.term for it in service.build(CONTEXT, REPORT).glossary] == ["PropTech"]
 
@@ -598,7 +620,7 @@ def test_companies_may_sit_in_any_member_state_but_never_outside_the_union_or_be
 def test_market_path_has_public_bodies_investors_and_companies_with_logos_and_the_step_the_facts_show(monkeypatch):
     def research(task, schema, max_searches, results, thinking=True):
         if schema is Standing:
-            return Standing(stage=2, quote="Ein Prototyp läuft."), {}
+            return Standing(stage=2, quote="Ein Prototyp läuft im Labor."), {}
         if schema is Firms:
             assert "Rival" in task
             return Firms(entries=[pick("Betreiber", FUND, "DE", "Das Unternehmen betreibt viele Brücken")]), SEEN
@@ -620,7 +642,7 @@ def test_market_path_has_public_bodies_investors_and_companies_with_logos_and_th
     assert [(it.name, it.steps, it.logo) for it in section.bodies] == [("EXIST", [2], f"logo of {EXIST}")]
     assert [(it.name, it.kind, it.steps) for it in section.investors] == [("Wagniskapital", "investor", [5, 6])]
     assert [(it.name, it.kind) for it in section.companies] == [("Betreiber", "company")]
-    assert section.here == Here(stage=2, quote="Ein Prototyp läuft.", source="antrag.pdf, S. 4")
+    assert section.here == Here(stage=2, status=STATE, quote="Ein Prototyp läuft im Labor.", source="antrag.pdf, S. 4")
     assert len(prompts.STEPS) == 6
 
 
@@ -650,33 +672,24 @@ def test_the_step_is_searched_with_the_facts_and_backed_by_the_document_of_the_f
     def research(task, schema, max_searches, results, thinking=True):
         assert schema is Standing
         assert max_searches == service.STANDING_SEARCHES
-        assert '- status: Prototyp [antrag.pdf, S. 4] "Ein Prototyp läuft."' in task
+        assert '- status: Prototyp [antrag.pdf, S. 4] "Ein Prototyp läuft im Labor."' in task
         assert "2. Validation:" in task
-        return Standing(stage=2, quote="Ein  Prototyp läuft."), {}
+        return Standing(stage=2, quote="Ein  Prototyp läuft im Labor."), {}
 
     monkeypatch.setattr(service.web, "research", research)
 
-    assert service.standing(CONTEXT, REPORT) == Here(stage=2, quote="Ein Prototyp läuft.", source="antrag.pdf, S. 4")
-
-
-def test_the_step_may_quote_a_project_document_the_task_shows(monkeypatch):
-    def research(task, schema, max_searches, results, thinking=True):
-        assert "The framework is currently validated on real structures." in task
-        return Standing(stage=2, quote="The framework is currently validated on real structures."), {}
-
-    monkeypatch.setattr(service.web, "research", research)
-    context = CONTEXT.model_copy(update={"documents": [PAPER]})
-
-    here = service.standing(context, REPORT)
-
-    assert here == Here(stage=2, quote="The framework is currently validated on real structures.", source="paper.pdf")
+    assert service.standing(CONTEXT, REPORT) == Here(
+        stage=2, status=STATE, quote="Ein Prototyp läuft im Labor.", source="antrag.pdf, S. 4"
+    )
 
 
 def test_a_link_written_after_the_quote_is_not_part_of_it(monkeypatch):
-    quote = "Ein Prototyp läuft. [https://hm.example/projekt]"
+    quote = "Ein Prototyp läuft im Labor. [https://hm.example/projekt]"
     monkeypatch.setattr(service.web, "research", lambda *args: (Standing(stage=2, quote=quote), {}))
 
-    assert service.standing(CONTEXT, REPORT) == Here(stage=2, quote="Ein Prototyp läuft.", source="antrag.pdf, S. 4")
+    assert service.standing(CONTEXT, REPORT) == Here(
+        stage=2, status=STATE, quote="Ein Prototyp läuft im Labor.", source="antrag.pdf, S. 4"
+    )
 
 
 def test_only_a_name_or_at_least_three_initials_in_the_documents_make_a_contact():
@@ -725,7 +738,13 @@ def test_a_quote_of_a_web_fact_links_the_search_result_holding_it_not_the_addres
     report = REPORT.model_copy(update={"profile": Profile(facts=[WEB_FACT])})
     monkeypatch.setattr(service.web, "research", lambda *args: (Standing(stage=3, quote=PILOT), NEWS_SEEN))
 
-    assert service.standing(CONTEXT, report) == Here(stage=3, quote=PILOT, source=NEWS)
+    assert service.standing(CONTEXT, report) == Here(stage=3, status=STATE, quote=PILOT, source=NEWS)
+
+
+def test_the_project_is_placed_from_the_web_without_facts(monkeypatch):
+    monkeypatch.setattr(service.web, "research", lambda *args: (Standing(stage=3, quote=PILOT), NEWS_SEEN))
+
+    assert service.standing(CONTEXT, REPORT.model_copy(update={"profile": Profile()})).source == NEWS
 
 
 @pytest.mark.parametrize(
@@ -737,18 +756,106 @@ def test_a_quote_of_a_web_fact_links_the_search_result_holding_it_not_the_addres
         Standing(stage=5, quote=GRANT),
     ],
 )
-def test_the_project_is_placed_only_on_a_known_step_with_a_quote_from_a_document_fact_or_a_result(monkeypatch, answer):
-    report = REPORT.model_copy(update={"profile": Profile(facts=[WEB_FACT])})
+def test_a_step_without_a_quote_from_a_source_is_asked_again_once_then_the_state_of_section_2_is_shown(
+    monkeypatch, answer
+):
+    introduction = Introduction(summary="s", logic=Logic(problem="p", approach="a", goal="g"), status="Läuft seit Mai.")
+    report = REPORT.model_copy(update={"profile": Profile(facts=[WEB_FACT]), "introduction": introduction})
+    asked = []
+
+    def complete(messages, schema):
+        assert schema is Standing
+        asked.append(messages[0]["content"])
+        return answer
+
     monkeypatch.setattr(service.web, "research", lambda *args: (answer, {}))
-    monkeypatch.setattr(service.llm, "complete", lambda *args, **kwargs: pytest.fail("the step is not asked again"))
+    monkeypatch.setattr(service.llm, "complete", complete)
 
-    assert service.standing(CONTEXT, report) == Here()
+    assert service.standing(CONTEXT, report) == Here(status="Läuft seit Mai.")
+    assert len(asked) == 1
 
 
-def test_the_project_is_placed_from_the_web_without_facts(monkeypatch):
-    monkeypatch.setattr(service.web, "research", lambda *args: (Standing(stage=3, quote=PILOT), NEWS_SEEN))
+def test_a_quote_that_does_not_show_its_step_is_replaced_by_one_that_does(monkeypatch):
+    checks, again = [], []
 
-    assert service.standing(CONTEXT, REPORT.model_copy(update={"profile": Profile()})).source == NEWS
+    def complete(messages, schema):
+        content = messages[0]["content"]
+        if schema is Verdict:
+            checks.append(content)
+            return Verdict(
+                fits=NOTE not in content.split("# The passage")[0],
+                reason="it is only about publications",
+                summary=STATE,
+            )
+        again.append(content)
+        return Standing(stage=3, quote=PILOT)
+
+    monkeypatch.setattr(service.web, "research", lambda *args: (Standing(stage=1, quote=NOTE), PARTNER_SEEN))
+    monkeypatch.setattr(service.llm, "complete", complete)
+
+    assert service.standing(CONTEXT, REPORT) == Here(stage=3, status=STATE, quote=PILOT, source=PAGE)
+    assert f"Publications {NOTE}" in checks[0].split("# The passage")[1]
+    assert "is now in step 3 on the way" in checks[1]
+    assert "it is only about publications" in again[0]
+    assert PILOT in again[0].split("# Search results")[1]
+
+
+def test_the_latest_step_that_passes_the_check_counts_whatever_the_model_names_first(monkeypatch):
+    early = "Das Team entwickelt einen Zwilling."
+    seen = {PAGE: {"url": PAGE, "title": "Projekt", "content": f"{early} {PILOT} {GRANT}"}}
+    others = [
+        Reached(stage=5, quote=GRANT),
+        Reached(stage=3, quote=PILOT),
+        Reached(stage=6, quote="Erfunden ist das hier."),
+    ]
+    checked = []
+
+    def complete(messages, schema):
+        assert schema is Verdict
+        checked.append(messages[0]["content"].split("# Quote")[1].split("# The passage")[0].strip())
+        return Verdict(fits=checked[-1] != GRANT, reason="only the grant", summary=STATE)
+
+    monkeypatch.setattr(service.web, "research", lambda *args: (Standing(stage=1, quote=early, others=others), seen))
+    monkeypatch.setattr(service.llm, "complete", complete)
+
+    assert service.standing(CONTEXT, REPORT) == Here(stage=3, status=STATE, quote=PILOT, source=PAGE)
+    assert checked == [GRANT, PILOT]
+
+
+def test_the_text_for_the_reader_never_says_something_is_missing_unless_the_source_does():
+    summary = "Das Team baut ein Werkzeug. Bisher liegen noch keine getesteten Ergebnisse vor."
+
+    assert supported(summary, "Im Projekt werden Zwillinge entwickelt.") == "Das Team baut ein Werkzeug."
+    assert supported(summary, "Results are not available yet.") == summary
+    assert supported("Es gibt keine Ergebnisse.", "Zwillinge werden entwickelt.") == ""
+
+
+def test_the_text_for_the_reader_is_written_from_the_passage_alone_and_no_step_is_shown_without_it(monkeypatch):
+    introduction = Introduction(summary="s", logic=Logic(problem="p", approach="a", goal="g"), status="Drei Studien.")
+    report = REPORT.model_copy(update={"introduction": introduction})
+    answer, texts, checks = Standing(stage=3, quote=PILOT), ["", STATE], []
+
+    def complete(messages, schema):
+        if schema is Standing:
+            return answer
+        checks.append(messages[0]["content"])
+        return Verdict(fits=True, summary=texts[len(checks) - 1])
+
+    monkeypatch.setattr(service.web, "research", lambda *args: (answer, PARTNER_SEEN))
+    monkeypatch.setattr(service.llm, "complete", complete)
+
+    assert service.standing(CONTEXT, report) == Here(stage=3, status=STATE, quote=PILOT, source=PAGE)
+    assert len(checks) == 2
+    assert "Drei Studien." not in "".join(checks)
+
+
+def test_a_failed_search_for_the_step_shows_the_state_of_section_2_and_never_fails_the_report(monkeypatch):
+    def research(*args):
+        raise TimeoutError("no complete reply within 300 s")
+
+    monkeypatch.setattr(service.web, "research", research)
+
+    assert service.standing(CONTEXT, REPORT) == Here()
 
 
 def test_a_section_where_nothing_passed_the_checks_is_an_error_so_it_is_not_saved(monkeypatch):

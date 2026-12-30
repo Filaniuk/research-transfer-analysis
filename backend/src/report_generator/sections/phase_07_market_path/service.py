@@ -8,8 +8,10 @@ from pydantic import ValidationError
 from report_generator.context.schemas import Context
 from report_generator.llm import service as llm
 from report_generator.llm import web
+from report_generator.llm.utils import format_result
 from report_generator.report.schemas import Report
 from report_generator.sections import logos
+from report_generator.sections.phase_00_profile.schemas import Fact
 from report_generator.sections.phase_07_market_path import prompts
 from report_generator.sections.phase_07_market_path.schemas import (
     Bodies,
@@ -19,8 +21,10 @@ from report_generator.sections.phase_07_market_path.schemas import (
     Here,
     MarketPath,
     Pick,
+    Reached,
     Requote,
     Standing,
+    Verdict,
 )
 from report_generator.sections.phase_07_market_path.utils import (
     PUBLIC,
@@ -35,6 +39,7 @@ from report_generator.sections.phase_07_market_path.utils import (
     proven,
     read_pages,
     results,
+    supported,
     titled,
 )
 from report_generator.sections.schemas import Term
@@ -46,7 +51,6 @@ from report_generator.sections.utils import (
     line,
     mixed,
     own_documents,
-    plain,
     separate_pages,
     surroundings,
     within_budget,
@@ -247,26 +251,74 @@ def owned(entry: Entry) -> Entry | None:
 
 
 def standing(context: Context, report: Report) -> Here:
-    """The project's current step, with the quote that shows it."""
+    """The project's current step with its source; without one, the state as section 2 tells it."""
     facts = report.profile.facts if report.profile else []
     mine = own_documents(context, report.profile)
-    texts = {document.name: plain(separate_pages([document])) for document in mine}
+    texts = {document.name: separate_pages([document]) for document in mine}
     if context.project_url and context.project_page:
-        texts[context.project_url] = plain(context.project_page)
+        texts[context.project_url] = context.project_page
+    status, title = report.introduction.status if report.introduction else "", report.overview.title
     task = prompts.STANDING_TASK.format(
-        title=report.overview.title,
+        title=title,
         subtitle=report.overview.subtitle,
         steps=prompts.STEPS_LISTED,
-        status=report.introduction.status if report.introduction else "unknown",
+        status=status or "unknown",
         facts="\n".join(map(line, facts)) or "none",
         url=context.project_url or "",
         page=context.project_page or "(none)",
         documents=within_budget(mine, TOPIC) or "none",
     )
-    answer, seen = web.research(task, Standing, STANDING_SEARCHES, RESULTS_PER_SEARCH)
-    if not (here := placed(answer, facts, seen, texts)).stage:
-        log.warning("market path: the project is placed on no step, no quote stands in its facts or the results")
+    try:
+        answer, seen = web.research(task, Standing, STANDING_SEARCHES, RESULTS_PER_SEARCH)
+        here, objection = agreed(answer, facts, seen, texts, title)
+        if not here.stage:
+            log.info("market path: asking for the step again, %r was rejected: %s", answer.quote, objection)
+            again = prompts.STANDING_AGAIN.format(
+                task=task,
+                results="\n\n".join(map(format_result, seen.values())) or "none",
+                stage=answer.stage,
+                quote=answer.quote,
+                objection=objection,
+            )
+            answer = llm.complete([{"role": "user", "content": again}], Standing)
+            here, objection = agreed(answer, facts, seen, texts, title)
+    except (*llm.FAILED, ValidationError) as error:
+        here, objection = Here(), repr(error)
+    if not here.stage:
+        log.warning("market path: the project is on no step, its state in section 2 is shown instead: %s", objection)
+        return Here(status=status)
     return here
+
+
+def agreed(
+    answer: Standing, facts: list[Fact], seen: dict[str, dict], texts: dict[str, str], title: str
+) -> tuple[Here, str]:
+    """The latest step whose quote stands in a source and a second look agrees, else no step and the objections."""
+    objections = []
+    for reached in sorted([answer, *answer.others], key=lambda it: -it.stage):
+        here, objection = backed_step(reached, facts, seen, texts, title)
+        if here.stage:
+            return here, ""
+        objections.append(objection)
+    return Here(), "; ".join(dict.fromkeys(objections))
+
+
+def backed_step(
+    reached: Reached, facts: list[Fact], seen: dict[str, dict], texts: dict[str, str], title: str
+) -> tuple[Here, str]:
+    """The step if its quote stands in a source and a second look agrees, else no step and the objection."""
+    here, passage = placed(reached, facts, seen, texts)
+    if not here.stage:
+        return here, "the quote is in none of the sources, or it is no full sentence"
+    task = prompts.FIT_TASK.format(
+        title=title, number=here.stage, steps=prompts.STEPS_LISTED, quote=here.quote, passage=passage
+    )
+    verdict = llm.complete([{"role": "user", "content": task}], Verdict)
+    status = supported(verdict.summary, passage)
+    if not verdict.fits or not status:
+        log.info("market path: step %d not shown by %r: %s", here.stage, here.quote, verdict.reason)
+        return Here(), verdict.reason or "it does not show the step"
+    return here.model_copy(update={"status": status}), ""
 
 
 def tidy(section: MarketPath, title: str) -> MarketPath:
@@ -275,7 +327,8 @@ def tidy(section: MarketPath, title: str) -> MarketPath:
     mine = [it for it in every if it.own]
     for it, icon in zip(mine, in_parallel(logos.logo, [it.url for it in mine])):
         it.logo = icon
-    fit([(it, "does", DOES_WORDS) for it in every])
+    texts = [(it, "does", DOES_WORDS) for it in every]
+    fit([*texts, (section.here, "status", STATUS_WORDS)] if section.here.stage else texts)
     used = " ".join(it.does for it in every)
     called = " ".join(it.name for it in every)
     section.glossary = glossary(section.glossary, used, f"{title} {called}")

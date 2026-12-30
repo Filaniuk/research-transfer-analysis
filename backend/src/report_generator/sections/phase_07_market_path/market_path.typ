@@ -5,13 +5,17 @@
 
 #let node-size = 24pt
 
-#let node(number, size: node-size) = box(
-  width: size,
-  height: size,
-  radius: size / 2,
-  fill: white,
+#let node(number, current: false) = box(
+  width: node-size,
+  height: node-size,
+  radius: node-size / 2,
+  fill: if current { accent } else { white },
   stroke: 1.3pt + accent,
-  align(center + horizon, text(size: calc.max(small, size * 0.42), weight: "bold", fill: accent)[#number]),
+  align(center + horizon, text(
+    size: calc.max(small, node-size * 0.42),
+    weight: "bold",
+    fill: if current { white } else { accent },
+  )[#number]),
 )
 
 #let step-icons = ("shield", "flask", "handshake", "signpost", "euro", "growth")
@@ -55,7 +59,7 @@
   )
 }
 
-#let here-proof(here, text-labels) = block(
+#let state(here, text-labels) = if here.status != "" { block(
   width: 100%,
   above: 0.8em,
   below: 0em,
@@ -64,26 +68,32 @@
   stroke: (left: 2.5pt + accent),
   inset: (x: 0.9em, y: 0.7em),
   {
-    label(text-labels.here-proof)
+    label(text-labels.status)
     v(0.35em)
-    text(size: small + 0.5pt, fill: ink)[„#here.quote“]
-    v(0.25em)
-    text(size: small, fill: muted)[
-      #if here.source.starts-with("http") { link(here.source, text(fill: accent)[#bare(here.source).split("/").first() ↗]) } else { here.source }
-    ]
+    text(size: 10.5pt, fill: ink, here.status)
+    if here.source != "" {
+      v(0.25em)
+      text(size: small, fill: muted)[#text-labels.found-in: #if here.source.starts-with("http") {
+        link(here.source, text(fill: accent)[#bare(here.source).split("/").first() ↗])
+      } else { here.source.replace(", page ", ", " + text-labels.page + " ") }]
+    }
   },
-)
+) }
 
 // the line is the left edge of each step, the node sits on it
 #let roadmap(it, text-labels) = {
   let steps = text-labels.path-steps
+  if it.here.stage == 0 {
+    state(it.here, text-labels)
+    v(0.8em)
+  }
   grid(
     columns: (node-size, 1fr),
     align: left + top,
     ..steps
       .enumerate()
       .map(((index, info)) => (
-        place(right, dx: node-size / 2, node(index + 1)),
+        place(right, dx: node-size / 2, node(index + 1, current: it.here.stage == index + 1)),
         grid.cell(
           stroke: if index < steps.len() - 1 { (left: 1.3pt + accent.lighten(55%)) },
           block(
@@ -95,7 +105,7 @@
                 #box(baseline: 15%, step-icon(index + 1, 1em)) #h(0.2em) #info.title
               ])
               info.goal
-              if it.here.stage == index + 1 { here-proof(it.here, text-labels) }
+              if it.here.stage == index + 1 { state(it.here, text-labels) }
             },
           ),
         ),

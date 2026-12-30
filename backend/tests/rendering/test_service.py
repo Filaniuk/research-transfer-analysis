@@ -189,7 +189,9 @@ REPORT = Report(
         project=[Check(feature=1, quote="Alle Kerne sind offen", document="paper.pdf", page=3)],
     ),
     market_path=MarketPath(
-        here=Here(stage=2, quote="Ein Prototyp läuft auf FPGA.", source="paper.pdf, S. 3"),
+        here=Here(
+            stage=2, status="Ein erster Aufbau läuft im Labor.", quote="It runs on FPGA.", source="paper.pdf, S. 3"
+        ),
         bodies=[
             Entry(
                 name="Fraunhofer IESE",
@@ -412,8 +414,9 @@ def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
         "7.2 VON DER FORSCHUNG ZUM MARKT",
         "Rechte und Reife klären",
         "Technik prüfen und vorführen",
-        "BELEG",
-        "Ein Prototyp läuft auf FPGA.",
+        "AKTUELLER STAND",
+        "Ein erster Aufbau läuft im Labor.",
+        "Quelle: paper.pdf, S. 3",
         "Die Symbole zeigen die Schritte oben",
         "7.3 ÖFFENTLICHE FÖRDERER UND PROGRAMME",
         "ORGANISATION",
@@ -434,11 +437,23 @@ def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
     )
     assert all(text in seventh for text in path)
     assert seventh.count("BEREITS IM KONTAKT") == 1
-    assert seventh.count("BELEG") == 1
-    assert not any(text in seventh for text in ("HIER STEHT", "WER GEBRAUCHT", "GELD UND FÖRDERUNG", "BESCHRIEBEN"))
+    assert not any(
+        text in seventh
+        for text in ("BELEG", "It runs on FPGA", "HIER STEHT", "WER GEBRAUCHT", "GELD UND FÖRDERUNG", "BESCHRIEBEN")
+    )
     assert {IESE, FUND, INFINEON} <= market_links
     assert all(area.width > 100 and area.height > 20 for area in market_areas)
     assert fonts == {"Carlito-Regular", "Carlito-Bold", "LiberationSerif", "LiberationSerif-Italic"}
+
+
+def test_a_project_on_no_step_shows_its_state_above_the_steps():
+    path = REPORT.market_path.model_copy(update={"here": Here(status="Das Projekt läuft seit Mai.")})
+
+    with pymupdf.open(stream=render(Report(overview=REPORT.overview, market_path=path)), filetype="pdf") as pdf:
+        text = "".join(page.get_text() for page in pdf)
+
+    assert text.index("AKTUELLER STAND") < text.index("Das Projekt läuft seit Mai.") < text.index("Rechte und Reife")
+    assert "Quelle" not in text
 
 
 def test_an_introduction_without_results_says_none_were_found():

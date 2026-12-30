@@ -9,14 +9,16 @@ from report_generator.llm.utils import TAG, host, results_text, shown
 from report_generator.sections.phase_00_profile.schemas import Fact
 from report_generator.sections.phase_06_competition.schemas import Competitor
 from report_generator.sections.phase_07_market_path import prompts
-from report_generator.sections.phase_07_market_path.schemas import Entry, Here, Pick, Standing
+from report_generator.sections.phase_07_market_path.schemas import Entry, Here, Pick, Reached
 from report_generator.sections.utils import (
     EU,
     MIN_QUOTE_WORDS,
     Source,
     holder,
     in_parallel,
+    line,
     plain,
+    surroundings,
     verbatim,
 )
 
@@ -25,7 +27,9 @@ log = logging.getLogger(__name__)
 UNION = EU | {"EU"}
 PUBLIC = {"DE", "EU"}
 MAX_STEPS = 3
+MIN_STATUS_WORDS = 5
 MIN_INITIALS = 3
+DENIAL = re.compile(r"\b(?:kein\w*|nicht|ohne|no|not|none|without)\b", re.IGNORECASE)
 TITLE = re.compile(r"<title[^>]*>(.*?)</title>", re.IGNORECASE | re.DOTALL)
 SMALL = set("the of for and und der die das de la le".split())
 LEGAL = set("ag se gmbh co kg kgaa sa spa nv bv plc ltd inc".split())
@@ -64,21 +68,30 @@ def named(name: str, text: str) -> bool:
     return all(word in shown for word in words)
 
 
-def placed(answer: Standing, facts: list[Fact], seen: dict[str, dict], documents: dict[str, str] | None = None) -> Here:
-    """The step with the source that holds its quote."""
-    if not 1 <= answer.stage <= len(prompts.STEPS):
-        return Here()
+def supported(summary: str, passage: str) -> str:
+    """The summary without sentences saying that something is missing, unless the passage says so."""
+    sentences = re.split(r"(?<=[.!?])\s+", " ".join(summary.split()))
+    return " ".join(it for it in sentences if not DENIAL.search(it) or DENIAL.search(passage))
+
+
+def placed(
+    answer: Reached, facts: list[Fact], seen: dict[str, dict], documents: dict[str, str] | None = None
+) -> tuple[Here, str]:
+    """The step with the source that holds its quote, and the passage around the quote."""
     quote = " ".join(LINKED.sub("", answer.quote).split())
+    if not 1 <= answer.stage <= len(prompts.STEPS) or len(quote.split()) < MIN_STATUS_WORDS:
+        return Here(), ""
+    here = Here(stage=answer.stage, quote=quote)
     held = (fact for fact in facts if not fact.source.startswith("http") and verbatim(quote, plain(fact.quote)))
     if fact := next(held, None):
-        return Here(stage=answer.stage, quote=quote, source=fact.source)
-    if name := next((name for name, text in (documents or {}).items() if verbatim(quote, text)), None):
-        return Here(stage=answer.stage, quote=quote, source=name)
+        return here.model_copy(update={"source": fact.source}), line(fact)
+    if name := next((name for name, text in (documents or {}).items() if verbatim(quote, plain(text))), None):
+        return here.model_copy(update={"source": name}), surroundings(documents[name], quote) or quote
     proof = proven(quote, results(seen))
     if not proof:
         log.info("market path: step %d not placed, %r is in no document fact or result", answer.stage, quote)
-        return Here()
-    return Here(stage=answer.stage, quote=quote, source=proof.url)
+        return Here(), ""
+    return here.model_copy(update={"source": proof.url}), surroundings(proof.text, quote) or quote
 
 
 def acquainted(name: str, documents: str) -> bool:

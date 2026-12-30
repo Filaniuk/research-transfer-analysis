@@ -39,9 +39,21 @@ class Requote(BaseModel):
     )
 
 
-class Standing(BaseModel):
+class Reached(BaseModel):
     stage: int = Field(description="The number of the step the project is in, 1 to 6")
     quote: str = Field("", description="The sentence of the facts or results that shows it, at most 30 words, verbatim")
+
+
+class Standing(Reached):
+    others: list[Reached] = Field([], description="Every other step such a sentence shows, each with its sentence")
+
+
+class Verdict(BaseModel):
+    fits: bool = Field(description="Whether the quote shows that the project is in this step")
+    reason: str = Field("", description="Why, at most 20 words")
+    summary: str = Field(
+        "", description="What the passage says about the project's state, 1 or 2 plain German sentences"
+    )
 
 
 class Claim(BaseModel):
@@ -64,7 +76,10 @@ class Entry(BaseModel):
 
 
 class Here(BaseModel):
+    """The current step; without one, only the state as section 2 tells it."""
+
     stage: int = 0
+    status: str = ""
     quote: str = ""
     source: str = ""
 

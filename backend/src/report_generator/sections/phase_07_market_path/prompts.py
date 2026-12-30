@@ -202,22 +202,32 @@ COMPANY_ROLE = "a large company that could be a customer or pilot partner for th
 COMPANY_DOUBT = """a company whose main business is another one than the product serves, for example one that only
   cleans, guards, caters for, rents or equips the places where it would be used, """
 
-STANDING_TASK = """In which step on the way from research to market is the research project "{title}" ({subtitle})
+STEPS_SHOWN = """A running research project is in step 1 as long as nothing shows more: a sentence on the research it
+is doing or on its first results shows that. Results that were built or tested show step 2, e.g. working software, two
+models coupled and compared, a prototype, or tests on a real building or with a partner. The steps from 3 on need a
+sentence on exactly that work."""
+
+STANDING_TASK = (
+    """In which step on the way from research to market is the research project "{title}" ({subtitle})
 now? Below are the steps, a summary of the project's current state, the checked facts, the project page and the
 project's own documents: read them first, then search the web for what they lack: a prototype used outside the lab,
 pilots with customers, patents, a licence or spin-out company, investors, sales.
 
 Always place the project on one step: the latest step whose work a fact or a search result states this project itself
-has done or is doing, e.g. results tested on a real building or with a partner show step 2, an assessment of what is
-new or protectable shows step 1. The funding of the research itself (a research grant, its budget or duration, a
-funded research project) and goals or plans show no step. A running research project that shows nothing later is on
-step 1 or 2: choose the one its results and tests best show.
+has done or is doing. """
+    + STEPS_SHOWN
+    + """ The funding of the research itself (a research grant, its budget or duration, a funded research project) and
+goals or plans show no step.
 
 - stage: the step's number, 1 to 6.
 - quote: the one sentence of the facts, the project page, the documents or the search results that shows it, at most
   30 words, copied verbatim, character for character in its own language, without a source link; never translated,
-  shortened or written yourself. Never quote the summary of the current state: it was written for this report and is
-  no source; find the sentence it rests on.
+  shortened or written yourself. A full sentence that says by itself what the project has done or is doing; never a
+  heading, a date or a note such as 'None at present.', which means nothing without the place it stands in. Never
+  quote the summary of the current state: it was written for this report and is no source; find the sentence it rests
+  on.
+- others: every other step such a sentence shows, also the later ones you are less sure of, each with its stage and its
+  own quote by the same rules; each is checked on its own.
 
 # Steps
 {steps}
@@ -233,3 +243,41 @@ step 1 or 2: choose the one its results and tests best show.
 
 # Documents
 {documents}"""
+)
+
+STANDING_AGAIN = """{task}
+
+# Search results
+{results}
+
+# Your earlier answer, rejected
+Step {stage}, quote "{quote}". Why it was rejected: {objection}. Answer again with another sentence that shows what
+this project itself has done or is doing, and the step that sentence shows."""
+
+FIT_TASK = (
+    """A report says that the research project "{title}" is now in step {number} on the way from research to market, and
+gives a quote for it. Does the quote below show that?
+
+"""
+    + STEPS_SHOWN
+    + """
+
+- fits: true only if the quote, read where it stands, says something this project itself has done or is doing that
+  shows this step by the rules above. False for a heading, a date, an empty note such as 'None at present', a goal, a
+  plan, the funding of the research or a statement about others.
+- reason: why, at most 20 words.
+- summary: where the project stands now, for a reader who knows nothing about it: 1 or 2 short, plain German
+  sentences, at most 30 words in total, e.g. 'Ein erster Prototyp läuft im Labor. Das Team prüft ihn gerade an einer
+  echten Brücke.' Only what the quote and its passage state, nothing planned as if it were done, and never that
+  something is missing, untested or not done yet, unless the passage says so. No jargon, no names of tools, no step
+  number.
+
+# Steps
+{steps}
+
+# Quote
+{quote}
+
+# The passage it stands in
+{passage}"""
+)
