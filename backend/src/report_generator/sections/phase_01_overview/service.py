@@ -247,6 +247,9 @@ def contact(overview: Overview, material: str) -> None:
     entries = [*(it for it in people if not it.page), *overview.institutions]
     found = in_parallel(lambda it: looked_up(it, overview), entries)
     text = material.casefold()
+    for person in people:
+        if person.page:
+            person.email = verified_email(text, person.email, name=person.name)
     searched: list[Person] = []
     for it, (answer, seen) in zip(entries, found):
         email = shown_email(answer, seen, it.name)

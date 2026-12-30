@@ -447,6 +447,19 @@ def test_funding_is_shown_only_as_the_total_an_official_page_or_the_project_itse
     assert not shown_from("4 Mio. €", "antrag.pdf, S. 2")
 
 
+def test_medical_and_teaching_titles_are_no_part_of_a_name():
+    names = [
+        "PD Dr. Ada Lovelace",
+        "MPH Dr. med. Eva Stein",
+        "Univ.-Prof. Dr. rer. nat. Bob Berg",
+        "Priv.-Doz. Dan Dorn",
+    ]
+
+    kept = known_people([Person(name=name) for name in names], " ".join(names).casefold())
+
+    assert [service.untitled(it.name) for it in kept] == ["Ada Lovelace", "Eva Stein", "Bob Berg", "Dan Dorn"]
+
+
 def test_faculties_listed_as_institutions_are_units_of_the_first_university_without_a_coordinator():
     institutions = [
         institution("Stiftung Beispiel", "funder", ["None"]),
@@ -597,7 +610,7 @@ def test_an_institutions_site_counts_where_only_our_certificate_check_fails(monk
     assert lead.email == "ada.muster@uni-musterstadt.example"
 
 
-@pytest.mark.parametrize("degree", ["M. Sc.", "M.Sc.", "B.Eng.", "MSc", "Ph.D."])
+@pytest.mark.parametrize("degree", ["M. Sc.", "M.Sc.", "B.Eng.", "MSc", "Ph.D.", "MPH", "MSc (Epi)"])
 def test_a_degree_after_the_name_is_no_second_person_and_no_part_of_the_name(degree):
     [person] = known_people([Person(name=f"Christian Ewert, {degree}")], "christian ewert")
 
@@ -699,6 +712,27 @@ def test_researchers_are_the_documents_authors_or_staff_of_a_listed_institution_
     assert not kept("Dr. Lutz Bürkle", "Robert Bosch GmbH")
     assert not kept("Paul Li")
     assert not kept("Ina Ohne", "Hochschule München")
+
+
+def test_a_name_that_stands_only_in_a_sites_menu_takes_no_part():
+    menu = "Team Bartz, Antonia Berger, Tom Jäger, Veronika Karch, André "
+    text = f"{menu} MUSTER {menu} Responsible persons Veronika Jäger, Kevin Lausch (TU) {menu}"
+    page = {"https://uni.example/muster": hit("https://uni.example/muster", text)}
+    home = institution("Universität Musterstadt")
+
+    def kept(name):
+        return related(Person(name=name, institution="Universität Musterstadt"), "", page, "MUSTER", [home])
+
+    assert kept("Dr. Veronika Jäger")
+    assert kept("Kevin Harry Lausch")
+    assert not kept("Tom Berger")
+
+
+def test_an_author_the_documents_name_without_the_middle_name_takes_part():
+    own = "autoren: sascha muster, eva lab"
+
+    assert related(Person(name="Sascha Alexander Muster", institution="Center"), own, {}, "T", [])
+    assert not related(Person(name="Sascha Alexander Lab", institution="Center"), own, {}, "T", [])
 
 
 def test_an_institution_named_in_english_becomes_the_listed_one_with_the_same_abbreviation():

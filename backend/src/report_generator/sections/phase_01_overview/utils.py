@@ -23,7 +23,7 @@ from report_generator.sections.utils import (
 log = logging.getLogger(__name__)
 
 ROLES = ("coordinator", "partner", "funder")
-DEGREE = re.compile(r",\s*(?:[MB]\.?\s?(?:Sc|Eng|A)\b\.?|Ph\.?\s?D\b\.?)")
+DEGREE = re.compile(r",\s*(?:[MB]\.?\s?(?:Sc|Eng|A)\b\.?|Ph\.?\s?D\b\.?|MPH\b)(?:\s*\(\w+\))?")
 GENERIC = set(
     "university universität universidad università université hochschule technische technical institute institut "
     "center centre centrum zentrum national research forschung science sciences college school gmbh".split()
@@ -31,7 +31,7 @@ GENERIC = set(
 PERSON_PAGE = re.compile(r"kontakt|contact|phonebook|person|profil|team|mitarbeit|staff|people", re.IGNORECASE)
 OWN_PAGE = re.compile(r"detail|profil|/person/|/people/|/staff/|/~", re.IGNORECASE)
 MAILTO = re.compile(r"mailto:([^\"'?\s>]+@[^\"'?\s>]+)")
-MAX_UNITS, MAX_ROWS, MAX_PASSAGES = 6, 8, 3
+MAX_UNITS, MAX_ROWS, MAX_PASSAGES, MENU_REPEATS = 6, 8, 3, 2
 KPI_VALUE = re.compile(
     r"[0-9][0-9.,]*\+?( ?(%|€|EUR|Euro|Mio\.?|Mrd\.?|Tsd\.?|Millionen|Milliarden|millions?|billions?))*", re.IGNORECASE
 )
@@ -376,17 +376,24 @@ def period_of(text: str | None, material: str) -> str | None:
 
 def related(person: Person, own: str, results: dict[str, dict], project: str, places: list[Institution]) -> bool:
     """Whether the person takes part in the project."""
-    if named(person.name, CONTACT.sub("", own)):
+    own = CONTACT.sub("", own)
+    if named(person.name, own) or name_pattern(person.name).search(own):
         return True
     if not any(works_there(person, it) for it in places):
         log.info("overview: dropped %s, not at a listed institution (%s)", person.name, person.institution)
         return False
     pages = (CONTACT.sub("", f"{hit.get('title', '')} {hit['content']}".casefold()) for hit in results.values())
-    name = ascii_folded(person.name)
-    if any(project.casefold() in page and named(name, ascii_folded(page)) for page in pages):
+    if any(project.casefold() in page and stated(person.name, page) for page in pages):
         return True
     log.info("overview: dropped %s, no source ties them to the project", person.name)
     return False
+
+
+def stated(name: str, page: str) -> bool:
+    """Whether the page's text names the person, not only a menu that stands on it several times."""
+    page = " ".join(ascii_folded(page).split())
+    found = name_pattern(ascii_folded(name)).finditer(page)
+    return any(page.count(page[max(0, it.start() - 20) : it.end() + 20]) <= MENU_REPEATS for it in found)
 
 
 def passages(name: str, project: str, texts: list[str]) -> list[str]:
