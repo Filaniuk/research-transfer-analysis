@@ -5,7 +5,6 @@
 #let mark-size = 16pt
 #let logo-size = 24pt
 
-// Bundled flags are all drawn at 3:2
 #let flag(code, height: 8pt) = if code != "" {
   box(baseline: 12%, stroke: 0.3pt + rule, image("/rendering/flags/" + code + ".svg", width: height * 1.5, height: height))
 }
@@ -16,7 +15,6 @@
   place(line(start: (3.5pt, 6.3pt), end: (8.4pt, 0.8pt), stroke: stroke))
 })
 
-// Where a tick of a matrix row (0 is the project) leads to its quote
 #let proof-key(row, number) = std.label("proof-" + str(row) + "-" + str(number))
 
 #let mark(..args) = box(width: mark-size, height: mark-size, radius: mark-size / 2, ..args)
@@ -41,12 +39,10 @@
   align(center + horizon, content),
 )
 
-// Logo at a fixed size, initials if none
 #let logo(it) = logo-box(if it.logo != "" {
   image(bytes(it.logo), format: "svg", width: logo-size - 5pt, height: logo-size - 5pt, fit: "contain")
 } else { text(size: 9pt, weight: "bold", fill: muted, initials(it.name)) })
 
-// One competitor
 #let card(it, text-labels) = block(width: 100%, breakable: false, fill: tint, radius: 4pt, inset: (x: 1em, y: 0.85em), {
   set par(leading: 0.55em)
   grid(
@@ -72,7 +68,6 @@
   }
 })
 
-// Region title with its flag; never alone at the foot of a page
 #let region-heading(region, count, text-labels) = block(above: 1.2em, below: 0.65em, sticky: true, {
   if region in region-flags {
     flag(region-flags.at(region), height: 10pt)
@@ -82,8 +77,6 @@
   h(0.35em)
   text(size: small, fill: muted)[(#count)]
 })
-
-// Features as rows, companies as columns; a tick links to its quote
 
 #let matrix(it, title, text-labels) = {
   let companies = (
@@ -110,7 +103,6 @@
     fill: (x, y) => if y == 0 { accent.darken(30%) } else if x == 1 { accent.lighten(88%) },
     table.header(
       table.cell(align: center + horizon, text(size: 10pt, weight: "bold", fill: white, text-labels.capability)),
-      // Narrow columns: long names may break
       ..companies.map(company => stack(spacing: 3pt, align(center, company.badge), text(
         size: 7pt,
         weight: "bold",
@@ -143,14 +135,12 @@
   )
 }
 
-// Source of a quote: web page, or document and page
 #let origin(check, text-labels) = if check.url != "" {
   link(check.url, text(fill: accent)[#fit(bare(check.url), 60)~↗])
 } else if check.document != "" {
   text(fill: muted)[#check.document, #text-labels.page #check.page]
 }
 
-// Evidence of one matrix row: quote and source per tick, each where its tick links to
 #let proof(name, row, checks, features, text-labels) = {
   block(width: 100%, above: 1.1em, below: 0.5em, sticky: true, text(weight: "bold", name))
   grid(
@@ -162,7 +152,6 @@
       .map(check => (
         [#metadata(none)#proof-key(row, check.feature)#scale(60%, reflow: true, found-mark)],
         text(size: small, weight: "bold", features.at(check.feature - 1).name),
-        // A quote in another language shows its translation
         text(size: small)[„#if check.translation != "" { check.translation } else { check.quote }“ #h(0.2em) #origin(
             check,
             text-labels,
@@ -172,7 +161,6 @@
   )
 }
 
-// Every tick of the matrix with its quote and source, row by row; placed at the end of the report
 #let evidence(it, text-labels) = {
   set text(font: sans, size: 10pt)
   set par(justify: false)
@@ -189,7 +177,6 @@
   }
 }
 
-// Competitors by region, then the matrix on its own page
 #let competition(it, title, text-labels) = {
   section-header(6, text-labels.competition, text-labels.competition-subtitle)
   explain(it.glossary, {

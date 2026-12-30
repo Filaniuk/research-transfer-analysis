@@ -30,7 +30,6 @@
   align(center + horizon, step-icon(number, 10pt)),
 )
 
-// key and head are the label names of the title and of the first column
 #let listing(key, head, list, text-labels, steps: false) = if list.len() > 0 {
   let note = text-labels.at(key + "-note", default: none)
   let heads = (text-labels.at(head), ..if steps { (text-labels.col-offer, text-labels.col-steps) } else { (text-labels.col-does,) })
@@ -80,7 +79,6 @@
   },
 ) }
 
-// the line is the left edge of each step, the node sits on it
 #let roadmap(it, text-labels) = {
   let steps = text-labels.path-steps
   if it.here.stage == 0 {

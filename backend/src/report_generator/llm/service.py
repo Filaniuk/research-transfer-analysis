@@ -71,7 +71,7 @@ def complete[T: BaseModel](
         },
     }
     model = model or config.LLM_BASE_MODEL
-    # Mistral tokenizers refuse the switch with a 400; those models have none
+    # Mistral tokenizers answer the switch with a 400
     if not thinking and not any(name in model.casefold() for name in NO_SWITCH):
         options["extra_body"] = NO_THINKING
     messages = list(messages)
@@ -90,7 +90,6 @@ def complete[T: BaseModel](
         if isinstance(result, schema):
             return result
         log.warning("llm: invalid %s (attempt %d/%d): %s", schema.__name__, attempt, MAX_CORRECTIONS + 1, result)
-        # the error lets the model correct its mistake
         messages += [
             {"role": "assistant", "content": content},
             {"role": "user", "content": prompts.CORRECTION_PROMPT.format(error=result)},

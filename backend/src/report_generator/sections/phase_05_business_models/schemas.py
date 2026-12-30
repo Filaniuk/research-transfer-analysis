@@ -61,7 +61,6 @@ class Models(BaseModel):
 
 
 class Evidence(BaseModel):
-    # fields, not one list: each criterion gets its own short list
     relevance: list[Bullet] = Field([], description="2 or 3 sourced facts behind the relevance score")
     scalability: list[Bullet] = Field([], description="2 or 3 sourced facts behind the scalability score")
     fit: list[Bullet] = Field([], description="2 or 3 sourced facts behind the fit score")

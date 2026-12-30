@@ -4,7 +4,6 @@
 
 #let contact(icon-name, url, shown, max) = link(url, box(text(fill: accent)[#icon(icon-name)#h(0.35em)#fit(shown, max)]))
 
-// page, else email
 #let reach(it, prefix: none, max: 30) = if it.page != none {
   link(it.page, text(fill: accent)[#if prefix != none [#prefix ]#bare(it.page).split("/").first() ↗])
 } else if it.email != none {

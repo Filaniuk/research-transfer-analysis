@@ -225,7 +225,6 @@ def known_institutions(
             it.name = inner[1]
         head, _, unit = it.name.partition(", ")
         if UNIT.match(unit):
-            # else the shorter faculty name wins and the university is lost
             it.name, it.units = head, [unit, *it.units]
         if not named(it.name, text):
             log.info("overview: dropped %s, not in the sources", it.name)
@@ -369,7 +368,6 @@ def full_name(name: str, documents: str) -> str | None:
         return None
     surname = "(?:" + "|".join(map(re.escape, spellings(parts[-1]))) + r")(?![^\W\d_])"
     pattern = rf"\b{re.escape(parts[0][0])}[^\W\d_]{{2,}}(?:[ \t]+[^\W\d_]{{2,}})?[ \t]+{surname}"
-    # 'Supported by Keshri' is running text, no 'S. Keshri'
     found = (" ".join(it.group().split()) for it in re.finditer(pattern, documents, re.IGNORECASE))
     return next(filter(natural, found), None)
 
@@ -519,7 +517,6 @@ def verified_email(text: str, *candidates: str | None, name: str | None = None) 
     surname = spellings(untitled(name).split()[-1].casefold()) if name else set()
     for it in filter(None, candidates):
         local, _, domain = it.casefold().partition("@")
-        # 'buerkle@buerkle-gmbh.de' is a namesake company's
         namesake = any(re.search(rf"\b{re.escape(word)}\b", domain) for word in surname)
         mine = not name or (any(part in local for part in names) and not namesake)
         if EMAIL.fullmatch(it) and it.casefold() in text and mine:

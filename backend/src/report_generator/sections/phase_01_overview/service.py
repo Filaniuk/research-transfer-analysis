@@ -104,7 +104,6 @@ def build(context: Context, report: Report) -> Overview:
         overview, team = reading.result(), listing.result()
     overview.title = spelled_as(overview.title, material)
     quotes = "\n".join(fact.quote for fact in profile.facts)
-    # fact quotes may come from the web
     own = (uncited(separate_pages(mine)) + page).casefold()
     material += quotes + page + results_text(seen)
     text = material.casefold()

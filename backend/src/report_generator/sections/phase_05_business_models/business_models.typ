@@ -11,7 +11,6 @@
   align(center + horizon, text(font: sans, size: 11pt, weight: "bold", fill: ink, code)),
 )
 
-// One to five filled dots
 #let dots(score) = box(stack(dir: ltr, spacing: 3pt, ..range(5).map(index => circle(
   radius: 3.5pt,
   fill: if index < score { accent } else { rule },
@@ -19,7 +18,6 @@
 
 #let name-of(model, categories) = categories.at(model.category - 1).name
 
-// The field's categories, chosen ones filled
 #let category-strip(categories, chosen) = grid(
   columns: (1fr,) * categories.len(),
   column-gutter: 4pt,
@@ -37,7 +35,6 @@
     }),
 )
 
-// One line per option: what the customer gets, an example offer, who pays and how
 #let overview(models, categories, text-labels) = table(
   columns: (auto, 1.5fr, 1fr),
   inset: (x: 0.5em, y: 0.65em),
@@ -57,7 +54,6 @@
     .flatten(),
 )
 
-// The options as rows, the criteria as columns of dots
 #let scores(models, categories, text-labels) = table(
   columns: (auto, 1fr) + (auto,) * criteria.len(),
   inset: (x: 0.45em, y: 0.6em),
@@ -73,13 +69,10 @@
     .flatten(),
 )
 
-// Source of a bullet: a web page as its site, else a project document by name
 #let bullet-source(source) = if source.starts-with("http") {
   link(source, box(text(fill: accent)[#bare(source).split("/").first() ↗]))
 } else { text(fill: muted, source) }
 
-// Per option and criterion the score, its reason and the facts behind it, each with its source; placed at the end of
-// the report
 #let business-evidence(it, text-labels) = {
   set text(font: sans, size: 10pt)
   set par(justify: false)
@@ -118,7 +111,6 @@
   }
 }
 
-// Core asset, options, assessment
 #let business-models(it, text-labels) = {
   section-header(5, text-labels.business-models, text-labels.business-models-subtitle)
   set par(justify: false)

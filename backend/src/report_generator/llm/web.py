@@ -172,7 +172,6 @@ def search(query: str, results: int = MAX_RESULTS, domains: tuple[str, ...] = ()
     payload = {"query": query, "max_results": results, "include_published_date": True}
     if domains:
         payload["include_domains"] = list(domains)
-    # Siftdog's free engines block a run's burst of searches; Tavily's do not
     if config.TAVILY_API_KEY:
         found = tavily("search", payload)
     else:

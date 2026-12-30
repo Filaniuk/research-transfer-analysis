@@ -1,6 +1,5 @@
 #import "/rendering/style.typ": *
 
-// Problem → Ansatz → Ziel, one phrase per box
 #let logic(it, text-labels) = {
   let keys = ("problem", "approach", "goal")
   let cells = keys.map(key => [#label(text-labels.at(key)) \ #v(0.3em) #text(font: sans, size: 10.5pt, it.at(key))])
@@ -15,7 +14,6 @@
   )
 }
 
-// Numbered steps in order, three per row: number and title, one sentence, the technologies as small tags
 #let steps(items, text-labels) = {
   let step(index, it) = {
     let color = palette.at(calc.rem(index, palette.len()))
@@ -58,7 +56,6 @@
   grid(row-gutter: 1.6em, ..rows.map(line))
 }
 
-// A numbered list per kind of result; publications full width below
 #let outputs(items, text-labels) = {
   let entry(it) = {
     if it.url != none { link(it.url, text(fill: accent)[#it.name ↗]) } else { it.name }
@@ -67,7 +64,6 @@
   }
   let kind(it) = block(width: 100%, breakable: it.kind == "publications", fill: tint, inset: 0.8em, stroke: (top: 2pt + accent))[
     #set par(justify: false)
-    // '+': the sources show what was found, there may be more
     #label(text-labels.output-kinds.at(it.kind) + " · " + str(it.items.len()) + "+", fill: accent)
     #set text(font: sans, size: small)
     #enum(spacing: 0.55em, ..it.items.map(entry))
@@ -76,7 +72,6 @@
   for it in items.filter(it => it.kind == "publications") { block(above: 0.8em, kind(it)) }
 }
 
-// One card per group of stakeholders; each gain on a ruled line behind a square in the card's colour
 #let beneficiaries(items, text-labels) = {
   let color(index) = palette.at(calc.rem(index, palette.len()))
   let gain(benefit, fill) = block(width: 100%, inset: (top: 0.55em), stroke: (top: 0.5pt + rule), grid(

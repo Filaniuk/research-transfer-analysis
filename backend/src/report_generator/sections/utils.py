@@ -149,7 +149,7 @@ def within_budget(documents: list[Document], topic: str, chars: int = MATERIAL_C
 
 
 def stems(text: str) -> set[str]:
-    # ponytail: six-letter prefixes stand in for a stemmer (Grenze/Grenzen); a real one if ranking falls short
+    # shortcut: six-letter prefixes stand in for a stemmer
     return {word[:6] for word in re.findall(r"\w{4,}", text.casefold())}
 
 

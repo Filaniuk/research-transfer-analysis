@@ -1,12 +1,9 @@
-// Shared look of every section: colours, fonts and the few text helpers.
 #let ink = rgb("#1f2a33")
 #let accent = rgb("#163d33")
 #let muted = rgb("#6b7785")
 #let rule = luma(215)
 #let tint = rgb("#f5f7f8")
-// one colour per column in figures, like the project landscape
 #let palette = (rgb("#1f7a6d"), rgb("#2c64a8"), rgb("#b9781a"))
-// smallest text anywhere in the report, kept readable in print
 #let small = 9pt
 #let sans = "Carlito"
 #let serif = "Liberation Serif"
@@ -260,20 +257,17 @@
   ),
 )
 
-// tracking above 0.12em splits words into letters for PDF search, copy and screen readers
+// tracking above 0.12em breaks PDF search and copy
 #let label(text, fill: muted) = std.text(font: sans, size: small, weight: "bold", tracking: 0.1em, fill: fill, upper(text))
 
-// Cut with … so it never wraps
 #let fit(shown, max) = if shown.clusters().len() > max {
   shown.clusters().slice(0, max - 1).join().trim(regex("[-/._]+"), at: end) + "…"
 } else { shown }
 
-// A web address as people read it: no scheme, no www, no trailing slash
 #let bare(url) = url.replace(regex("^https?://(www\.)?"), "").trim("/", at: end)
 
 #let explained = state("explained", ())
 
-// Puts a footnote with the plain explanation on the first use of each technical term
 #let whole-word(term) = {
   let escaped = term.replace(regex("[^\\p{L}\\p{N}\\s]"), it => "\\" + it.text)
   let edge(place) = if term.contains(regex(place)) { "\\b" } else { "" }
@@ -292,7 +286,6 @@
 
 #let subsection = counter("subsection")
 
-// "02 TITLE subtitle" with a rule below; restarts subsection and footnote numbers
 #let section-header(number, title, subtitle) = {
   subsection.update(0)
   counter(footnote).update(0)
@@ -306,7 +299,6 @@
   ]
 }
 
-// Title of an evidence appendix, centred: what it rests on in brackets, one button back to what it explains
 #let evidence-heading(title, basis, note, target, back) = block(
   width: 100%,
   above: 1.6em,
@@ -330,7 +322,6 @@
   }),
 )
 
-// "2.1 TITLE", numbered by the template, never by the model
 #let subsection-title(section, title) = block(above: 1.8em, below: 0.9em, sticky: true, {
   subsection.step()
   context label([#section.#subsection.get().first() #title], fill: accent)

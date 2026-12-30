@@ -30,7 +30,7 @@ class Picks(BaseModel):
 class RelevantArticles(BaseModel):
     model_config = ConfigDict(json_schema_extra=all_required)
 
-    # fields, not a list: a list made the model write on until it timed out
+    # no list: the model filled one until it timed out
     picks: Picks | None = Field(
         None,
         description="The 9 or 10 most relevant articles by others, most relevant first, at most 3 on the same topic",

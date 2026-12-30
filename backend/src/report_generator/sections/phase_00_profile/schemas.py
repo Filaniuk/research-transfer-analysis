@@ -4,7 +4,6 @@ from report_generator.sections.schemas import all_required
 
 
 class Source(BaseModel):
-    # required for the model; the default only loads older reports
     model_config = ConfigDict(json_schema_extra=lambda schema: schema["required"].append("own"))
 
     name: str = Field(description="The document name as given")

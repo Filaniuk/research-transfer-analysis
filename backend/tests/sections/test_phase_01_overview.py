@@ -120,7 +120,6 @@ def test_overview_reads_the_documents_once_and_finds_each_contact_with_two_searc
                     Person(name="Dr. Dan"),
                     Person(name="Ada"),
                     Person(name="Erfundene Person"),
-                    # only in the fact sheet
                     Person(name="Gerd Grau"),
                 ],
                 institutions=[

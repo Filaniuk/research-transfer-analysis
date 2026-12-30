@@ -5,7 +5,6 @@
 #let risk-fill = risk-color.lighten(88%)
 #let risk-stroke = (paint: risk-color, thickness: 1pt, dash: "dashed")
 
-// Lays one row of areas along the shorter side; returns their rectangles and the space left
 #let lay-row(row, x, y, width, height) = {
   let thickness = row.sum() / calc.min(width, height)
   let offset = 0.0
@@ -27,7 +26,6 @@
   (rects, rest)
 }
 
-// Squarified treemap: one near-square rectangle in pt per weight, weights largest first
 #let squarify(weights, width, height) = {
   let areas = weights.map(it => it / weights.sum() * width * height)
   let worst(row, side) = {
@@ -48,7 +46,6 @@
   rects + lay-row(row, x, y, w, h).first()
 }
 
-// One tile, its title as large as fits; small tiles show only the mark
 #let tile(r, item) = {
   let (width, height, inset) = (r.width * 1pt - 3pt, r.height * 1pt - 3pt, 5pt)
   let titled(size) = {
@@ -81,7 +78,6 @@
   ))
 }
 
-// Problems and risks in two zones, each as wide as its total weight
 #let problem-map(it, text-labels) = layout(size => {
   let height = 5.5cm
   let gap = 12pt
@@ -145,15 +141,12 @@
   align(center + horizon, text(font: sans, size: small, weight: "bold", fill: ink, mark)),
 ))
 
-// The document or page that shows the item
 #let origin(it, text-labels) = if it.origin.starts-with("http") {
   link(it.origin, text(font: sans, size: small, fill: accent)[#text-labels.found-in: #bare(it.origin).split("/").first() ↗])
 } else if it.origin != "" {
-  // a file name has no spaces: it may break after each underscore
   text(font: sans, size: small, fill: muted)[#text-labels.found-in: #it.origin.replace("_", "_\u{200b}")]
 }
 
-// One row per item: what and where on the left, status and solution on the right
 #let rows(heading, items, text-labels) = {
   let column(..parts) = stack(spacing: 0.9em, ..parts.pos().filter(part => part != none))
   let titled(badge, it) = grid(
@@ -193,7 +186,6 @@
     ),
   )
   set par(justify: false, leading: 0.7em)
-  // rows never split; the heading stays with the first row
   block(breakable: false, above: 1.8em, heading + row(items.first()))
   for item in items.slice(1) {
     block(breakable: false, spacing: 0pt, row(item))

@@ -114,7 +114,7 @@ class Introduction(BaseModel):
     status: str = Field(description="The current state of the project in 1 or 2 short, plain sentences")
     glossary: list[Term] = Field([], description="At most 5 technical terms the texts could not avoid")
     steps: list[Step] = Field([], description="The 2 to 6 most important steps, in the order the project works")
-    # fields, not a list: a list made the model add groups until it timed out
+    # no list: the model filled one until it timed out
     stakeholders: Stakeholders | None = Field(None, description="The 3 groups of stakeholders that profit most")
     beneficiaries: SkipJsonSchema[list[Beneficiary]] = []
     outputs: SkipJsonSchema[list[Output]] = []

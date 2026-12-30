@@ -58,7 +58,6 @@ def build(context: Context, report: Report) -> Profile:
     name = next((fact.value for fact in facts if fact.topic == "name"), context.title)
     known = "\n".join(map(line, facts)) or "none"
 
-    # older contexts may name the project page only in their documents
     stated = next((fact.value for fact in facts if fact.topic == "website" and fact.value.startswith("http")), None)
     website = context.project_url or stated
     page = stored if stored and website == context.project_url else web.extract(website) if website else ""

@@ -24,7 +24,6 @@ CREATE TABLE contexts (
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 """
-# version -> statement that upgrades it by one, keeping the rows
 MIGRATIONS = {
     4: "ALTER TABLE contexts ADD COLUMN report_state_json TEXT",
     5: "ALTER TABLE contexts ADD COLUMN url TEXT",

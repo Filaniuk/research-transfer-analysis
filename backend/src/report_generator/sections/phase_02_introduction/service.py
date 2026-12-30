@@ -89,7 +89,7 @@ def build(context: Context, report: Report) -> Introduction:
     kpis = ", ".join(f"{kpi.label} {kpi.value}" for kpi in overview.kpis) or "none"
     team = ", ".join(person.name for person in [*overview.leads, *overview.researchers]) or "unknown"
     tense = prompts.PAST if ended(overview.period) else prompts.PRESENT
-    # one search per group: one for all ran past the reply limit
+    # one search for both ran past the reply limit
     outputs = [
         (
             prompts.OUTPUTS_TASK.format(**project, team=team, focus=focus),

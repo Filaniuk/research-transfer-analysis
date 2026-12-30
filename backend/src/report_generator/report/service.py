@@ -116,7 +116,7 @@ def build(context_id: str, fresh: bool = False, phase: int | None = None, rerun:
     if context is None or not context.documents:
         raise ValueError(f"context {context_id} has no processed documents")
     if fresh:
-        # or a running or failed fresh run would still show the old sections as done
+        # a running or failed fresh run must not show the old sections
         contexts.update(context_id, report_state_json=None)
     if fresh or context.project_url and context.project_page is None:
         contexts.read_pages(context)

@@ -1,5 +1,3 @@
-// Fixed report layout; all content comes as JSON through sys.inputs.report and is set as plain text.
-// Paths starting with "/" resolve from the report_generator package, where each phase keeps its own block.
 #import "/rendering/style.typ": *
 #import "/sections/phase_01_overview/overview.typ": overview
 #import "/sections/phase_02_introduction/introduction.typ": introduction
