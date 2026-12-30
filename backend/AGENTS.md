@@ -51,7 +51,8 @@ Copy `.env.example` to `.env`; the variables are listed in [README.md](../README
 ## Web search
 
 Siftdog (Tavily-style `/search`, `/extract`, `/map`) on SearXNG, both in Docker (`docker-compose.yml`); a report run
-stops with an error if it is not running. It reads web pages only; `web.extract()` reads PDFs itself with PyMuPDF.
+stops with an error if it is not running. `web.extract()` reads a page from its own HTML and a PDF with PyMuPDF; Siftdog
+(advanced depth) reads only pages whose HTML gives no text.
 SearXNG queries Google, Startpage, Yahoo, DuckDuckGo, Mojeek, Brave and Yandex (`docker/searxng/settings.yml`);
 engines block an IP that searches a lot, and Siftdog answers 502 when all of them do. Each request is sent once, never
 retried: a failed search finds nothing. With `TAVILY_API_KEY` set, searches go to Tavily only, and failed page reads and

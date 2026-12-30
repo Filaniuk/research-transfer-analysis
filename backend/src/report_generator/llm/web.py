@@ -267,10 +267,9 @@ def extract(url: str) -> str:
     """Returns the text of a web page or PDF."""
     if not url.startswith(("http://", "https://")):
         return ""
-    text, failed = raw(siftdog, url)
-    if "pdf" not in failed.lower() and len(own := html_page(url)) > len(text):
-        log.info("web: read %s from its HTML, Siftdog gave %d chars", url, len(text))
-        text = own
+    text, failed = html_page(url), ""
+    if not text:
+        text, failed = raw(siftdog, url, extract_depth="advanced")
     if not text and "pdf" in failed.lower():
         text = read_pdf(url)
     if not text and config.TAVILY_API_KEY:
@@ -278,14 +277,15 @@ def extract(url: str) -> str:
     if not text:
         log.warning("web: could not read %s: %s", url, failed)
         return ""
+    text = page_text(text)
     log.info("web: read %s (%d chars)", url, len(text))
-    return page_text(text)
+    return text
 
 
-def raw(service: Callable[[str, dict], dict], url: str) -> tuple[str, str]:
+def raw(service: Callable[[str, dict], dict], url: str, **options) -> tuple[str, str]:
     """Asks an extract endpoint for the page; returns its content and the error."""
     try:
-        found = service("extract", {"urls": [url]})
+        found = service("extract", {"urls": [url], **options})
     except OSError as error:
         return "", str(error)
     failed = " ".join(str(it.get("error", "")) for it in found.get("failed_results", []))

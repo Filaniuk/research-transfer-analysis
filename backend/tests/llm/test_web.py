@@ -403,8 +403,8 @@ PROJECT_HTML = b"""<html><head><title>Projekt</title><style>.x{color:red}</style
 <h2>Projektpartner</h2><ul><li>Universit&auml;t Beispielstadt</li><li>Muster GmbH</li></ul></body></html>"""
 
 
-def test_a_page_siftdog_reads_only_in_part_is_read_from_its_html(monkeypatch):
-    answering(monkeypatch, [{"results": [{"url": "https://uni.example/p", "raw_content": "Das Projekt baut."}]}])
+def test_a_page_is_read_from_its_html_without_asking_siftdog(monkeypatch):
+    monkeypatch.setattr(web.urllib.request, "urlopen", lambda *args, **kwargs: pytest.fail("asked Siftdog"))
     monkeypatch.setattr(web, "fetched", lambda url, limit=web.MAX_FETCH_BYTES: PROJECT_HTML)
 
     text = web.extract("https://uni.example/p")
@@ -417,19 +417,20 @@ def test_a_page_siftdog_reads_only_in_part_is_read_from_its_html(monkeypatch):
     assert "color" not in text
 
 
+def test_a_page_without_text_in_its_html_is_read_by_siftdog_in_depth(monkeypatch):
+    asked = answering(monkeypatch, [{"results": [{"url": "https://uni.example/p", "raw_content": "Partner"}]}])
+    monkeypatch.setattr(web, "fetched", lambda url, limit=web.MAX_FETCH_BYTES: b"<body><script>app()</script></body>")
+
+    assert web.extract("https://uni.example/p") == "Partner"
+    assert [(url, body["extract_depth"]) for url, body, _ in asked] == [("http://search.example/extract", "advanced")]
+
+
 def test_a_long_page_siftdog_reads_only_in_part_is_read_from_its_html_too(monkeypatch):
     html = b"<html><body><p>" + b"Partner " * 1000 + b"</p><p>Projekttraeger: Muster GmbH</p></body></html>"
     answering(monkeypatch, [{"results": [{"url": "https://uni.example/p", "raw_content": "Partner " * 600}]}])
     monkeypatch.setattr(web, "fetched", lambda url, limit=web.MAX_FETCH_BYTES: html)
 
     assert "Projekttraeger: Muster GmbH" in web.extract("https://uni.example/p")
-
-
-def test_a_page_siftdog_reads_more_of_than_its_html_shows_keeps_siftdogs_text(monkeypatch):
-    answering(monkeypatch, [{"results": [{"url": "https://uni.example/p", "raw_content": "Text " * 1000}]}])
-    monkeypatch.setattr(web, "fetched", lambda url, limit=web.MAX_FETCH_BYTES: b"<html><body>Text</body></html>")
-
-    assert web.extract("https://uni.example/p") == ("Text " * 1000)
 
 
 @pytest.mark.parametrize("url", ["none", "", "/relative/page", "mailto:info@hm.edu"])
@@ -445,9 +446,9 @@ def test_a_page_siftdog_cannot_read_is_read_by_tavily(monkeypatch):
     asked = answering(monkeypatch, [blocked, {"results": [{"url": "https://g2.example/a", "raw_content": "Text"}]}])
 
     assert web.extract("https://g2.example/a") == "Text"
-    assert [(url, body["urls"], key) for url, body, key in asked] == [
-        ("http://search.example/extract", ["https://g2.example/a"], None),
-        ("https://api.tavily.com/extract", ["https://g2.example/a"], "Bearer k3y"),
+    assert [(url, body["urls"], body.get("extract_depth"), key) for url, body, key in asked] == [
+        ("http://search.example/extract", ["https://g2.example/a"], "advanced", None),
+        ("https://api.tavily.com/extract", ["https://g2.example/a"], None, "Bearer k3y"),
     ]
 
 
