@@ -249,6 +249,23 @@ def test_a_paper_whose_first_page_names_a_member_of_the_team_is_the_projects_own
     assert [it.own for it in kept] == [True, True, False]
 
 
+@pytest.mark.parametrize(
+    "member",
+    [
+        "Prof. Dr. Gerta Köster (Projektleitung)",
+        "Gerta Köster, Hochschule München",
+        "Gerta Köster – Lead",
+        "Köster, Gerta",
+    ],
+)
+def test_a_paper_is_the_teams_own_also_when_the_fact_adds_a_role_and_the_reading_leaves_the_paper_out(member):
+    paper = Document(name="paper.pdf", pages=[Page(number=1, text="Sascha Korf a,b, Köster, Gerta c, Gerta Köster c")])
+    study = Document(name="study.pdf", pages=[Page(number=1, text="Projektleitung: Max Rival, Hochschule München")])
+    team = [Fact(topic="team", value=member, source=SITE, quote="q")]
+
+    assert [(it.name, it.own) for it in authored([], [paper, study], team)] == [("paper.pdf", True)]
+
+
 def test_a_partner_has_a_part_when_a_part_names_it_by_its_short_name():
     concept = Concept(parts=[Part(name="regional model", partner="DLR", quote=REGIONAL)])
 

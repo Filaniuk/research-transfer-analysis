@@ -10,22 +10,33 @@ from report_generator.sections.utils import plain, verbatim, whole, words
 log = logging.getLogger(__name__)
 
 PARTNER_TOPICS = ("coordinator", "partners")
+ROLE = re.compile(r"\s*[(;|]|\s[–—-]\s")
 
 
 def authored(sources: list[Source], documents: list[Document], facts: list[Fact]) -> list[Source]:
-    """Marks documents whose first page names a team member as own."""
+    """Marks documents whose first page names a team member as own, adding ones the reading left out."""
     team = [fact.value for fact in facts if fact.topic == "team"]
-    first = {plain(it.name): it.pages[0].text if it.pages else "" for it in documents}
-    for source in sources:
-        page = first.get(plain(source.name), "")
-        if not source.own and (member := next((name for name in team if named(name, page)), None)):
-            log.info("profile: %s counts as the project's own, it names %s of the team", source.name, member)
+    listed = {plain(it.name): it for it in sources}
+    added = []
+    for document in documents:
+        source = listed.get(plain(document.name))
+        page = document.pages[0].text if document.pages else ""
+        member = next((name for name in team if named(name, page)), None)
+        if source and source.own or not member:
+            continue
+        log.info("profile: %s counts as the project's own, it names %s of the team", document.name, member)
+        if source:
             source.own = True
-    return sources
+        else:
+            added.append(Source(name=document.name, kind="other", about="by the project's team", own=True))
+    return [*sources, *added]
 
 
 def named(name: str, text: str) -> bool:
     """Whether the text names the person by first and last name."""
+    name = ROLE.split(name)[0]
+    before = name.split(",")[0]
+    name = before if len(words(before)) > 1 else name
     kept = words(name)
     tokens = [word.casefold() for word in re.findall(r"[^\W\d_]{2,}", name) if word.casefold() in kept]
     if len(tokens) < 2:
