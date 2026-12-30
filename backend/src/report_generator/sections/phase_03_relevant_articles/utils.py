@@ -12,8 +12,10 @@ log = logging.getLogger(__name__)
 RELEVANCE = ("very_high", "high", "medium")
 MAX_ARTICLES = 10
 MIN_TITLE = 30
+EDGES = re.compile(r"^\W+|\W+$")
 TAG = re.compile(r"^\s*\[\w+\]")
 VERSION = re.compile(r"(arxiv\.org/abs/[^/]+?)v\d+$")
+URL_YEAR = re.compile(r"(?<!\d)20\d{2}(?!\d)")
 ARXIV_YEAR = re.compile(r"^arxiv\.org/abs/(\d{2})\d{2}\.")
 
 
@@ -60,13 +62,10 @@ def checked(
         elif member := author(article.title, seen, team):
             log.info("relevant_articles: dropped %r, by %s of the project's team", article.title, member)
         else:
-            text = excerpt(urls, seen)
             article.relevance = article.relevance if article.relevance in RELEVANCE else "medium"
             article.url = address(urls[0])
-            years = {f"20{found[1]}" for url in urls if (found := ARXIV_YEAR.search(key(url)))}
-            if article.year and not (
-                re.fullmatch(r"\d{4}", article.year) and (article.year in text or article.year in years)
-            ):
+            article.year = EDGES.sub("", article.year)
+            if article.year and not dated(article.year, urls, seen):
                 log.info("relevant_articles: dropped year %r of %r, not in its result", article.year, article.title)
                 article.year = ""
             kept.setdefault(plain(article.title), article)
@@ -85,8 +84,12 @@ def holds(title: str, name: str) -> bool:
     return long or bool(re.search(rf"(?<!\w){re.escape(name)}(?!\w)", title, re.IGNORECASE))
 
 
-def excerpt(urls: list[str], seen: dict[str, dict]) -> str:
-    return " ".join(f"{seen[url].get('title', '')} {seen[url]['content']}" for url in urls).casefold()
+def dated(year: str, urls: list[str], seen: dict[str, dict]) -> bool:
+    """Whether the article's results or their addresses state the year."""
+    years = {f"20{found[1]}" for url in urls if (found := ARXIV_YEAR.search(key(url)))}
+    years |= {found for url in urls for found in URL_YEAR.findall(url)}
+    texts = (f"{seen[url].get('title', '')} {seen[url]['content']}" for url in urls)
+    return bool(re.fullmatch(r"\d{4}", year)) and (year in years or any(year in text for text in texts))
 
 
 def results(article: Article, seen: dict[str, dict]) -> list[str]:

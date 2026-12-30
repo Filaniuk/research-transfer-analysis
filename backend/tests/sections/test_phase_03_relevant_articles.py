@@ -203,6 +203,25 @@ def test_relevant_articles_take_link_and_year_from_their_own_result():
     ]
 
 
+def test_a_year_with_stray_punctuation_still_counts_if_its_result_states_it():
+    seen = {DACL: {"title": "Cracks seen from drones", "content": "WACV 2024"}}
+    stray = article("Cracks seen from drones", DACL).model_copy(update={"year": ": 2024"})
+    wrong = stray.model_copy(update={"year": ": 2023"})
+
+    assert [it.year for it in checked([stray], seen, (), frozenset())] == ["2024"]
+    assert [it.year for it in checked([wrong], seen, (), frozenset())] == [""]
+
+
+def test_a_year_in_the_articles_own_address_counts_and_a_cookie_error_is_no_part_of_its_link():
+    paper = "https://conference.example/virtual/2024/98877"
+    seen = {f"{paper}?code=1-a&error=cookies_not_supported": {"title": "Cracks seen from drones", "content": ""}}
+    dated = article("Cracks seen from drones", paper)
+
+    assert [(it.year, it.url) for it in checked([dated], seen, (), frozenset())] == [("2024", paper)]
+    dated.year = "2023"
+    assert [it.year for it in checked([dated], seen, (), frozenset())] == [""]
+
+
 def test_relevant_articles_link_the_paper_rather_than_its_code():
     code, paper = "https://github.com/example/cracks", "https://arxiv.org/html/2501.00003v1"
     seen = {url: {"title": "Cracks seen from drones", "content": ""} for url in (code, paper)}
