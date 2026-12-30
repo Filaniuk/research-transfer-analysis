@@ -39,6 +39,7 @@ HOSTS = {"github.com": "software", "gitlab.com": "software", "arxiv.org": "publi
 NO_ADDRESS = {"", "none", "null"}
 ANCHOR = re.compile(r"<a\s[^>]*?href=[\"']([^\"']+)[\"'][^>]*>(.*?)</a>", re.IGNORECASE | re.DOTALL)
 ARXIV = re.compile(r"(?:ar5iv\.labs\.)?arxiv\.org/(?:pdf|html)/([^/?#]+?)(?:\.pdf)?$")
+COOKIE_ERROR = re.compile(r"\?[^#]*cookies_not_supported[^#]*")
 ELLIPSIS = re.compile(r"…|\.\.\.")
 REFERENCE = re.compile(r"\s*\([^()]*\)\s*$")
 
@@ -252,10 +253,13 @@ def absolute(url: str) -> str:
 
 def address(url: str | None) -> str | None:
     """Cleans up a link; None if there is none."""
-    url = None if url is None or url.strip().casefold() in NO_ADDRESS else url.strip()
-    url = url[url.rfind("//http") + 2 :] if url and "//http" in url else url
-    url = url.split("&")[0] if url and "?" not in url else url
-    return ARXIV.sub(r"arxiv.org/abs/\1", url) if url else url
+    if url is None or url.strip().casefold() in NO_ADDRESS:
+        return None
+    url = url.strip()
+    url = url[url.rfind("//http") + 2 :] if "//http" in url else url
+    url = COOKIE_ERROR.sub("", url)
+    url = url if "?" in url else url.split("&")[0]
+    return ARXIV.sub(r"arxiv.org/abs/\1", url)
 
 
 def ended(period: str | None) -> bool:

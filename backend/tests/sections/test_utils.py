@@ -1,5 +1,7 @@
 import threading
 
+import pytest
+
 from report_generator.context.schemas import Context
 from report_generator.retrieval.schemas import Document, Page, Visual
 from report_generator.sections import utils
@@ -78,6 +80,19 @@ def test_documents_over_the_budget_keep_the_web_pages_and_the_pages_on_the_topic
     expected = separate_pages([REPORT.model_copy(update={"pages": [LIMITS, COSTS]}), WEBSITE])
 
     assert utils.within_budget([REPORT, WEBSITE], "Grenze Fehler", chars=len(expected)) == expected
+
+
+@pytest.mark.parametrize(
+    ("written", "address"),
+    [
+        ("https://ar5iv.labs.arxiv.org/html/1803.10892", "https://arxiv.org/abs/1803.10892"),
+        ("https://dare.example//https://leopard.example/receive/77057", "https://leopard.example/receive/77057"),
+        ("none", None),
+        (" null ", None),
+    ],
+)
+def test_an_address_is_read_as_meant_and_a_placeholder_is_none(written, address):
+    assert utils.address(written) == address
 
 
 def test_items_are_worked_on_at_the_same_time_and_answered_in_their_order():
