@@ -23,6 +23,8 @@ from report_generator.sections.phase_02_introduction.schemas import (
     Verdicts,
 )
 from report_generator.sections.phase_02_introduction.utils import (
+    RESULTS_PER_SEARCH,
+    branch,
     candidate,
     completed,
     credited,
@@ -34,8 +36,10 @@ from report_generator.sections.phase_02_introduction.utils import (
     grouped,
     linked,
     named_once,
+    own_links,
     ranked,
     rejected,
+    sought,
     tied,
     uncited,
     unique,
@@ -62,7 +66,7 @@ TOPIC = (
     "problem goal objective approach method result publication paper dataset software prototype demonstrator benefit "
     "Problem Ziel Ansatz Methode Ergebnis Veröffentlichung Publikation Datensatz Software Prototyp Demonstrator Nutzen"
 )
-INTRODUCTION_SEARCHES, OUTPUTS_SEARCHES, OUTPUTS_ROUNDS, RESULTS_PER_SEARCH = 10, 20, 4, 8
+INTRODUCTION_SEARCHES, OUTPUTS_SEARCHES, OUTPUTS_ROUNDS = 10, 20, 4
 CHECK_BATCH, CHECK_ROUNDS, MAX_READ = 15, 2, 20
 MAX_BENEFITS, MAX_LISTS, MAX_HOMES, LIST_CHARS, OWNED_READINGS = 4, 4, 8, 8000, 2
 # '/publication/4151_Title' is one paper, no list
@@ -115,7 +119,9 @@ def build(context: Context, report: Report) -> Introduction:
     everything |= {url: {"title": "", **everything.get(url, {}), "content": text} for url, text in lists.items()}
     searched = tied([item for results, _ in found_outputs for item in results.items], budgeted, overview, others)
     items = [*owned.result(), *searched, *found]
-    introduction.outputs = verified(items, "\n".join([material, *lists.values()]), overview, everything, about)
+    pages = [url for url in (context.project_url, *(it.name for it in context.documents)) if url]
+    links = own_links([url for url in dict.fromkeys(pages) if url.startswith("http")])
+    introduction.outputs = verified(items, "\n".join([material, *lists.values()]), overview, everything, about, links)
     introduction.status = current(introduction, project, tense)
     return tidy(introduction, material, overview.title)
 
@@ -146,9 +152,10 @@ def verified(
     overview: Overview,
     seen: dict[str, dict] | None = None,
     about: str = "",
+    links: dict[str, str] | None = None,
 ) -> list[Output]:
     """The project's own results, checked and linked to their own pages."""
-    seen, period = seen or {}, overview.period
+    seen, period, links = seen or {}, overview.period, links or {}
     for item in items:
         item.url = address(item.url)
         item.name = item.name.strip(' "„“”')
@@ -157,10 +164,16 @@ def verified(
     items = first(unique(items), MAX_READ)
     tried = {item.url for item in items if item.url}
     pages = web.read_results(list(dict.fromkeys(item.url for item in items if item.url and fits(item, item.url))), seen)
+    given = {item.name: item.url for item in items if item.documented and item.kind == "software" and item.url}
     linked(items, pages)
+    branches = {item.name: branch(given[item.name], item.name) for item in items if not item.url and item.name in given}
+    for item in items:
+        item.about = item.about or ("Programmcode" if item.name in branches else "")
     missing = [item for item in items if not item.url]
+    unlinked = [item for item in missing if not item.planned and plain(item.name) not in links]
+    seen = seen | sought([item for item in unlinked if not candidate(item, seen, tried)])
     for item in missing:
-        item.url = address(candidate(item, seen, tried))
+        item.url = address(links.get(plain(item.name)) or candidate(item, seen, tried))
     pages |= web.read_results(
         list(dict.fromkeys(item.url for item in missing if item.url and item.url not in pages)), seen
     )
@@ -168,6 +181,8 @@ def verified(
     candidates = [*(item for item in items if item.url), *(item for item in items if not item.url)]
     foreign = judged(candidates, pages, overview.title, material, about)
     items = [item for item in items if item not in foreign]
+    for item in items:
+        item.url = item.url or (branches.get(item.name) if item.kind == "software" else None)
     return grouped(evidenced(items, material, period[3:7] if period else None, overview.title))
 
 

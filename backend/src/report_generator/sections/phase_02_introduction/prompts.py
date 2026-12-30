@@ -139,6 +139,9 @@ research report. Team: {team}
     + """
 - Publications are each document below that is itself a paper of the project, its title as written on its first page,
   and every work of the team in the documents' reference lists or text; their year as given with them.
+- Software: read the statements on data and code availability. The code of this work itself counts, also as a branch
+  of a larger program: name: the branch's name as written, never 'main' or 'master'; url: the repository given with
+  it. The larger program does not count.
 - Names and links only as written in the documents, a link next to its result; never your own knowledge.
 
 # Documents
@@ -166,8 +169,8 @@ judged from that text and the project's description below alone:
 - own_page: true only if it has a page and the page is about this very result and fits its kind: a publication's
   page at the publisher, DOI, arXiv, ResearchGate or a repository such as Zenodo; a dataset's page; software's
   repository; a prototype's or award's own page. False without a page, and for a report, press release, news item or
-  list about the whole project or several results, a code repository for a dataset or a paper, and a page about
-  something else.
+  list about the whole project or several results, a post on social media, a code repository for a dataset or a paper,
+  and a page about something else.
 - by_others: true only if the text shows that others made the result and the project only uses it.
 - ours: false only if the text shows it is no result of this project: a result of another project, e.g. one with the
   same acronym in another field, a publication on another subject than the project's work, also one by a member of

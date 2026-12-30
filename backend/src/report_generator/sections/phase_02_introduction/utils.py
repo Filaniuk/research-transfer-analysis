@@ -1,10 +1,12 @@
+import html
 import logging
 import re
 from collections import Counter, defaultdict
 from collections.abc import Sequence
+from urllib.parse import urljoin
 
 from report_generator.llm import web
-from report_generator.llm.utils import SCHEME, host
+from report_generator.llm.utils import SCHEME, TAG, host
 from report_generator.sections.phase_00_profile.schemas import Fact
 from report_generator.sections.phase_01_overview.schemas import Overview
 from report_generator.sections.phase_02_introduction.schemas import (
@@ -17,6 +19,7 @@ from report_generator.sections.phase_02_introduction.schemas import (
     Verdict,
 )
 from report_generator.sections.utils import (
+    ANCHOR,
     HOSTS,
     JARGON,
     NOTHING,
@@ -42,7 +45,9 @@ BUILT = {*LINKED, "prototypes"}
 ADJECTIVE = re.compile(r"-[a-zäöü]\w*$")
 FUNDED = ("funding", "coordinator", "partners", "team")
 TITLE_WORDS, PROTOTYPE_WORDS, PASSAGE_CHARS, EXCERPT_CHARS = 8, 2, 1500, 1500
+MAX_SOUGHT, RESULTS_PER_SEARCH = 6, 8
 DEFAULT_BRANCH = re.compile(r"main|master|develop", re.IGNORECASE)
+OWNERS = re.compile(r"https?://[\w-]+\.github\.io/?", re.IGNORECASE)
 NOTE = re.compile(r"\s*\([^()]*\)$")
 LIST_SUFFIX = re.compile(r"\s+\|\s+[^|]*$")
 GENERIC = {"llm", "llms", "ki", "ai", "kamera", "kameras", "sensor", "sensoren", "software", "motioncapture"}
@@ -61,8 +66,9 @@ def names(name: str, text: str) -> bool:
 
 
 def fits(item: Item, url: str) -> bool:
-    """Whether the site fits the kind of result."""
-    return HOSTS.get(host(url), item.kind) == item.kind
+    """Whether the site fits the kind of result and is not its owner's home page."""
+    owners = OWNERS.fullmatch(url) and plain(item.name) not in plain(url)
+    return HOSTS.get(host(url), item.kind) == item.kind and not owners
 
 
 def candidate(item: Item, seen: dict[str, dict], tried: set[str]) -> str | None:
@@ -111,6 +117,24 @@ def tied(items: list[Item], documents: str, overview: Overview, others: Sequence
         else:
             log.info("introduction: dropped result %r, nothing ties %s to the project", item.name, item.url)
     return kept
+
+
+def own_links(urls: list[str]) -> dict[str, str]:
+    """The links the project's web pages set, by their text."""
+    pages = in_parallel(web.opened, urls, web.PARALLEL_READS)
+    return {text: link for url, page in zip(urls, pages) if page for text, link in anchors(url, page).items()}
+
+
+def branch(repository: str, name: str) -> str:
+    """The branch of that name in the repository the documents give for it, or the repository itself."""
+    page = f"{repository.rstrip('/')}/tree/{name}"
+    return page if web.opened(page) else repository
+
+
+def sought(items: list[Item]) -> dict[str, dict]:
+    """The hits of one search for each result without a working link."""
+    queries = [it.name if it.kind == "publications" else f"{it.name} {it.kind}" for it in items[:MAX_SOUGHT]]
+    return web.gather(queries, RESULTS_PER_SEARCH) if queries else {}
 
 
 def written(items: list[Item], documents: str) -> list[Item]:
@@ -175,6 +199,12 @@ def foreign(item: Item, verdict: Verdict) -> bool:
     """Whether the verdict calls the result someone else's, a tool or a general term."""
     others = verdict.by_others and item.kind != "awards" or not verdict.ours
     return others and not item.documented or (verdict.tool or verdict.general) and item.kind in BUILT
+
+
+def anchors(url: str, page: str) -> dict[str, str]:
+    """The links of an HTML page by their text."""
+    found = ((plain(html.unescape(TAG.sub(" ", text))), html.unescape(href)) for href, text in ANCHOR.findall(page))
+    return {text: urljoin(url, href) for text, href in found if text and href}
 
 
 def completed(title: str, text: str) -> str:

@@ -272,7 +272,7 @@ def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
         "2.3 SO GEHT DAS PROJEKT VOR",
         "2.4 WAS DABEI HERAUSKOMMT",
         "PROTOTYPEN · 1+",
-        "Demo – Erster Aufbau (kein Link)",
+        "Demo – Erster Aufbau (kein Link gefunden)",
         "PUBLIKATIONEN · 2+",
         "2.5 WER PROFITIERT",
         "STAAT",
@@ -282,7 +282,7 @@ def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
         "Sicherere Tests",
         "Weniger Kosten",
         "Walk-the-Talk ↗",
-        "HABIT (kein Link)",
+        "HABIT (kein Link gefunden)",
         "Im Simulator testen",
         "CARLA",
     )

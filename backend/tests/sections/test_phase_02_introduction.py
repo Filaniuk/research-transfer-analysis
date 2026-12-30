@@ -449,6 +449,25 @@ def test_a_searched_result_whose_page_names_nobody_of_the_project_is_a_namesakes
     assert [it.name for it in phase_utils.tied(items, "Our code dare_sem", OVERVIEW)] == names
 
 
+def test_code_on_a_branch_links_the_repository_the_documents_give(monkeypatch):
+    git, lab = "https://github.com/org/big", "https://gitlab.example/org/crowd"
+    items = [
+        Item(kind="software", name="bigXcrowd", url=git, year="2026", documented=True),
+        Item(kind="software", name="crowdXbig", url=lab, year="2026", documented=True),
+    ]
+    serve(monkeypatch, {git: "A big program"})
+    monkeypatch.setattr(service.web, "opened", lambda url: "page" if url == f"{git}/tree/bigXcrowd" else None)
+    fields = {"own_page": False, "by_others": False, "reason": ""}
+    judge(monkeypatch, [Verdict(number=1, about="Simulationscode", **fields), Verdict(number=2, **fields)])
+
+    [software] = service.verified(items, "Code on the branch bigXcrowd and the branch crowdXbig", OVERVIEW)
+
+    assert [(it.name, it.url, it.about) for it in software.items] == [
+        ("bigXcrowd", f"{git}/tree/bigXcrowd", "Simulationscode"),
+        ("crowdXbig", lab, "Programmcode"),
+    ]
+
+
 def test_results_the_check_leaves_out_are_checked_again_from_the_passage_that_names_them(monkeypatch):
     first, second = "https://arxiv.org/abs/1", "https://arxiv.org/abs/2"
     papers = [
@@ -805,6 +824,15 @@ def test_a_researchgate_page_counts_as_a_papers_own_page():
     assert "ResearchGate" in " ".join(service.prompts.CHECK_TASK.split())
 
 
+def test_a_persons_home_page_is_no_results_page():
+    car = Item(kind="prototypes", name="AVA", year="2026")
+
+    assert not phase_utils.fits(car, "https://someone.github.io")
+    assert not phase_utils.fits(car, "https://someone.github.io/")
+    assert phase_utils.fits(car, "https://someone.github.io/car")
+    assert phase_utils.fits(car, "https://ava.github.io/")
+
+
 def test_a_result_of_the_documents_only_loses_a_link_to_others_and_an_award_may_be_granted_by_them(monkeypatch):
     post = "https://www.linkedin.example/posts/other-graph"
     items = [
@@ -820,6 +848,24 @@ def test_a_result_of_the_documents_only_loses_a_link_to_others_and_an_award_may_
         ("Knowledge Graph", None),
         ("Muster-Ideen-Award", None),
     ]
+
+
+def test_a_result_is_linked_where_the_projects_own_page_links_it(monkeypatch):
+    site, page = "https://lab.example/funded/stadt/", "https://lab.example/projects/lie/"
+    html = '<h3>Results</h3><ul><li><a href="/projects/lie/"><b>LIE</b></a></li><li><a href="">HM video</a></li></ul>'
+    monkeypatch.setattr(service.web, "opened", lambda url: html if url == site else None)
+    serve(monkeypatch, {page: "LIE: implicit environment features"})
+    judge(monkeypatch, [own(1).model_copy(update={"about": "Kartenmodell"})])
+    searched = []
+    monkeypatch.setattr(service.web, "gather", lambda queries, results: searched.append(queries) or {})
+
+    links = phase_utils.own_links([site, "https://dead.example"])
+    items = [Item(kind="prototypes", name="LIE", year="2025", documented=True)]
+    [prototypes] = service.verified(items, "Results LIE", ENDED, links=links)
+
+    assert links == {"lie": page}
+    assert [(it.name, it.url, it.about) for it in prototypes.items] == [("LIE", page, "Kartenmodell")]
+    assert searched == []
 
 
 def test_the_passage_on_a_short_name_is_the_one_that_writes_it():
