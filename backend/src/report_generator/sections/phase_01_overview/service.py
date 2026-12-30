@@ -131,7 +131,7 @@ def build(context: Context, report: Report) -> Overview:
     row = next((it for it in institutions if hosts and (hosts <= words(it.name) or words(it.name) <= hosts)), None)
     overview.institutions, overview.partners = shown(institutions, home, row)
     staff, more = colleagues(project, overview, profile.website, page)
-    results = seen | more | also
+    results = web.merged(seen, more, also)
     material += results_text(more)
     text = material.casefold()
     researchers = [*overview.researchers, *team, *found.researchers, *staff]

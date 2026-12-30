@@ -97,9 +97,8 @@ def build(context: Context, report: Report) -> Introduction:
     with ThreadPoolExecutor(len(calls) + 1) as pool:
         owned = pool.submit(documented, budgeted, team, overview.title)
         [(introduction, seen), *found_outputs] = pool.map(lambda call: web.research(*call), calls)
-    more = {url: hit for _, results in found_outputs for url, hit in results.items()}
-    material += facts + results_text(seen | more)
-    everything = seen | more
+    everything = web.merged(seen, *(results for _, results in found_outputs))
+    material += facts + results_text(everything)
     found, lists = listed_publications(everything, overview.title)
     everything |= {url: {**everything[url], "content": text} for url, text in lists.items()}
     items = [*owned.result(), *(item for results, _ in found_outputs for item in results.items), *found]

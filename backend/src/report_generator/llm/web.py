@@ -113,6 +113,16 @@ def gather(queries: list[str], results: int = MAX_RESULTS) -> dict[str, dict]:
     return {hit["url"]: hit for hits in found for hit in hits if "//translate.google." not in hit["url"]}
 
 
+def merged(*found: dict[str, dict]) -> dict[str, dict]:
+    """Several searches' results as one, each page with its longest text."""
+    every: dict[str, dict] = {}
+    for results in found:
+        for url, hit in results.items():
+            if url not in every or len(hit["content"]) >= len(every[url]["content"]):
+                every[url] = hit
+    return every
+
+
 def in_time[T, R](function: Callable[[T], R], items: list[T], what: str) -> list[R | None]:
     """Runs function on all items in parallel; an item that takes too long gets None."""
     pool = ThreadPoolExecutor(PARALLEL_SEARCHES)

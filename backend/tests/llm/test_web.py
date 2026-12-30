@@ -207,6 +207,13 @@ def test_reading_pages_waits_no_longer_than_its_deadline_and_keeps_what_came_in(
     time.sleep(0.05)
 
 
+def test_merged_results_keep_a_page_read_in_full_over_a_later_excerpt():
+    read = {"https://a.example": {"title": "A", "content": "The whole page with every name"}}
+    excerpt = {"https://a.example": {"title": "A", "content": "The page"}, "https://b.example": {"content": ""}}
+
+    assert web.merged(read, excerpt) == excerpt | read == web.merged(excerpt, read)
+
+
 def test_queries_are_deduplicated_and_capped_at_the_allowed_number(monkeypatch):
     searched = []
 
