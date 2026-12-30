@@ -50,12 +50,12 @@
   set par(justify: false, leading: 0.75em)
   let arrow = pad(top: 0.35em, text(size: 14pt, fill: accent, "→"))
   let rows = items.enumerate().map(((index, it)) => step(index, it)).chunks(3)
-  grid(
+  let line(row) = block(breakable: false, grid(
     columns: (1fr, 1.8em, 1fr, 1.8em, 1fr),
-    row-gutter: 1.6em,
     align: (x, y) => if calc.odd(x) { center + top } else { left + top },
-    ..rows.map(row => row.intersperse(arrow) + ([],) * (6 - 2 * row.len())).flatten(),
-  )
+    ..row.intersperse(arrow), ..([],) * (6 - 2 * row.len()),
+  ))
+  grid(row-gutter: 1.6em, ..rows.map(line))
 }
 
 // A numbered list per kind of result; publications full width below
@@ -65,7 +65,7 @@
     if it.about != "" [ – #it.about]
     if it.url == none { text(fill: muted)[ (#text-labels.no-link)] }
   }
-  let kind(it) = block(width: 100%, fill: tint, inset: 0.8em, stroke: (top: 2pt + accent))[
+  let kind(it) = block(width: 100%, breakable: it.kind == "publications", fill: tint, inset: 0.8em, stroke: (top: 2pt + accent))[
     #set par(justify: false)
     // '+': the sources show what was found, there may be more
     #label(text-labels.output-kinds.at(it.kind) + " · " + str(it.items.len()) + "+", fill: accent)
@@ -86,7 +86,7 @@
     text(font: sans, size: 10pt, benefit),
   ))
   set par(justify: false)
-  grid(
+  block(breakable: false, grid(
     columns: (1fr,) * items.len(),
     column-gutter: 0.8em,
     fill: tint,
@@ -100,7 +100,7 @@
         text(font: sans, size: 11pt, weight: "bold", it.group),
         ..it.benefits.map(benefit => gain(benefit, color(index))),
       )),
-  )
+  ))
 }
 
 #let introduction(it, text-labels) = {

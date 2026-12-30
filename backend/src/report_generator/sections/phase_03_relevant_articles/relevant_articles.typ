@@ -25,7 +25,7 @@
         [#text(weight: "bold", article.title) #if article.year != "" [\ #text(fill: muted, article.year)]],
         article.why,
         source(article),
-      ))
+      ).map(content => table.cell(breakable: false, content)))
       .flatten(),
   )
 }

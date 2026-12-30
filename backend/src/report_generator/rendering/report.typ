@@ -30,44 +30,49 @@
   },
 )
 
+#let next-section() = {
+  block(height: 50%, above: 0pt, below: 0pt, breakable: false)
+  v(-50%)
+}
+
 #overview(data.overview, text-labels)
 
 #if data.introduction != none {
-  pagebreak()
+  next-section()
   introduction(data.introduction, text-labels)
 }
 
 #if data.relevant_articles != none and data.relevant_articles.articles.len() > 0 {
-  pagebreak()
+  next-section()
   relevant-articles(data.relevant_articles, text-labels)
 }
 
 #if data.problems != none and data.problems.problems.len() + data.problems.risks.len() > 0 {
-  pagebreak()
+  next-section()
   problems(data.problems, text-labels)
 }
 
 #if data.business_models != none and data.business_models.asset != none {
-  pagebreak()
+  next-section()
   business-models(data.business_models, text-labels)
 }
 
 #if data.competition != none and data.competition.competitors.len() > 0 {
-  pagebreak()
+  next-section()
   competition(data.competition, data.overview.title, text-labels)
 }
 
 #if data.market_path != none and (data.market_path.bodies.len() + data.market_path.investors.len() + data.market_path.companies.len()) > 0 {
-  pagebreak()
+  next-section()
   market-path(data.market_path, data.overview.institutions, text-labels)
 }
 
 #if data.business_models != none and data.business_models.asset != none and data.business_models.models.len() > 0 {
-  pagebreak()
+  next-section()
   business-evidence(data.business_models, text-labels)
 }
 
 #if data.competition != none and data.competition.competitors.len() > 0 and data.competition.features.len() > 0 {
-  pagebreak()
+  next-section()
   evidence(data.competition, text-labels)
 }

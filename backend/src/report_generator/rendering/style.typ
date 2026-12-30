@@ -303,6 +303,8 @@
 // Title of an evidence appendix, centred: what it rests on in brackets, one button back to what it explains
 #let evidence-heading(title, basis, note, target, back) = block(
   width: 100%,
+  above: 1.6em,
+  sticky: true,
   below: 0.8em,
   inset: (bottom: 0.45em),
   stroke: (bottom: 0.8pt + accent),
@@ -323,7 +325,7 @@
 )
 
 // "2.1 TITLE", numbered by the template, never by the model
-#let subsection-title(section, title) = block(above: 1.8em, below: 0.9em, {
+#let subsection-title(section, title) = block(above: 1.8em, below: 0.9em, sticky: true, {
   subsection.step()
   context label([#section.#subsection.get().first() #title], fill: accent)
 })

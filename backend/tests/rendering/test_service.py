@@ -233,33 +233,62 @@ REPORT = Report(
 )
 
 
+SECTIONS = (
+    "FORSCHUNGSBERICHT",
+    "PROJEKTEINFÜHRUNG",
+    "RELEVANTE ARBEITEN",
+    "PROBLEME UND LÖSUNGEN",
+    "TRANSFER-GESCHÄFTSMODELL",
+    "WETTBEWERB",
+    "6.2 FUNKTIONEN",
+    "WEG IN DEN MARKT",
+    "BELEGE ZUR BEWERTUNG",
+    "BELEGE ZUR TABELLE",
+)
+
+
+def place(pdf, mark):
+    """The page and the height where a heading stands."""
+    return next((number, found[0].y0 - 2) for number, page in enumerate(pdf) if (found := page.search_for(mark)))
+
+
+def part(pdf, mark, following):
+    """The text and links from one heading to the next, without the page foot."""
+    foot = pdf[0].rect.height - 50
+    (here, top), (there, bottom) = place(pdf, mark), place(pdf, following) if following else (len(pdf) - 1, foot)
+    text, links = "", []
+    for number in range(here, there + 1):
+        area = pymupdf.Rect(0, top if number == here else 0, 600, bottom if number == there else foot)
+        text += pdf[number].get_text(clip=area)
+        links += [link for link in pdf[number].get_links() if area.y0 <= link["from"].y0 < area.y1]
+    return text, links
+
+
 def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
     with pymupdf.open(stream=render(REPORT)) as pdf:
-        first, second, third, fourth, fifth, sixth, table, *rest, reasons, last = (page.get_text() for page in pdf)
-        seventh = "".join(rest)
-        market_links = {link["uri"] for pdf_page in pdf[7:-2] for link in pdf_page.get_links() if "uri" in link}
-        market_areas = [link["from"] for pdf_page in pdf[7:-2] for link in pdf_page.get_links() if "uri" in link]
-        reason_links = {link["uri"] for link in pdf[-2].get_links() if "uri" in link}
-        competition_links = {link["uri"] for pdf_page in pdf[5:7] for link in pdf_page.get_links() if "uri" in link}
-        ticks = [link["page"] for link in pdf[6].get_links() if link["kind"] == pymupdf.LINK_GOTO]
-        backs = [link["page"] for link in pdf[-1].get_links() if link["kind"] == pymupdf.LINK_GOTO]
-        reason_backs = [link["page"] for link in pdf[-2].get_links() if link["kind"] == pymupdf.LINK_GOTO]
-        titles = {
-            page: next(line for line in pdf[page].get_text("dict")["blocks"] if "lines" in line) for page in (-2, -1)
-        }
+        everything = "".join(page.get_text() for page in pdf)
+        parts = [part(pdf, *marks) for marks in zip(SECTIONS, [*SECTIONS[1:], ""])]
+        pages = [place(pdf, mark)[0] for mark in SECTIONS]
+        titles = [
+            next(line for line in pdf[page].get_text("dict", clip=pymupdf.Rect(0, top, 600, top + 20))["blocks"])
+            for page, top in (place(pdf, mark) for mark in SECTIONS[-2:])
+        ]
         width = pdf[-1].rect.width
-        evidence_links = {link["uri"] for link in pdf[-1].get_links() if "uri" in link}
-        evidence_page = pdf.page_count - 1
-        matrix_images = len(pdf[6].get_images())
-        business_links = {link["uri"] for link in pdf[4].get_links() if "uri" in link}
-        problem_links = {link["uri"] for link in pdf[3].get_links() if "uri" in link}
-        article_links = {link["uri"] for link in pdf[2].get_links() if "uri" in link}
-        links = {link["uri"] for link in pdf[0].get_links()}
-        page_links = {link["uri"] for link in pdf[1].get_links() if "uri" in link}
+        matrix_images = len(pdf[pages[6]].get_images())
         fonts = {font[3].split("+")[-1] for page in pdf for font in page.get_fonts()}
+    first, second, third, fourth, fifth, sixth, table, seventh, reasons, last = (text for text, _ in parts)
+    links, page_links, article_links, problem_links, business_links, *rest = (
+        {link["uri"] for link in found if "uri" in link} for _, found in parts
+    )
+    competition_links, (market_links, reason_links, evidence_links) = rest[0] | rest[1], rest[2:]
+    market_areas = [link["from"] for link in parts[7][1] if "uri" in link]
+    ticks, reason_backs, backs = (
+        [link["page"] for link in parts[n][1] if link["kind"] == pymupdf.LINK_GOTO] for n in (6, 8, 9)
+    )
 
     expected = ("FORSCHUNGSBERICHT · 05/2023 – 04/2026", "PROJEKTE", "PROJEKTLEITUNG", "Professorin", "Prof. Bob")
-    assert all(text in first for text in (*expected, "BETEILIGTE INSTITUTIONEN", "Seite 1 von 10"))
+    assert all(text in first for text in (*expected, "BETEILIGTE INSTITUTIONEN"))
+    assert "Seite 1 von" in everything
     contacts = ("ada@hm.edu", "Profil auf hm.edu ↗", "info@bsc.es", "PROJEKTSEITE")
     assert all(text in first for text in contacts)
     assert all(
@@ -364,7 +393,7 @@ def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
     )
     assert all(text in reasons for text in evidence_of_scores)
     assert reason_links == {DACL}
-    assert reason_backs == [4]
+    assert reason_backs == [pages[4]]
     competition = (
         "06",
         "WETTBEWERB",
@@ -397,13 +426,13 @@ def test_render_sets_all_content_as_plain_text_in_the_bundled_fonts():
     assert not any(text in table for text in ("6.3", "BELEGE", "Alle Kerne sind offen", "paper.pdf", "angeboten"))
     assert competition_links == {CODASIP, SIFIVE}
     assert matrix_images == 1
-    assert ticks == [evidence_page] * 2
+    assert ticks == [pages[9]] * 2
     evidence = ("BELEGE ZUR TABELLE", "(Websuche und Projektdokumente)", "zur Tabelle ↑", "Dieses Projekt")
     assert all(text in last for text in (*evidence, "„Alle Kerne sind offen“", "paper.pdf, Seite 3", "SiFive"))
     assert all(text in last for text in ("„Support rund um die Uhr“", "Offener Bauplan"))
     assert not any(text in last for text in ("Dieses Projekt ↑", "SiFive ↑", "Поддержка", "Codasip"))
-    assert backs == [6]
-    for block in titles.values():
+    assert backs == [pages[6]]
+    for block in titles:
         left, _, right, _ = block["bbox"]
         assert abs((left + right) / 2 - width / 2) < 5
     assert evidence_links == {SIFIVE}
@@ -461,10 +490,10 @@ def test_an_introduction_without_results_says_none_were_found():
     report = Report(overview=REPORT.overview, introduction=introduction)
 
     with pymupdf.open(stream=render(report), filetype="pdf") as pdf:
-        second = pdf[1].get_text()
+        text = "".join(page.get_text() for page in pdf)
 
-    assert "2.4 WAS DABEI HERAUSKOMMT" in second
-    assert "Keine veröffentlichten Ergebnisse gefunden." in second
+    assert "2.4 WAS DABEI HERAUSKOMMT" in text
+    assert "Keine veröffentlichten Ergebnisse gefunden." in text
 
 
 def competition_pages(count: int, rows: int = 4) -> list[str]:
