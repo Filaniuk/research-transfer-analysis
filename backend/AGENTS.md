@@ -41,8 +41,8 @@
 
 - NHR@FAU, OpenAI-compatible (LiteLLM in front of vLLM): `https://hub.nhr.fau.de/api/llmgw/v1`; self-hosted models
   only, `GET /models` lists them. Text and images only: extract files locally first.
-- Default model `Qwen/Qwen3.6-35B-A3B-FP8` for text and images, chosen in
-  [docs/model-comparison.md](../docs/model-comparison.md).
+- Default model `Qwen/Qwen3.6-35B-A3B-FP8` for text, chosen in [docs/model-comparison.md](../docs/model-comparison.md);
+  Mistral Medium 3.5 and Magistral Small 2509 describe the figures, half of the pages each.
 
 ## Environment
 

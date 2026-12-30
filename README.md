@@ -47,10 +47,10 @@ Set in `backend/.env`:
 | `TAVILY_API_KEY` | required | Web search key |
 | `LLM_BASE_URL` | `https://hub.nhr.fau.de/api/llmgw/v1` | LLM gateway |
 | `LLM_BASE_MODEL` | `Qwen/Qwen3.6-35B-A3B-FP8` | Text model |
-| `VISION_MODEL` | `Qwen/Qwen3.6-35B-A3B-FP8` | Image model |
-| `SECOND_VISION_MODEL` | `GaleneAI/Magistral-Small-2509-FP8-Dynamic` | Image model for half of the pages |
+| `VISION_MODEL` | `mistralai/Mistral-Medium-3.5-128B` | Image model for half of the pages |
+| `SECOND_VISION_MODEL` | `GaleneAI/Magistral-Small-2509-FP8-Dynamic` | Image model for the other half |
 | `LLM_WORKERS` | `32` | Parallel LLM requests |
-| `MAIN_TEMPERATURE` | `0.5` | Model temperature for every call but the competitor comparison |
-| `COMPETITOR_TEMPERATURE` | `0.7` | Model temperature for the competitor comparison (phase 6) |
+| `MAIN_TEMPERATURE` | `0.45` | Model temperature for every call but the competitor comparison |
+| `COMPETITOR_TEMPERATURE` | `0.65` | Model temperature for the competitor comparison (phase 6) |
 | `SEARCH_URL` | `http://siftdog:8100` | Web search address inside Docker |
 | `LOG_LEVEL` | `INFO` | Log detail |
