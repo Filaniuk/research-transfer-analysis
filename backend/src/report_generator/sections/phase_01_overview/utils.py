@@ -1,28 +1,33 @@
 import html
 import logging
 import re
-import unicodedata
 from collections import Counter
 from collections.abc import Callable
 from urllib.parse import quote, urljoin, urlsplit
 
 from report_generator.llm.utils import TAG
 from report_generator.sections.phase_01_overview.schemas import Institution, Kpi, Person
-from report_generator.sections.utils import TITLES, surroundings, words
+from report_generator.sections.utils import (
+    ANCHOR,
+    PARTICLES,
+    ascii_folded,
+    name_pattern,
+    spellings,
+    surroundings,
+    untitled,
+    words,
+)
 
 log = logging.getLogger(__name__)
 
 ROLES = ("coordinator", "partner", "funder")
 DEGREE = re.compile(r",\s*(?:[MB]\.?\s?(?:Sc|Eng|A)\b\.?|Ph\.?\s?D\b\.?)")
-PARTICLES = {"von", "van", "de", "der", "den", "zu", "da", "di", "del", "la", "le"}
-UMLAUTS = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss"})
 GENERIC = set(
     "university universität universidad università université hochschule technische technical institute institut "
     "center centre centrum zentrum national research forschung science sciences college school gmbh".split()
 )
 PERSON_PAGE = re.compile(r"kontakt|contact|phonebook|person|profil|team|mitarbeit|staff|people", re.IGNORECASE)
 OWN_PAGE = re.compile(r"detail|profil|/person/|/people/|/staff/|/~", re.IGNORECASE)
-ANCHOR = re.compile(r"<a\s[^>]*?href=[\"']([^\"']+)[\"'][^>]*>(.*?)</a>", re.IGNORECASE | re.DOTALL)
 MAILTO = re.compile(r"mailto:([^\"'?\s>]+@[^\"'?\s>]+)")
 MAX_UNITS, MAX_ROWS, MAX_PASSAGES = 6, 8, 3
 KPI_VALUE = re.compile(
@@ -90,11 +95,6 @@ def checked(kpis: list[Kpi], material: str) -> list[Kpi]:
 
 def named(name: str, text: str) -> bool:
     return bool(words(name)) and all(word in text for word in words(name))
-
-
-def untitled(name: str) -> str:
-    """The name without academic titles."""
-    return " ".join(part for part in name.split() if not set(re.findall(r"[^\W\d_]+", part.casefold())) <= TITLES)
 
 
 def natural(name: str) -> bool:
@@ -328,16 +328,6 @@ def passages(name: str, project: str, texts: list[str]) -> list[str]:
     return [surroundings(text, match.group()) for text, match in found[:MAX_PASSAGES]]
 
 
-def ascii_folded(text: str) -> str:
-    """Removes accents from letters."""
-    return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
-
-
-def spellings(word: str) -> set[str]:
-    """The ways to write a name with umlauts."""
-    return {word, word.translate(UMLAUTS), ascii_folded(word)}
-
-
 def carries(text: str, name: str) -> bool:
     """Whether the text names it in any spelling."""
     return bool(words(name)) and all(any(it in text for it in spellings(word)) for word in words(name))
@@ -349,18 +339,6 @@ def mentions(text: str, name: str) -> bool:
     if len(parts) < 2 or len(parts[0].rstrip(".")) > 2:
         return carries(text, " ".join(parts[:1] + parts[-1:]))
     return carries(text, parts[-1]) and bool(name_pattern(name).search(text))
-
-
-def name_pattern(name: str) -> re.Pattern:
-    """A pattern for the person's name; an initial matches any first name."""
-    parts = untitled(name).split()
-    # allows 'Krefft1'
-    surname = "(?:" + "|".join(map(re.escape, spellings(parts[-1].casefold()))) + r")(?![^\W\d_])"
-    if len(parts) < 2:
-        return re.compile(rf"\b{surname}")
-    given = parts[0].rstrip(".").casefold()
-    first = re.escape(given) if len(given) > 2 else re.escape(given[0]) + r"[\w.-]*"
-    return re.compile(rf"\b{first}(?:\s+[\w.-]+)?\s+{surname}|\b{surname},\s*{first}")
 
 
 def card_email(name: str, pages: list[str]) -> str | None:

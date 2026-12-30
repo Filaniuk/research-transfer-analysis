@@ -3,19 +3,23 @@ import math
 import re
 import unicodedata
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
+from itertools import zip_longest
 from typing import NamedTuple
 
 from report_generator import config
 from report_generator.context.schemas import Context
+from report_generator.llm.utils import host
 from report_generator.retrieval.schemas import Document
 from report_generator.sections.phase_00_profile import prompts
 from report_generator.sections.phase_00_profile.schemas import Concept, Fact, Profile
 from report_generator.sections.schemas import Term
 
 log = logging.getLogger(__name__)
+
+SECOND_LEVEL = {"co", "com", "org", "ac", "gov"}
 
 JARGON = re.compile(r"\b(?:[A-ZÄÖÜ]{2,}s?|[A-Za-z]*[a-z][A-Z]\w*|[A-Za-z]+\d\w*)\b")
 EVERYDAY = set(
@@ -29,8 +33,11 @@ HEADER_CHARS = 300
 CONTEXT_CHARS = 300
 MATERIAL_CHARS = 320_000
 TITLES = {"dr", "prof", "ing", "habil", "dipl", "phd", "msc"}
+PARTICLES = {"von", "van", "de", "der", "den", "zu", "da", "di", "del", "la", "le"}
+UMLAUTS = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss"})
 HOSTS = {"github.com": "software", "gitlab.com": "software", "arxiv.org": "publications"}
 NO_ADDRESS = {"", "none", "null"}
+ANCHOR = re.compile(r"<a\s[^>]*?href=[\"']([^\"']+)[\"'][^>]*>(.*?)</a>", re.IGNORECASE | re.DOTALL)
 ARXIV = re.compile(r"(?:ar5iv\.labs\.)?arxiv\.org/(?:pdf|html)/([^/?#]+?)(?:\.pdf)?$")
 ELLIPSIS = re.compile(r"…|\.\.\.")
 REFERENCE = re.compile(r"\s*\([^()]*\)\s*$")
@@ -188,6 +195,32 @@ def words(name: str) -> set[str]:
     }
 
 
+def ascii_folded(text: str) -> str:
+    """Removes accents from letters."""
+    return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+
+
+def spellings(word: str) -> set[str]:
+    """The ways to write a name with umlauts."""
+    return {word, word.translate(UMLAUTS), ascii_folded(word)}
+
+
+def untitled(name: str) -> str:
+    """The name without academic titles."""
+    return " ".join(part for part in name.split() if not set(re.findall(r"[^\W\d_]+", part.casefold())) <= TITLES)
+
+
+def name_pattern(name: str) -> re.Pattern:
+    """A pattern for the person's name; an initial matches any first name."""
+    parts = untitled(name).split()
+    surname = "(?:" + "|".join(map(re.escape, spellings(parts[-1].casefold()))) + r")(?![^\W\d_])"
+    if len(parts) < 2:
+        return re.compile(rf"\b{surname}")
+    given = parts[0].rstrip(".").casefold()
+    first = re.escape(given) if len(given) > 2 else re.escape(given[0]) + r"[\w.-]*"
+    return re.compile(rf"\b{first}(?:\s+[\w.-]+)?\s+{surname}|\b{surname},\s*{first}")
+
+
 def proper(name: str) -> str:
     """The capitalized words of a name, or all of them."""
     return " ".join(word for word in name.split() if any(letter.isupper() for letter in word)) or name
@@ -196,6 +229,19 @@ def proper(name: str) -> str:
 def whole(name: str, text: str) -> bool:
     """Whether the text holds the whole name."""
     return bool(name.strip()) and bool(re.search(rf"(?<!\w){re.escape(name.casefold())}(?!\w)", text.casefold()))
+
+
+def domain(url: str) -> str:
+    """The site's main address without its subdomains."""
+    labels = host(url).split(".")
+    return ".".join(labels[-3:] if labels[-2:-1] and labels[-2] in SECOND_LEVEL else labels[-2:])
+
+
+def addressed(name: str, url: str) -> bool:
+    """Whether the site's main address holds a word of the name, a short one only on its own."""
+    main = domain(url)
+    words = {it for word in re.findall(r"\w{3,}", name.casefold()) for it in spellings(word)}
+    return any(word in re.split(r"[.-]", main) or (len(word) >= MIN_PART and word in main) for word in words)
 
 
 def absolute(url: str) -> str:
@@ -237,10 +283,15 @@ def batches(sources: list[Source], chars: int) -> list[list[Source]]:
     return groups
 
 
-def in_parallel[T, R](function: Callable[[T], R], items: list[T]) -> list[R]:
+def in_parallel[T, R](function: Callable[[T], R], items: Iterable[T], workers: int | None = None) -> list[R]:
     """Runs function on every item in parallel, keeping the order."""
-    with ThreadPoolExecutor(config.LLM_WORKERS) as pool:
+    with ThreadPoolExecutor(workers or config.LLM_WORKERS) as pool:
         return list(pool.map(function, items))
+
+
+def mixed[T](lists: list[list[T]]) -> list[T]:
+    """The lists as one, the first of each before the second of any."""
+    return [it for row in zip_longest(*lists) for it in row if it is not None]
 
 
 def pieces(text: str, chars: int) -> list[str]:

@@ -47,13 +47,20 @@ from report_generator.sections.phase_01_overview.utils import (
     staff_page,
     stands_on,
     uncited,
-    untitled,
     verified_email,
     works_at,
     works_there,
 )
 from report_generator.sections.service import fit
-from report_generator.sections.utils import in_parallel, own_documents, separate_pages, sheet, within_budget, words
+from report_generator.sections.utils import (
+    in_parallel,
+    own_documents,
+    separate_pages,
+    sheet,
+    untitled,
+    within_budget,
+    words,
+)
 
 log = logging.getLogger(__name__)
 

@@ -1,3 +1,5 @@
+import threading
+
 from report_generator.context.schemas import Context
 from report_generator.retrieval.schemas import Document, Page, Visual
 from report_generator.sections import utils
@@ -76,3 +78,9 @@ def test_documents_over_the_budget_keep_the_web_pages_and_the_pages_on_the_topic
     expected = separate_pages([REPORT.model_copy(update={"pages": [LIMITS, COSTS]}), WEBSITE])
 
     assert utils.within_budget([REPORT, WEBSITE], "Grenze Fehler", chars=len(expected)) == expected
+
+
+def test_items_are_worked_on_at_the_same_time_and_answered_in_their_order():
+    meeting = threading.Barrier(3, timeout=2)
+
+    assert utils.in_parallel(lambda n: meeting.wait() * 0 + n, [3, 1, 2]) == [3, 1, 2]
