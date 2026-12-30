@@ -48,6 +48,7 @@ from report_generator.sections.phase_06_competition.utils import (
     numbered,
     own_sites,
     picked,
+    placed,
     product_page,
     profiled,
     ranked,
@@ -709,6 +710,43 @@ def test_a_competitor_described_like_the_project_itself_gets_no_such_description
     )
     other = "Bietet Simulationssoftware zur Vorhersage der globalen Ausbreitung für Behörden."
     assert offer_of(other) == other
+
+
+def test_a_founding_year_needs_the_passage_that_states_it():
+    cited = "epiworld (Vega Yon 2026) is a fast framework, see Vega Yon et al. 2026"
+    venue, chinese = "[KDD 2026] FRED code, published 2026, © 2026 GitHub, Inc.", "协会成立于2022年2月18日"
+    page = plain(f"FRED uses census data of 2001. FRED was first released in 2010. {cited}. FRED (since 2010)")
+    page += plain(venue) + plain(chinese)
+
+    def founded(year, quote):
+        competitor = Competitor(name="FRED", url="https://fred.example/")
+        profiled(competitor, Profile(offer="o", customers="c", founded=year, founded_quote=quote), page)
+        return competitor.founded
+
+    assert founded(2010, "FRED was first released in 2010") == 2010
+    assert founded(2001, "") == 0
+    assert founded(2001, "FRED was first released in 2010") == 0
+    assert founded(2001, "FRED was founded in 2001") == 0
+    assert founded(2026, cited) == 0
+    assert founded(2010, "FRED (since 2010)") == 2010
+    assert founded(2026, venue) == 0
+    assert founded(2022, chinese) == 2022
+
+
+def test_a_country_needs_a_passage_or_the_address_of_the_site():
+    def seat(url, quote, country="us"):
+        competitor = placed(Competitor(name="Sim", url=url, country=country))
+        found = Profile(offer="o", customers="c", headquarters="Sitz", country_quote=quote)
+        profiled(competitor, found, plain("Sim is built at the University of Pittsburgh."))
+        return competitor.country, competitor.region, competitor.flag, competitor.headquarters
+
+    shown, unknown = ("US", "us", "us", "Sitz"), ("", "other", "", "")
+    assert seat("https://github.com/lab/sim", "built at the University of Pittsburgh") == shown
+    assert seat("https://github.com/lab/sim", "built in Boston") == unknown
+    assert seat("https://github.com/lab/sim", "") == unknown
+    assert seat("https://github.com/lab/sim", "", country="") == unknown
+    assert seat("https://sim.pitt.edu/", "") == shown
+    assert seat("https://www.sim.co.uk/", "", country="uk") == ("GB", "europe", "gb", "Sitz")
 
 
 def test_a_quote_on_synthetic_data_shows_no_use_of_real_data():

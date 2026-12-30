@@ -77,9 +77,15 @@ SHARED_SITES = (
     "medrxiv.org",
     "biorxiv.org",
 )
+BEGUN = (
+    r"(?:\b(?:since|founded|established|incorporated|created|started|began|releas\w+|launch\w*"
+    r"|seit|gegründet|gründung|entstand\w*|fondée?|fondat\w|fundad\w|opgericht)\b|成立|创立|設立)"
+)
+CITED = re.compile(rf"\((?![^()]*{BEGUN})[^()]*\)|\bet al\.?,?\s*\(?\d{{4}}", re.IGNORECASE)
 REAL = re.compile(r"\b(?:real|reale[nmrs]?|echte[nmrs]?|measured|gemessene[nmrs]?)\b", re.IGNORECASE)
 SYNTHETIC = re.compile(r"\b(?:synthetic|synthetisch|fictitious|fiktiv)", re.IGNORECASE)
 KINDS = ("asset", "market")
+ISO = {"UK": "GB", "EL": "GR"}
 FLAGS = Path(__file__).parents[2] / "rendering" / "flags"
 
 
@@ -385,10 +391,17 @@ def joined(batch: list[Source]) -> str:
 def placed(competitor: Competitor) -> Competitor:
     """Sets region and flag from the country code."""
     code = competitor.country.strip().upper()
+    code = ISO.get(code, code)
     competitor.country = code if re.fullmatch(r"[A-Z]{2}", code) else ""
     competitor.region = "europe" if competitor.country in EUROPE else "us" if competitor.country == "US" else "other"
     competitor.flag = code.lower() if competitor.country and (FLAGS / f"{code.lower()}.svg").exists() else ""
     return competitor
+
+
+def at_home(competitor: Competitor) -> bool:
+    """Whether the address of its site ends with its country."""
+    ending = host(competitor.url).rpartition(".")[2].upper()
+    return competitor.country == ("US" if ending == "EDU" else ISO.get(ending, ending))
 
 
 def profiled(competitor: Competitor, profile: Profile, text: str) -> None:
@@ -398,11 +411,25 @@ def profiled(competitor: Competitor, profile: Profile, text: str) -> None:
         placed(competitor)
     competitor.headquarters, competitor.business_model = profile.headquarters, profile.business_model
     competitor.offer, competitor.customers = profile.offer, profile.customers
-    if profile.founded and str(profile.founded) in text:
+    seat = plain(profile.country_quote)
+    placeless = not (seat and seat in text) and not at_home(competitor)
+    if placeless and (competitor.country or competitor.headquarters):
+        log.info("competition: %r has no country, %r shows none", competitor.name, profile.country_quote)
+        competitor.country = competitor.headquarters = ""
+        placed(competitor)
+    stated = plain(profile.founded_quote)
+    left = CITED.sub(" ", profile.founded_quote)
+    dated = str(profile.founded) in left and re.search(BEGUN, left, re.IGNORECASE)
+    if profile.founded and dated and stated in text:
         competitor.founded = profile.founded
     elif profile.founded:
-        log.info("competition: dropped founding year %d of %r, not in its results", profile.founded, competitor.name)
-    if profile.closed.strip() and plain(profile.closed) in text:
+        log.info(
+            "competition: dropped founding year %d of %r, not stated by %r",
+            profile.founded,
+            competitor.name,
+            profile.founded_quote,
+        )
+    if len(profile.closed.split()) >= MIN_QUOTE_WORDS and plain(profile.closed) in text:
         competitor.closed = profile.closed
     elif profile.closed.strip():
         log.info("competition: dropped closing of %r, not in its results: %r", competitor.name, profile.closed)

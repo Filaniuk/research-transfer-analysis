@@ -95,10 +95,12 @@ class Plan(BaseModel):
 class Profile(BaseModel):
     site: str = Field("", description="The home page of its own website, exactly as found; empty if no result shows it")
     country: str = Field("", description="The ISO 3166-1 alpha-2 code of the country of its head office, e.g. 'DE'")
+    country_quote: str = Field("", description="A passage of a result that shows this country, copied exactly")
     headquarters: str = Field(
         "", description="City and country of its head office in German, e.g. 'Wien, Österreich'; empty if not stated"
     )
     founded: int = Field(0, description="The year it was founded, 0 if no result states it")
+    founded_quote: str = Field("", description="A passage of a result that states that year, copied exactly")
     business_model: str = Field("", description="How it earns money with its offer, 1 to 3 plain German words")
     offer: str = Field(description="Its offer closest to the core asset, one plain German sentence, at most 22 words")
     customers: str = Field(description="Who buys it, plain German, at most 8 words")

@@ -163,8 +163,13 @@ it.
 
 - site: the home page of its own website, exactly as found; never a news site, shop, directory or reseller, also when
   {url} is one.
-- country: the ISO 3166-1 alpha-2 code of the country of its head office, e.g. 'DE'. headquarters: city and country
-  of that head office in German, e.g. 'Wien, Österreich'. founded: the year it was founded.
+- country: the ISO 3166-1 alpha-2 code of the country of its head office, for a tool of the institute that develops
+  it, e.g. 'DE'; country_quote: the passage of a result that shows this country, e.g. the address, the city or the
+  university, copied character by character; both empty if no result shows it, never a guess. headquarters: city and
+  country of that head office in German, e.g. 'Wien, Österreich'. founded: the year it was founded, for a tool or model
+  the year it was first released or its development began, never the year its maker was founded; founded_quote: the
+  passage of a result that says so and holds that year, copied character by character. Never a year that belongs to
+  something else, e.g. a data set or a paper, as in 'epiworld (Vega Yon 2026)'.
 - business_model: how it earns money with that offer, 1 to 3 plain German words, e.g. 'Software-Abo', 'Lizenz',
   'Auftragsarbeit' or 'kostenlos, quelloffen'.
 - offer: always fill it: its offer that comes closest to the core asset below, never the whole company: what it
