@@ -1,11 +1,11 @@
 import html
 import logging
 import re
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Callable
 from urllib.parse import quote, urljoin, urlsplit
 
-from report_generator.llm.utils import TAG
+from report_generator.llm.utils import TAG, host
 from report_generator.sections.phase_01_overview.schemas import Institution, Kpi, Person
 from report_generator.sections.utils import (
     ANCHOR,
@@ -52,6 +52,11 @@ CONTACT = re.compile(r"\b(?:presse|press ?)?(?:kontakt|contact)\b\W{0,3}:[^\n]{0
 ROLE_UNIT = re.compile(r"koordin|coordinat|projektträger|förder|funding|programm", re.IGNORECASE)
 EU_FUNDED = re.compile(r"horizon europe|horizon 2020|drittmittelart:?\s*eu\b", re.IGNORECASE)
 MILLIONS = re.compile(r"(\d{1,3}(?:([.,])\d{3})(?:\2\d{3})+)((?: .*)?)$")
+UNITS = r"(?:\s?(?:mio|mrd|millionen|milliarden|[mb]illions?)\b\.?)?"
+SUM = re.compile(rf"(?:€|\beur)\s?\d[\d.,]*{UNITS}|\d[\d.,]*{UNITS}\s?(?:€|eur\b|euro\b)", re.IGNORECASE)
+# '1 642 649' is one number, '2024 100.000' are two
+SPACED = re.compile(r"(?<=\d)(?<!\d{4})\s(?=\d{3}\b)")
+PUBLIC_SITES = ("europa.eu", "bund.de", "dfg.de")
 SHORT = (
     (re.compile(r"\bMillionen\b|\bmillions?\b|\bMio\b\.?", re.IGNORECASE), "Mio."),
     (re.compile(r"\bMilliarden\b|\bbillions?\b|\bMrd\b\.?", re.IGNORECASE), "Mrd."),
@@ -67,9 +72,7 @@ def checked(kpis: list[Kpi], material: str) -> list[Kpi]:
         if not label or any(character.isdigit() for character in kpi.label) or label[0] in NUMBERS:
             log.info("overview: dropped KPI %r, its label is a figure", kpi.label)
             continue
-        value = ABOUT.sub("", kpi.value.strip())
-        if value.startswith("€"):
-            value = f"{value[1:].strip()} €"
+        value = suffixed(kpi.value)
         first, _, rest = value.partition(" ")
         if spelled := NUMBERS.get(first.casefold()) if rest else None:
             value, spellings = f"{spelled} {rest}", {f"{first} {rest.split()[0]}".casefold()}
@@ -79,11 +82,7 @@ def checked(kpis: list[Kpi], material: str) -> list[Kpi]:
             spellings = {number.group(), number.group().translate(str.maketrans(",.", ".,"))} if number else set()
             found = any(it in material for it in spellings)
         if KPI_VALUE.fullmatch(value) and not DATE.search(value) and found:
-            for pattern, short in SHORT:
-                value = pattern.sub(short, value)
-            if grouped := MILLIONS.match(value):
-                amount = int(re.sub(r"\D", "", grouped.group(1))) / 1_000_000
-                value = f"{amount:g}".replace(".", ",") + " Mio." + grouped.group(3)
+            value = shortened(value)
             if any(value.replace(",", ".") == it.value.replace(",", ".") for it in kept):
                 log.info("overview: dropped KPI %s = %r, shown already", kpi.label, value)
                 continue
@@ -91,6 +90,47 @@ def checked(kpis: list[Kpi], material: str) -> list[Kpi]:
         else:
             log.info("overview: dropped KPI %s = %r (source %s)", kpi.label, kpi.value, kpi.source)
     return kept
+
+
+def suffixed(value: str) -> str:
+    """The figure with its currency behind it."""
+    value = ABOUT.sub("", value.strip())
+    found = re.match(r"(?:€|EUR\b)\s?(.+)", value, re.IGNORECASE)
+    return f"{found.group(1).rstrip('.,')} €" if found else value
+
+
+def shortened(value: str) -> str:
+    """The figure with short units, from a million on in millions."""
+    for pattern, short in SHORT:
+        value = pattern.sub(short, value)
+    if grouped := MILLIONS.match(value):
+        amount = int(re.sub(r"\D", "", grouped.group(1))) / 1_000_000
+        value = f"{amount:g}".replace(".", ",") + " Mio." + grouped.group(3)
+    return value
+
+
+def total(value: str, text: str) -> bool:
+    """Whether the text states the sum, and behind the same word no other one, as it does for shares."""
+    text = SPACED.sub(".", text)
+    sums: dict[str, set[str]] = defaultdict(set)
+    for found in SUM.finditer(text):
+        before = re.findall(r"[^\W\d_]{5,}", text[max(0, found.start() - 80) : found.start()])
+        sums[before[-1].casefold() if before else ""].add(amount(found.group()))
+    stated = [figures for figures in sums.values() if amount(value) in figures]
+    return bool(stated) and all(len(figures) == 1 for figures in stated)
+
+
+def amount(figure: str) -> str:
+    """The sum in one form, to compare it with others."""
+    spaced = re.sub(r"(?<=\d)(?=[^\W\d]|€)", " ", re.sub(r"[.,]00\b", "", figure))
+    return shortened(suffixed(spaced)).replace(",", ".").replace(" ", "")
+
+
+def official(url: str, website: str | None, funders: list[str]) -> bool:
+    """Whether the page is the project's own, a funder's or one of the state or the Union."""
+    site = host(url)
+    public = any(site == it or site.endswith(f".{it}") for it in PUBLIC_SITES)
+    return public or site == host(website or "") or any(on_site(name, url) for name in funders)
 
 
 def named(name: str, text: str) -> bool:

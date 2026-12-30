@@ -9,8 +9,11 @@ it lists go into the page as written there, even when the documents say otherwis
   official name.
 - subtitle: the essence of the project in 5 to 7 words, a phrase, not a sentence; never about this report.
 - period: the project duration as 'MM/YYYY – MM/YYYY', from the project page if it states one, null if not stated.
-- kpis: at most 2 organisational figures of the project, e.g. its funding or budget, or the number of pilot sites or
-  test structures, each with the figure exactly as written in the sources; never estimate, round or compute. Never
+- kpis: at most 2 organisational figures of the project, e.g. its funding, or the number of pilot sites or
+  test structures, each with the figure exactly as written in the sources; never estimate, round or compute. Money
+  only as the total of the whole project, as its own page, its documents or an official page of its funder state it;
+  never one partner's or sub-project's share, even where that page calls each share 'Gesamte Fördersumme', and no
+  figure at all if only shares are stated. Never
   research results or measurements (accuracies, detected objects, test figures), never counts of results such as
   publications, never dates, durations or levels like TRL, and never counts of the people or institutions: the page
   counts those itself. label: what the figure is, in 1 to 3 words, e.g. 'Förderung'; never the figure itself. Each

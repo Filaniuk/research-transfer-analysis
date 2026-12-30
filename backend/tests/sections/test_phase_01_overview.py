@@ -189,7 +189,7 @@ def test_overview_reads_the_documents_once_and_finds_each_contact_with_two_searc
     monkeypatch.setattr(service.web, "fetched", fetched)
     monkeypatch.setattr(service.llm, "complete", complete)
     monkeypatch.setattr(service.web, "research", research)
-    monkeypatch.setattr(service.web, "extract", lambda url: PAGE)
+    monkeypatch.setattr(service.web, "extract", lambda url: "EU contribution € 38 700 000" if url == CORDIS else PAGE)
 
     canvas = Document(name="canvas.pdf", pages=[Page(number=1, text="Rival GmbH verkauft Chips.")])
     context = Context(id="c1", title="ISOLDE", files=[], documents=[*DOCUMENTS, canvas])
@@ -406,6 +406,32 @@ def test_a_kpi_is_a_number_from_the_sources_never_a_date_and_amounts_are_written
         ("Eigenmittel", "2,5 Mio. €"),
         ("Gesamtbudget", "62,2 Mio. €"),
     ]
+
+
+def test_funding_is_shown_only_as_the_total_an_official_page_or_the_project_itself_states(monkeypatch):
+    ministry, news = "https://www.forschung-bmftr.example/isolde", "https://news.example/isolde"
+    pages = {
+        ministry: "Gesamte Fördersumme: 618.764 EUR Hochschule B Gesamte Fördersumme: 446.226 EUR Laufzeit 2024",
+        CORDIS: "Overall budget € 1 642 649 Net contribution € 618 764 Net contribution € 446 226",
+        "https://isolde-project.eu/about": "Das Projekt wird mit 2,5 Millionen Euro gefördert.",
+        news: "Das Projekt erhält eine Förderung von 2,5 Mio. Euro.",
+    }
+    monkeypatch.setattr(service.web, "extract", pages.get)
+    own = "gesamtbudget: 3.000.000,00 euro"
+
+    def shown_from(value, source):
+        funders = ["Bundesministerium für Forschung (BMFTR)"]
+        [kpi] = checked([Kpi(label="Förderung", value=value, source=source)], value)
+        return service.funded(kpi, PROFILE, funders, own, {})
+
+    assert not shown_from("618.764 EUR", ministry)
+    assert not shown_from("446.226 €", ministry)
+    assert shown_from("1.642.649 EUR", CORDIS)
+    assert not shown_from("618.764 EUR", CORDIS)
+    assert shown_from("2,5 Mio. €", "https://isolde-project.eu/about")
+    assert not shown_from("2,5 Mio. €", news)
+    assert shown_from("3 Mio. €", "antrag.pdf, S. 2")
+    assert not shown_from("4 Mio. €", "antrag.pdf, S. 2")
 
 
 def test_faculties_listed_as_institutions_are_units_of_the_first_university_without_a_coordinator():

@@ -2,7 +2,7 @@ TOPICS = {
     "name": "the official project name and its acronym",
     "period": "start and end month of the project",
     "funding": "the funding body, the programme and the funding code",
-    "budget": "the total budget or the funding amount",
+    "budget": "the total budget or funding of the whole project, never one partner's or sub-project's share",
     "coordinator": "the institution that coordinates the project",
     "partners": "the universities, institutes and companies that take part, named as partner, member or recipient of "
     "the funding; never ones only thanked, cited or consulted",

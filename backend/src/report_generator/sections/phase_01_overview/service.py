@@ -1,5 +1,6 @@
 import functools
 import logging
+import re
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 
@@ -10,10 +11,12 @@ from report_generator.llm import service as llm
 from report_generator.llm import web
 from report_generator.llm.utils import results_text
 from report_generator.report.schemas import Report
+from report_generator.sections.phase_00_profile.schemas import Profile
 from report_generator.sections.phase_01_overview import prompts
 from report_generator.sections.phase_01_overview.schemas import (
     Contact,
     Institution,
+    Kpi,
     Overview,
     Participants,
     Partners,
@@ -36,6 +39,7 @@ from report_generator.sections.phase_01_overview.utils import (
     known_institutions,
     known_people,
     mentions,
+    official,
     on_site,
     passages,
     period_of,
@@ -46,6 +50,7 @@ from report_generator.sections.phase_01_overview.utils import (
     spelled_as,
     staff_page,
     stands_on,
+    total,
     uncited,
     verified_email,
     works_at,
@@ -155,7 +160,10 @@ def build(context: Context, report: Report) -> Overview:
     ]
     overview.period = next(filter(None, (period_of(it, material) for it in stated)), None)
     overview.website = profile.website
-    overview.kpis = checked(overview.kpis, material)[:MAX_KPIS_FROM_MODEL]
+    funders = [it.name for it in overview.institutions if it.role == "funder"]
+    figures = checked(overview.kpis, material)
+    stated = [it for it in figures if "€" not in it.value or funded(it, profile, funders, own, results)]
+    overview.kpis = stated[:MAX_KPIS_FROM_MODEL]
     contact(overview, material)
     fit(
         [
@@ -165,6 +173,23 @@ def build(context: Context, report: Report) -> Overview:
         ]
     )
     return overview
+
+
+def funded(kpi: Kpi, profile: Profile, funders: list[str], own: str, results: dict[str, dict]) -> bool:
+    """Whether the project itself or an official page states the sum as the whole project's."""
+    link = re.search(r"https?://[^\s\])]+", kpi.source)
+    text = own
+    if link:
+        url = link.group()
+        if not official(url, profile.website, funders):
+            log.info("overview: dropped KPI %s = %r, %s is no official page", kpi.label, kpi.value, url)
+            return False
+        quotes = [fact.quote for fact in profile.facts if url in fact.source]
+        text = "\n".join([web.extract(url), results.get(url, {}).get("content", ""), *quotes])
+    if not total(kpi.value, text):
+        log.info("overview: dropped KPI %s = %r, not the total in %s", kpi.label, kpi.value, kpi.source)
+        return False
+    return True
 
 
 def authors(project: str, material: str) -> list[Person]:
