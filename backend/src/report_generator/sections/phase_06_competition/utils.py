@@ -182,6 +182,9 @@ def comparable(competitor: Competitor) -> bool:
     if competitor.closed:
         log.info("competition: dropped competitor %r, a result says it closed: %r", competitor.name, competitor.closed)
         return False
+    if competitor.unfinished:
+        log.info("competition: dropped competitor %r, not finished yet: %r", competitor.name, competitor.unfinished)
+        return False
     if not competitor.offer.strip():
         log.warning("competition: dropped competitor %r, its research found no offer to describe", competitor.name)
         return False

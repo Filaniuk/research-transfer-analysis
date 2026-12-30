@@ -113,6 +113,13 @@ class Profile(BaseModel):
         return offer
 
 
+class Description(BaseModel):
+    offer: str = Field("", description="What it offers, for what and for whom, one plain German sentence")
+    customers: str = Field("", description="Who uses or buys it, plain German, at most 8 words")
+    business_model: str = Field("", description="How it earns money with it, 1 to 3 plain German words")
+    unfinished: str = Field("", description="A passage that says it is not finished or only planned, copied exactly")
+
+
 class Competitor(BaseModel):
     name: str
     url: str
@@ -128,6 +135,7 @@ class Competitor(BaseModel):
     pages: int = 0
     closed: str = Field("", exclude=True)
     unverified: bool = Field(False, exclude=True)
+    unfinished: str = Field("", exclude=True)
     checks: list[Check] = []
 
 

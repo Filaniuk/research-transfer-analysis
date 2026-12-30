@@ -20,6 +20,7 @@ from report_generator.sections.phase_06_competition.schemas import (
     Check,
     Competition,
     Competitor,
+    Description,
     Feature,
     Finding,
     Findings,
@@ -626,6 +627,19 @@ def test_the_table_holds_at_most_eleven_rows_with_more_of_the_market_where_the_c
 
     assert [feature.name for feature in features] == [f"F{n}" for n in range(CORE_FEATURES + MAX_MARKET_FEATURES)]
     assert [len(row) for row in rows] == [11, 11]
+
+
+def test_a_competitor_whose_page_says_it_is_not_finished_is_not_shown(monkeypatch):
+    def shown_with(passage):
+        competitor = Competitor(name="Verband", url="https://verband.example", offer="Plant eine Simulation.")
+        reply = Description(offer="Plant eine Simulation.", unfinished=passage)
+        monkeypatch.setattr(service.llm, "complete", lambda messages, schema, temperature: reply)
+        service.presented(competitor, [Source("Simulation (under construction)", competitor.url)])
+        return comparable(competitor)
+
+    assert not shown_with("Simulation (under construction)")
+    assert shown_with("Simulation is planned for 2030")
+    assert shown_with("")
 
 
 def test_a_competitor_left_with_one_tick_after_rows_are_dropped_is_not_shown(monkeypatch):

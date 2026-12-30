@@ -240,6 +240,28 @@ and 'Erkennt Schäden', or 'Plant Drohnenflüge' and 'Steuert Drohnen'.
 # Rows
 {rows}"""
 
+DESCRIBE_TASK = """What is "{name}", as the texts below from its own website or publication present it? For a German transfer
+report read by a general audience.
+
+- offer: what it offers, for what and for whom, in one sentence, at most 22 words, starting with a verb, e.g. 'Bietet',
+  'Entwickelt' or 'Vertreibt'. The passages below show which of its offers is meant. Say what sets it apart from
+  similar offers rather than what all of them do. A tool for many fields is described as one, e.g. 'Vertreibt eine
+  Simulationssoftware für viele Branchen, etwa Verkehr und Medizin', never as if made for one example of its use.
+- customers: who uses or buys it, at most 8 words; empty if the texts do not say.
+- business_model: how it earns money with it, 1 to 3 words, e.g. 'Software-Abo', 'Lizenz' or 'Auftragsarbeit';
+  'kostenlos, quelloffen' if the texts show a free licence such as MIT, Apache or GPL; empty if the texts do not say.
+- unfinished: if the texts say that this very offer cannot be used or ordered yet, e.g. 'under construction', 'coming
+  soon', 'im Aufbau' or only planned, the passage that says so, copied character by character in its own language, also
+  from a title or menu; else empty. A new version or single function still to come does not count.
+- Only what the texts state, never your own knowledge. Plain German a 15-year-old understands, no abbreviations, no
+  English terms except names.
+
+# Passages on the offer
+{passages}
+
+# Texts
+{texts}"""
+
 EVIDENCE_TASK = """Which of the features below does "{name}" offer, as the texts below from its own website show it?
 For a German transfer report.
 

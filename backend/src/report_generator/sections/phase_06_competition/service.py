@@ -17,6 +17,7 @@ from report_generator.sections.phase_06_competition.schemas import (
     Check,
     Competition,
     Competitor,
+    Description,
     Feature,
     Finding,
     Findings,
@@ -34,6 +35,7 @@ from report_generator.sections.phase_06_competition.utils import (
     MARKET_CANDIDATES,
     MAX_PAGES,
     MIN_MARKET_FEATURES,
+    MIN_TICKS,
     NEW_FEATURE,
     about,
     apart,
@@ -199,7 +201,9 @@ def discovered(competitor: Competitor, seen: dict[str, dict], core: list[Feature
     listed = listed or own_pages(competitor, seen)
     urls = planned(competitor, core, listed)
     texts = [Source(text[:PAGE_CHARS], url) for url, text in web.extract_pages(urls).items()]
-    replies = in_parallel(lambda batch: stated(competitor.name, profile.offer, batch), batches(texts, BATCH_CHARS))
+    replies = in_parallel(
+        lambda batch: stated(competitor.name, profile.offer or competitor.name, batch), batches(texts, BATCH_CHARS)
+    )
     capabilities = list(dict.fromkeys(name.strip() for reply in replies for name in reply if name.strip()))
     log.debug("competition: %r states %s", competitor.name, capabilities)
     return Lead(profile, seen, listed, capabilities)
@@ -247,28 +251,44 @@ def distinct(core: list[Feature], more: list[Feature]) -> list[Feature]:
 
 def study(competitor: Competitor, lead: Lead, features: list[Feature]) -> None:
     """Fills in one competitor's facts and features."""
-    checks, read, pages = evidence(competitor, lead.profile.offer, features, lead.listed) if features else ([], [], 0)
+    offer = lead.profile.offer or competitor.name
+    checks, read = evidence(competitor, offer, features, lead.listed) if features else ([], [])
     texts = about(competitor, lead.seen) + plain(" ".join(source.text for source in read))
     profiled(competitor, lead.profile, texts)
-    competitor.checks, competitor.pages = checks, pages
+    competitor.checks, competitor.pages = checks, len(read)
+    if len(checks) >= MIN_TICKS:
+        presented(competitor, read)
+
+
+def presented(competitor: Competitor, read: list[Source]) -> None:
+    """Describes the competitor from its own pages alone; its profile stays where they say nothing."""
+    task = prompts.DESCRIBE_TASK.format(
+        name=competitor.name,
+        passages="\n".join(f"- {check.quote}" for check in competitor.checks),
+        texts=joined(read)[:BATCH_CHARS],
+    )
+    failure = f"competition: {competitor.name!r} not described from its pages"
+    reply = llm.attempt(task, Description, failure, temperature=CHECK_TEMPERATURE)
+    if reply is None:
+        return
+    competitor.offer = reply.offer.strip() or competitor.offer
+    competitor.customers = reply.customers.strip() or competitor.customers
+    competitor.business_model = reply.business_model.strip() or competitor.business_model
+    if plain(reply.unfinished) in plain(joined(read)):
+        competitor.unfinished = reply.unfinished
 
 
 def evidence(
     competitor: Competitor, offer: str, features: list[Feature], listed: list[str]
-) -> tuple[list[Check], list[Source], int]:
+) -> tuple[list[Check], list[Source]]:
     """Reads the competitor's pages and checks every feature against them."""
     urls = planned(competitor, features, listed)
     read = [Source(text[:PAGE_CHARS], url) for url, text in web.extract_pages(urls).items()]
     findings = assessed(competitor.name, offer, features, read) if read else []
     checks = settled(located(findings, read, len(features)))
-    log.info(
-        "competition: %r: %d of %d features clear after %d pages",
-        competitor.name,
-        len(checks),
-        len(features),
-        len(read),
-    )
-    return checks, read, len(read)
+    counts = (len(checks), len(features), len(read))
+    log.info("competition: %r: %d of %d features clear after %d pages", competitor.name, *counts)
+    return checks, read
 
 
 def planned(competitor: Competitor, features: list[Feature], listed: list[str]) -> list[str]:
