@@ -21,6 +21,7 @@ CHUNK_REPLY_SECONDS = 400
 MAX_RETRIES = 2
 OVERRUN_RETRIES = 1
 MAX_CORRECTIONS = 2
+OUTAGE_PAUSES = (30, 120, 300)
 ENDING_CHARS = 300
 RUNAWAY_SPACES = 200
 RUNAWAY_TAIL = 300
@@ -29,6 +30,7 @@ MAX_REPLY_CHARS = 70_000
 NO_THINKING = {"chat_template_kwargs": {"enable_thinking": False}}
 NO_SWITCH = ("mistral", "magistral")
 FAILED = (openai.APIError, httpx2.TransportError, TimeoutError)
+OUTAGE = (openai.APIConnectionError, openai.InternalServerError)
 
 
 class RunawayError(TimeoutError):
@@ -107,6 +109,17 @@ def attempt[T: BaseModel](task: str | list[dict], schema: type[T], failure: str,
 
 
 def reply(messages: list[dict], model: str, label: str, **options) -> ChatCompletionMessage:
+    """Asks for one reply, again after a pause while the gateway is down."""
+    for pause in OUTAGE_PAUSES:
+        try:
+            return streamed(messages, model, label, **options)
+        except OUTAGE as error:
+            log.warning("llm: %s %s the gateway does not answer (%r), next try in %d s", model, label, error, pause)
+            time.sleep(pause)
+    return streamed(messages, model, label, **options)
+
+
+def streamed(messages: list[dict], model: str, label: str, **options) -> ChatCompletionMessage:
     """Streams one reply and asks again if it stalls, breaks off or takes too long."""
     prompt = conversation(messages)
     log.debug("llm: %s %s prompt, %d chars:\n%s", model, label, len(prompt), prompt)

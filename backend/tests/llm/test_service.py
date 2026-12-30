@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import httpx2
+import openai
 import pytest
 from openai import OpenAI
 from pydantic import BaseModel
@@ -204,6 +205,28 @@ def test_a_reply_running_away_without_the_json_grammar_too_is_given_up(monkeypat
     with pytest.raises(TimeoutError):
         service.complete([{"role": "user", "content": "hi"}], Answer, model="m")
     assert len(requests) == 2
+
+
+@pytest.mark.parametrize("outages", [2, 4])
+def test_an_outage_of_the_gateway_is_waited_out_but_not_for_ever(monkeypatch, outages):
+    pauses, down = [], [True] * outages
+
+    def streamed(messages, model, label, **options):
+        if down:
+            down.pop()
+            raise openai.APIConnectionError(request=httpx2.Request("POST", "http://gateway/v1"))
+        return "reply"
+
+    monkeypatch.setattr(service, "streamed", streamed)
+    monkeypatch.setattr(service.time, "sleep", pauses.append)
+
+    if outages > len(service.OUTAGE_PAUSES):
+        with pytest.raises(openai.APIConnectionError):
+            service.reply([], "m", "Answer")
+        assert pauses == list(service.OUTAGE_PAUSES)
+    else:
+        assert service.reply([], "m", "Answer") == "reply"
+        assert pauses == list(service.OUTAGE_PAUSES[:outages])
 
 
 def test_a_reply_that_stalls_midway_is_asked_again(monkeypatch):
