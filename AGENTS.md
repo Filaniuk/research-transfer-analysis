@@ -28,8 +28,8 @@ Research Transfer Analysis (bachelor thesis): turns project documents into evide
 ## Commits
 
 - Only when the user asks; run `task qa` and `task test` first.
-- Subject line only, a few descriptive words, imperative (e.g. "Added Phase 0 fact sheet"). No body, no
-  `Co-Authored-By` or other trailers.
+- Subject line only: a prefix (`feat:`, `fix:`, `refactor:`, `test:`, `docs:`) and a few descriptive words, imperative
+  (e.g. "feat: Add the project profile"). No body, no `Co-Authored-By` or other trailers.
 - One logical change per commit; never commit commented-out code.
 
 ## Secrets

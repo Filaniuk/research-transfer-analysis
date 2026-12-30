@@ -8,9 +8,11 @@
 - `retrieval/` : text and images from each file type
 - `sections/` : the report; `engine.py` runs the sections one after another in `SECTIONS` order, so each sees all
   earlier ones; each `phase_NN_<name>/` has `schemas`, `prompts`, `service` (`build(context, report)`), `utils` and,
-  if printed, its `.typ` block
+  if printed, its `.typ` block; helpers of one phase live in its `utils`, shared ones in `sections/utils.py` and
+  `sections/service.py` (those that call a model)
 - `report/` : report API and command line
-- `llm/` : `complete()` and `web.research()`, the only ways to call a model or the web search
+- `llm/` : the only way to a model or the web: `complete()`, `attempt()` (a failed call gives None), `condense()`, and
+  `web.py` with `research()`, `gather()`, `searched()` and `extract()`
 - `rendering/` : Typst PDF, bundled fonts only
 - `db.py` : SQLite; a new column needs a `MIGRATIONS` step and a `SCHEMA_VERSION` bump
 

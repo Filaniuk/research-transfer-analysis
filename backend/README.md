@@ -8,7 +8,7 @@ No authentication or custom headers are needed.
 | Method | Path | Does |
 |---|---|---|
 | `GET` | `/docs` | Swagger UI to try every request |
-| `POST` | `/contexts` | Upload a project documents (context) and processes it (including visuals). Gives back `{id}`.|
+| `POST` | `/contexts` | Upload the project documents (context) and process them, including visuals; returns the `id` |
 | `GET` | `/contexts` | List uploads |
 | `GET` | `/contexts/{id}` | Show an upload and its processing status |
 | `POST` | `/contexts/{id}/report` | Build the report |
@@ -30,14 +30,13 @@ Upload project documents (context).
 
 Send at least one file or context URL.
 
-
 ## Inputs for `POST` `/contexts/{id}/report`
 
 Create a report based on the processed context.
 
 | Endpoint | In | Name | Required | Value |
 |---|---|---|---|---|
-| `POST /contexts/{id}/report` | query | `fresh` | no (default) | `true` builds report from scratch using the same context |
+| `POST /contexts/{id}/report` | query | `fresh` | no | `true` builds every section again from the same context; default `false` |
 | `POST /contexts/{id}/report` | query | `rerun_last_phase` | no | `true` builds the last finished section again, then any missing ones; default `false` |
 
 Without either, a report continues after its last finished section.
@@ -49,14 +48,14 @@ Replace `{id}` with the `id` from the upload response (first curl).
 ```bash
 curl -F title=MyProject -F project_url=https://example.org/project -F files=@proposal.pdf http://127.0.0.1:8000/contexts
 curl http://127.0.0.1:8000/contexts/{id}
-curl -X POST "http://127.0.0.1:8000/contexts/{id}/report?fresh=false"
+curl -X POST http://127.0.0.1:8000/contexts/{id}/report
 curl http://127.0.0.1:8000/contexts/{id}/report/status
 curl -o report.pdf http://127.0.0.1:8000/contexts/{id}/report
 ```
 
 ## Status
 
-Context and report each have a status: `processing`, `done` or `failed`. And an exact execution error (if occurs).
+Context and report each have a status (`processing`, `done` or `failed`) and, if they failed, the error.
 
 Build times are in seconds: `seconds` per phase (report status only) and `total_seconds`, the sum of all phases. They are
 `null` until the phase or the whole report is built, and for reports built before times were saved.
