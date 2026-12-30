@@ -8,7 +8,7 @@ class Article(BaseModel):
     relevance: str = Field(description="'very_high', 'high' or 'medium'")
     title: str = Field(description="The title exactly as published")
     year: str = Field("", description="The year it was published, 'YYYY'")
-    why: str = Field(description="Why it is useful for this project, one plain German sentence, at most 20 words")
+    why: str = Field(description="What it shows and what that helps with, one plain German sentence, at most 20 words")
     url: str = Field(description="Its page at the publisher, the DOI, arXiv or a repository, exactly as found")
 
 
