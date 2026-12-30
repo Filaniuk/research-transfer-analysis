@@ -53,7 +53,13 @@ class Plan(BaseModel):
 
 
 def research[T: BaseModel](
-    task: str, schema: type[T], max_searches: int, results: int = MAX_RESULTS, rounds: int = 3, thinking: bool = True
+    task: str,
+    schema: type[T],
+    max_searches: int,
+    results: int = MAX_RESULTS,
+    rounds: int = 3,
+    thinking: bool = True,
+    temperature: float | None = None,
 ) -> tuple[T, dict[str, dict]]:
     """Searches and reads pages for a few rounds, then answers the task."""
     seen: dict[str, dict] = {}
@@ -67,7 +73,7 @@ def research[T: BaseModel](
             today=today, searches=allowed, pages=READ_PAGES, task=task, results=numbered(seen, addresses)
         )
         try:
-            plan = llm.complete([{"role": "user", "content": prompt}], Plan, thinking=False)
+            plan = llm.complete([{"role": "user", "content": prompt}], Plan, thinking=False, temperature=temperature)
         except llm.FAILED as error:
             log.warning("web %s: no plan (%r), answering from the results so far", name, error)
             break
@@ -87,7 +93,7 @@ def research[T: BaseModel](
             seen[url] = {**seen.get(url, {"url": url, "title": url}), "content": text[:READ_CHARS]}
     material = "\n\n".join(map(format_result, seen.values())) or "None."
     prompt = prompts.ANSWER_PROMPT.format(today=today, task=task, results=material)
-    answer = llm.complete([{"role": "user", "content": prompt}], schema, thinking=thinking)
+    answer = llm.complete([{"role": "user", "content": prompt}], schema, thinking=thinking, temperature=temperature)
     log.info(
         "web %s: answered after %d searches and %d pages in %.1f s", name, searches, len(read), time.monotonic() - start
     )

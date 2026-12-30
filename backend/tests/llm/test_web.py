@@ -42,7 +42,7 @@ def data_dir(tmp_path, monkeypatch):
 def test_the_first_round_keeps_a_third_of_the_searches_and_a_round_that_plans_nothing_ends_the_research(monkeypatch):
     searched, asked = [], []
 
-    def complete(messages, schema, thinking=True):
+    def complete(messages, schema, thinking=True, temperature=None):
         [prompt] = messages
         assert thinking == (schema is not web.Plan)
         asked.append((schema, prompt["content"]))
@@ -67,18 +67,21 @@ def test_the_first_round_keeps_a_third_of_the_searches_and_a_round_that_plans_no
     assert list(seen) == [RISCV["url"]]
 
 
-def test_research_without_thinking_answers_without_thinking_too(monkeypatch):
+@pytest.mark.parametrize("option", [{"thinking": False}, {"temperature": 0.65}])
+def test_an_option_of_the_research_counts_for_its_plan_and_its_answer(monkeypatch, option):
     asked = []
 
-    def complete(messages, schema, thinking=True):
-        asked.append((schema, thinking))
+    def complete(messages, schema, thinking=True, temperature=None):
+        asked.append((schema, {"thinking": thinking, "temperature": temperature}))
         return web.Plan() if schema is web.Plan else Answer(royalty_free=True, urls=[])
 
     monkeypatch.setattr(web.llm, "complete", complete)
+    monkeypatch.setattr(web, "search", lambda query, results, domains: pytest.fail("no search planned"))
 
-    web.research("Is RISC-V royalty-free?", Answer, 3, thinking=False)
+    assert web.research("Is RISC-V royalty-free?", Answer, 3, **option) == (Answer(royalty_free=True, urls=[]), {})
 
-    assert asked == [(web.Plan, False), (Answer, False)]
+    options = {"thinking": True, "temperature": None} | option
+    assert asked == [(web.Plan, options | {"thinking": False}), (Answer, options)]
 
 
 def test_a_later_round_reads_pages_of_the_results_in_full_once_and_searches_again(monkeypatch, caplog):
@@ -92,7 +95,7 @@ def test_a_later_round_reads_pages_of_the_results_in_full_once_and_searches_agai
     )
     prompts, read = [], []
 
-    def complete(messages, schema, thinking=True):
+    def complete(messages, schema, thinking=True, temperature=None):
         prompts.append(messages[0]["content"])
         return next(plans) if schema is web.Plan else Answer(royalty_free=True, urls=[])
 
@@ -126,7 +129,7 @@ def test_a_round_may_read_links_inside_the_results_to_pages_and_documents_but_no
     plans = iter([web.Plan(queries=["RISC-V"]), web.Plan(pages=[2, 3, 4]), web.Plan()])
     prompts, read = [], []
 
-    def complete(messages, schema, thinking=True):
+    def complete(messages, schema, thinking=True, temperature=None):
         prompts.append(messages[0]["content"])
         return next(plans) if schema is web.Plan else Answer(royalty_free=True, urls=[])
 
@@ -207,7 +210,7 @@ def test_reading_pages_waits_no_longer_than_its_deadline_and_keeps_what_came_in(
 def test_queries_are_deduplicated_and_capped_at_the_allowed_number(monkeypatch):
     searched = []
 
-    def complete(messages, schema, thinking=True):
+    def complete(messages, schema, thinking=True, temperature=None):
         if schema is web.Plan:
             return web.Plan(queries=["a", " a ", "", "b", "c"])
         return Answer(royalty_free=True, urls=[])
@@ -220,20 +223,8 @@ def test_queries_are_deduplicated_and_capped_at_the_allowed_number(monkeypatch):
     assert sorted(searched) == ["a", "b"]
 
 
-def test_a_model_that_plans_no_queries_answers_without_searching(monkeypatch):
-    def complete(messages, schema, thinking=True):
-        return web.Plan(queries=[]) if schema is web.Plan else Answer(royalty_free=True, urls=[])
-
-    monkeypatch.setattr(web.llm, "complete", complete)
-    monkeypatch.setattr(web, "search", lambda query, results, domains: pytest.fail("no search"))
-
-    answer, seen = web.research("Is RISC-V royalty-free?", Answer, 3)
-
-    assert (answer, seen) == (Answer(royalty_free=True, urls=[]), {})
-
-
 def test_a_planning_call_without_reply_answers_from_the_results_so_far(monkeypatch):
-    def complete(messages, schema, thinking=True):
+    def complete(messages, schema, thinking=True, temperature=None):
         if schema is web.Plan:
             if RISCV["url"] in messages[0]["content"]:
                 raise_timeout()
