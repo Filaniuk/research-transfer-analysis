@@ -76,7 +76,7 @@ class Output(BaseModel):
 class Verdict(BaseModel):
     model_config = ConfigDict(
         json_schema_extra={
-            "required": ["number", "own_page", "by_others", "ours", "tool", "general", "reason", "about"]
+            "required": ["number", "own_page", "by_others", "ours", "tool", "general", "same_as", "reason", "about"]
         }
     )
 
@@ -90,6 +90,7 @@ class Verdict(BaseModel):
     general: bool = Field(
         False, description="True if the name is a general term or a subject of study, no single thing"
     )
+    same_as: int = Field(0, description="The number of an earlier result that is the same thing, 0 if none")
     reason: str = Field(description="Why, at most 12 words")
     about: str = Field("", description="Not for publications: what the result is, at most 5 plain German words")
 

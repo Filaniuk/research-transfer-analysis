@@ -36,6 +36,7 @@ from report_generator.sections.phase_02_introduction.utils import (
     grouped,
     linked,
     named_once,
+    once,
     own_links,
     ranked,
     rejected,
@@ -166,6 +167,7 @@ def verified(
     pages = web.read_results(list(dict.fromkeys(item.url for item in items if item.url and fits(item, item.url))), seen)
     given = {item.name: item.url for item in items if item.documented and item.kind == "software" and item.url}
     linked(items, pages)
+    items = once(items)
     branches = {item.name: branch(given[item.name], item.name) for item in items if not item.url and item.name in given}
     for item in items:
         item.about = item.about or ("Programmcode" if item.name in branches else "")
@@ -178,7 +180,8 @@ def verified(
         list(dict.fromkeys(item.url for item in missing if item.url and item.url not in pages)), seen
     )
     linked(missing, pages)
-    candidates = [*(item for item in items if item.url), *(item for item in items if not item.url)]
+    # kinds that may name the same result share a batch
+    candidates = sorted(items, key=lambda item: (item.kind == "publications", not item.url))
     foreign = judged(candidates, pages, overview.title, material, about)
     items = [item for item in items if item not in foreign]
     for item in items:

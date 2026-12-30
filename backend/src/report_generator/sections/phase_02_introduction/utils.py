@@ -189,7 +189,14 @@ def rejected(items: list[Item], verdicts: dict[int, Verdict]) -> list[Item]:
             continue
         if item.kind != "publications":
             item.about = verdict.about.strip() or item.about
-        if item.kind in BUILT and JARGON.fullmatch(item.name) and not (item.url or item.about):
+        twin = items[verdict.same_as - 1] if 0 < verdict.same_as < number else None
+        kinds = {twin.kind, item.kind} if twin else set()
+        # two programs stay two results
+        if twin and twin not in dropped and kinds <= BUILT and kinds != {"software"}:
+            log.info("introduction: dropped result %r, the same as %r", item.name, twin.name)
+            twin.url, twin.about = twin.url or item.url, twin.about or item.about
+            dropped.append(item)
+        elif item.kind in BUILT and JARGON.fullmatch(item.name) and not (item.url or item.about):
             log.info("introduction: dropped result %r, nothing says what it is", item.name)
             dropped.append(item)
     return dropped
@@ -243,18 +250,31 @@ def unique(items: list[Item]) -> list[Item]:
         leading = {"publications": TITLE_WORDS, "prototypes": PROTOTYPE_WORDS}.get(item.kind)
         name = " ".join(item.name.split()[:leading]) if leading else item.name
         key = (item.kind, plain(name))
-        if key not in kept or (item.url and not kept[key].url):
-            item.documented = item.documented or key in kept and kept[key].documented
+        earlier = kept.setdefault(key, item)
+        earlier.documented = item.documented = earlier.documented or item.documented
+        if item.url and not earlier.url:
             kept[key] = item
-        else:
-            kept[key].documented = kept[key].documented or item.documented
     merged: list[Item] = []
     for item in kept.values():
         if same := next((it for it in merged if alike(it, item)), None):
             same.url, same.documented = same.url or item.url, same.documented or item.documented
+            same.name = max(same.name, item.name, key=len) if item.kind == "publications" else same.name
         else:
             merged.append(item)
     return merged
+
+
+def once(items: list[Item]) -> list[Item]:
+    """A dataset, software or prototype of one name once, unless each kind has a page of its own."""
+    kept: list[Item] = []
+    for item in items:
+        name = plain(bare(item.name))
+        twins = [it for it in items if it.kind != item.kind and {it.kind, item.kind} <= BUILT]
+        if not item.url and any(plain(bare(it.name)) == name and (it.url or it in kept) for it in twins):
+            log.info("introduction: dropped %s %r, listed as another kind", item.kind, item.name)
+        else:
+            kept.append(item)
+    return kept
 
 
 def funding_codes(facts: list[Fact]) -> list[str]:
@@ -298,7 +318,9 @@ def involved(page: str, overview: Overview) -> bool:
 
 
 def alike(one: Item, other: Item) -> bool:
-    """Whether one prototype's name holds the other's."""
+    """Whether one prototype's name holds the other's, or one paper is named by the start of its title only."""
+    if one.kind == other.kind == "publications":
+        return one.name.startswith(f"{other.name}:") or other.name.startswith(f"{one.name}:")
     first, second = plain(one.name), plain(other.name)
     return one.kind == other.kind == "prototypes" and bool(first and second) and (first in second or second in first)
 

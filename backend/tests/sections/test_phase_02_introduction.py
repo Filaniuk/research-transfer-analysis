@@ -113,6 +113,10 @@ def own(number: int) -> Verdict:
     return Verdict(number=number, own_page=True, by_others=False, reason="")
 
 
+def other_project(number: int) -> Verdict:
+    return Verdict(number=number, own_page=False, by_others=False, ours=False, reason="another project's")
+
+
 def test_a_technology_that_names_one_of_the_projects_results_is_dropped():
     step = Step(title="Testen", text="Test.", technologies=["VR-based simulation environment", "CARLA", "LiDAR"])
     material = plain(" ".join(step.technologies))
@@ -297,6 +301,72 @@ def test_the_documents_are_read_twice_and_both_readings_count(monkeypatch):
     assert sorted(it.name for it in found) == ["DARE Testchip", "DARE stärkt Europas Autonomie"]
 
 
+def test_results_without_a_page_are_judged_from_the_passage_that_names_them_and_stay_unless_not_the_projects(
+    monkeypatch,
+):
+    uploaded = Item(kind="publications", name="Hybrid Calibration of a Laser Scanner", year="2026", documented=True)
+    searched = Item(kind="publications", name="Unrelated Survey of Bridges", year="2026")
+    chip = Item(kind="prototypes", name="Vector Accelerator", year="2026")
+    material = f"{uploaded.name}. Project DARE on drug abuse: {searched.name}. DARE builds the {chip.name} chiplet."
+    tasks = judge(monkeypatch, [own(1), other_project(2), other_project(3)])
+
+    outputs = service.verified([uploaded, searched, chip], material, OVERVIEW)
+
+    assert [[item.name for item in output.items] for output in outputs] == [[uploaded.name], [chip.name]]
+    [task] = tasks
+    passage = f"— no page\n{material}"
+    assert f"1. prototypes: {chip.name} {passage}" in task
+    assert f"3. publications: {searched.name} {passage}" in task
+
+
+def test_a_result_links_only_to_a_readable_page_that_is_its_own(monkeypatch):
+    report, other, repo = "https://oa.tib.eu/report", "https://lab.example/news", "https://github.com/lab/habit"
+    gone, nuscenes, code = (
+        "https://lab.example/gone",
+        "https://nuscenes.org",
+        "https://github.com/lab/DeepUrban_TrajData",
+    )
+    items = [
+        Item(kind="datasets", name="DeepUrban", url=report, year="2024"),
+        Item(kind="datasets", name="BikeActions", url=report, year="2025"),
+        Item(kind="datasets", name="WayMoCo", url=other, year="2025"),
+        Item(kind="datasets", name="HABIT", url=repo, year="2025"),
+        Item(kind="software", name="HABIT", url=repo, year="2025"),
+        Item(kind="datasets", name="nuScenes", url=nuscenes, year="2024"),
+        Item(kind="prototypes", name="FUSE-Bike", url=gone, year="2025"),
+        Item(kind="software", name="DeepUrban TrajData", url=code + "&language=en", year="2024"),
+    ]
+    pages = {
+        report: "Schlussbericht: DeepUrban und BikeActions",
+        other: "Neuigkeiten aus dem Labor",
+        repo: "HABIT benchmark, code and data",
+        code: "Intelligent-Vehicles-Lab-HM/DeepUrban_TrajData: an extension of trajdata",
+    }
+    serve(monkeypatch, pages)
+    seen = {nuscenes: {"url": nuscenes, "title": "nuScenes", "content": "nuScenes by Motional"}}
+    tasks = judge(
+        monkeypatch,
+        [
+            own(1),
+            Verdict(number=2, own_page=True, by_others=True, reason="made by Motional"),
+            Verdict(number=3, own_page=False, by_others=False, reason="a list of projects"),
+        ],
+    )
+    material = "DeepUrban BikeActions WayMoCo HABIT nuScenes FUSE-Bike TrajData"
+
+    outputs = service.verified(items, material, ENDED, seen)
+
+    assert [(output.kind, [(item.name, item.url) for item in output.items]) for output in outputs] == [
+        ("datasets", [("DeepUrban", None), ("BikeActions", None), ("WayMoCo", None)]),
+        ("software", [("HABIT", repo), ("DeepUrban TrajData", None)]),
+        ("prototypes", [("FUSE-Bike", None)]),
+    ]
+    task = tasks[0]
+    assert "1. software: HABIT" in task
+    assert "2. datasets: nuScenes" in task
+    assert "DeepUrban und BikeActions" not in task
+
+
 def test_a_linked_result_is_described_as_its_page_shows_it(monkeypatch):
     page, other = "https://lab.example/deepurban", "https://lab.example/fuse"
     items = [
@@ -352,19 +422,37 @@ def test_a_failed_link_is_replaced_by_a_search_result_titled_like_the_result(mon
         bike: "BikeActions: An Open Platform. Bob Stone",
     }
     read = serve(monkeypatch, pages)
-    judge(monkeypatch, [own(1), own(2), own(3)])
+    judge(monkeypatch, [own(1), own(2), own(4)])
 
     outputs = service.verified(items, "DeepUrban BikeActions HABIT", ENDED, seen)
 
     assert [(output.kind, [(it.name, it.about, it.url) for it in output.items]) for output in outputs] == [
         ("publications", [("BikeActions: An Open Platform", "", bike)]),
-        (
-            "datasets",
-            [("DeepUrban", "Drohnendaten von Kreuzungen", page), ("BikeActions", "", None), ("HABIT", "", None)],
-        ),
+        ("datasets", [("DeepUrban", "Drohnendaten von Kreuzungen", page), ("BikeActions", "", None)]),
         ("software", [("HABIT", "", repo)]),
     ]
     assert sorted(read) == sorted([report, repo, bike, page])
+
+
+def test_a_result_whose_link_is_dead_is_searched_for_once_by_its_name(monkeypatch):
+    dead, home, paper = "https://git.example/sim", "https://sim.example/", "https://journal.example/paper"
+    title = "Coupling Local and Regional Models"
+    items = [
+        Item(kind="software", name="CrowdSim", url=dead, year="2025"),
+        Item(kind="publications", name=title, year="2025"),
+        Item(kind="datasets", name="Geplant", year="2025", planned=True),
+    ]
+    found = {home: {"title": "CrowdSim – Open Source", "content": "c"}, paper: {"title": title, "content": "c"}}
+    asked = []
+    serve(monkeypatch, {home: "CrowdSim simulates crowds", paper: title})
+    judge(monkeypatch, [own(1), own(3)])
+    monkeypatch.setattr(service.web, "gather", lambda queries, results: asked.append(queries) or found)
+
+    outputs = service.verified(items, f"CrowdSim {title} Geplant", OVERVIEW)
+
+    links = {item.name: item.url for output in outputs for item in output.items}
+    assert (links["CrowdSim"], links[title]) == (home, paper)
+    assert asked == [["CrowdSim software", title]]
 
 
 def test_the_projects_publication_lists_are_read_in_full_in_parts(monkeypatch):
@@ -746,6 +834,15 @@ def test_a_description_used_as_a_name_stays_whole_while_a_proper_name_loses_its_
     assert [it.name for it in prototypes.items] == ["prototype dashboard application", "HABIT"]
 
 
+def test_a_paper_named_in_quotes_or_by_the_start_of_its_title_counts_once():
+    names = ['"SatMap"', "PlanFormer: Unified Prediction and Planning", '"PlanFormer"', "SatMap: Maps as Prior"]
+    items = [Item(kind="publications", name=name, year="2026") for name in names]
+
+    [publications] = service.verified(items, " ".join(names), OVERVIEW)
+
+    assert [it.name for it in publications.items] == [names[3], names[1]]
+
+
 def test_a_made_up_title_the_project_itself_and_a_default_branch_are_no_results(monkeypatch):
     page = "https://ieee.example/1"
     items = [
@@ -848,6 +945,54 @@ def test_a_result_of_the_documents_only_loses_a_link_to_others_and_an_award_may_
         ("Knowledge Graph", None),
         ("Muster-Ideen-Award", None),
     ]
+
+
+def test_one_name_counts_once_unless_each_kind_has_a_page_of_its_own():
+    data, code = "https://zenodo.example/1", "https://github.com/lab/crackset"
+    items = [
+        Item(kind="datasets", name="Walk-the-Talk"),
+        Item(kind="software", name="Walk-the-Talk"),
+        Item(kind="datasets", name="CrackSet", url=data),
+        Item(kind="software", name="CrackSet", url=code),
+        Item(kind="publications", name="CrackSet"),
+    ]
+
+    assert [(it.kind, it.name) for it in phase_utils.once(items)] == [
+        ("datasets", "Walk-the-Talk"),
+        ("datasets", "CrackSet"),
+        ("software", "CrackSet"),
+        ("publications", "CrackSet"),
+    ]
+
+
+def test_a_foreign_tool_a_second_name_and_a_bare_abbreviation_are_no_results_and_short_names_are_explained(monkeypatch):
+    names = ["FastAPI", "Dashboard-Anwendung", "prototype user interface", "AVA", "LIE", "digitale Zwillinge"]
+    items = [Item(kind="prototypes", name=name, year="2025", documented=True) for name in names]
+    material = (
+        f"We built a Dashboard-Anwendung with FastAPI, a {names[2]}. The Slava set. The research vehicle AVA. LIE. "
+        "Wir entwickeln digitale Zwillinge"
+    )
+    fields = {"own_page": False, "by_others": False, "reason": ""}
+    tasks = judge(
+        monkeypatch,
+        [
+            Verdict(number=1, tool=True, **fields),
+            Verdict(number=2, **fields),
+            Verdict(number=3, same_as=2, about="Bedienoberfläche", **fields),
+            Verdict(number=4, about="Forschungsfahrzeug", **fields),
+            Verdict(number=5, **fields),
+            Verdict(number=6, general=True, about="Simulationsmodell", **fields),
+        ],
+    )
+
+    [prototypes] = service.verified(items, material, ENDED)
+
+    assert [(it.name, it.about) for it in prototypes.items] == [
+        ("Dashboard-Anwendung", "Bedienoberfläche"),
+        ("AVA", "Forschungsfahrzeug"),
+    ]
+    assert "4. prototypes: AVA — no page" in tasks[0]
+    assert {"tool", "general", "same_as", "about"} <= set(Verdict.model_json_schema()["required"])
 
 
 def test_a_result_is_linked_where_the_projects_own_page_links_it(monkeypatch):

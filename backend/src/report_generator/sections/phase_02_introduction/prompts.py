@@ -183,6 +183,9 @@ judged from that text and the project's description below alone:
   works on, uses or studies, e.g. 'digitale Zwillinge', 'Daten aus Kliniken' or 'Unfälle an Kreuzungen'. False for one
   thing it built, also without a name of its own, e.g. 'custom mount' or 'dashboard application', and for every
   publication.
+- same_as: compare each result with every earlier one below, also across languages: the number of the one that is the
+  very same thing under another name, e.g. 'prototype user interface' and 'dashboard application' of one system, or
+  'Knowledge Graph' and 'Ontologie + Wissensgraph'; 0 if there is none and for every publication.
 - about: for every kind but publications: what it is, 1 to 5 plain, correct German words with a noun and without its
   name, straight to the point, so a reader understands a short name such as 'AVA' at once, e.g. 'Forschungsfahrzeug'
   or 'Drohnendaten von Kreuzungen'; for software what the code does, for a dataset what data it holds. From its own
