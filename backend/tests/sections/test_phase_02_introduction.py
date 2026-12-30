@@ -375,13 +375,52 @@ def test_the_projects_publication_lists_are_read_in_full_in_parts(monkeypatch):
 
     monkeypatch.setattr(service.llm, "complete", complete)
 
-    found, lists = service.listed_publications(seen, "DARE")
+    found, _, lists = service.listed_publications(seen, "DARE")
 
     assert sorted(read) == sorted(lists) == [lab, listing]
     assert len(tasks) == 3
     assert [(item.kind, item.name, item.url, item.year) for item in found] == [
         ("publications", "SpaceDrive", "https://arxiv.org/pdf/2", "2026")
     ]
+
+
+def test_a_paper_on_a_team_members_page_counts_only_if_its_own_page_credits_the_project(monkeypatch):
+    home, tasks = "https://ada.example", []
+    read = serve(monkeypatch, {home: "My papers"})
+    notes = {
+        "Open Cores": "Funded by grant 031L0325A.",
+        "Vector Chiplets": "x" * 40_000 + " Supported by DARE.",
+        "Fusion Plasma": "We dare to solve it. Funded by grant 031L0999B.",
+        "Unreadable": "",
+    }
+    papers = [Paper(title=name, url=f"https://doi.example/{name}", year="2026") for name in notes]
+    monkeypatch.setattr(service.web, "html_page", lambda url: notes[url.rsplit("/", 1)[1]])
+    funding = Fact(topic="funding", value="BMFTR 2026", source=home, quote="Förderkennzeichen: 031L0325A, COVID-19")
+
+    def complete(messages, schema, **_):
+        tasks.append(messages[0]["content"])
+        return Listing(papers=papers)
+
+    monkeypatch.setattr(service.llm, "complete", complete)
+
+    codes = phase_utils.funding_codes([funding])
+    found, others, lists = service.listed_publications({}, "DARE", "DARE: open vector cores", [home], codes)
+
+    assert codes == ["031L0325A"]
+    assert (read, list(lists), [item.name for item in found]) == ([home], [home], ["Open Cores", "Vector Chiplets"])
+    assert "# The project\nDARE: open vector cores" in tasks[0]
+    searched = [Item(kind="publications", name=name) for name in ("fusion plasma", "Open Cores")]
+    assert phase_utils.tied(searched, "", OVERVIEW, others) == searched[1:]
+
+
+def test_an_arxiv_paper_is_read_in_full_for_its_funding_note(monkeypatch):
+    paper = Item(kind="publications", name="Open Cores", url="https://arxiv.org/abs/2602.11381")
+    monkeypatch.setattr(service.web, "html_page", lambda url: "Only the abstract")
+    monkeypatch.setattr(
+        service.web, "read_pdf", lambda url: "Funded by DARE" if url.endswith("/pdf/2602.11381") else ""
+    )
+
+    assert phase_utils.credited([paper], ["DARE"]) == [paper]
 
 
 def test_a_searched_result_whose_page_names_nobody_of_the_project_is_a_namesakes(monkeypatch):

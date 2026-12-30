@@ -5,6 +5,7 @@ from collections.abc import Sequence
 
 from report_generator.llm import web
 from report_generator.llm.utils import SCHEME, host
+from report_generator.sections.phase_00_profile.schemas import Fact
 from report_generator.sections.phase_01_overview.schemas import Overview
 from report_generator.sections.phase_02_introduction.schemas import (
     KINDS,
@@ -21,6 +22,7 @@ from report_generator.sections.utils import (
     NOTHING,
     address,
     ascii_folded,
+    in_parallel,
     name_pattern,
     plain,
     proper,
@@ -31,12 +33,14 @@ from report_generator.sections.utils import (
 log = logging.getLogger(__name__)
 
 YEAR = re.compile(r"\d{4}")
+CODE = re.compile(r"\b(?=\w*[A-Z])(?=(?:\w*\d){4})\w{7,}\b")
 HARDWARE = re.compile(r"\b(?:[CGT]PUs?|RTX|GTX)\b", re.IGNORECASE)
 CITATION = re.compile(r"\s*\[?https?://[^\s\]]+\]?")
 MAX_TECHNOLOGIES, MAX_ITEMS, MAX_NAME_WORDS, MAX_BARE_WORDS = 4, 12, 5, 3
 LINKED = ("datasets", "software")
 BUILT = {*LINKED, "prototypes"}
 ADJECTIVE = re.compile(r"-[a-zäöü]\w*$")
+FUNDED = ("funding", "coordinator", "partners", "team")
 TITLE_WORDS, PROTOTYPE_WORDS, PASSAGE_CHARS, EXCERPT_CHARS = 8, 2, 1500, 1500
 DEFAULT_BRANCH = re.compile(r"main|master|develop", re.IGNORECASE)
 NOTE = re.compile(r"\s*\([^()]*\)$")
@@ -221,6 +225,34 @@ def unique(items: list[Item]) -> list[Item]:
         else:
             merged.append(item)
     return merged
+
+
+def funding_codes(facts: list[Fact]) -> list[str]:
+    """The funding codes of the project and its parts, e.g. '031L0325A'."""
+    texts = [f"{fact.value} {fact.quote}" for fact in facts if fact.topic in FUNDED]
+    return list(dict.fromkeys(CODE.findall(" ".join(texts))))
+
+
+def credited(items: list[Item], marks: list[str]) -> list[Item]:
+    """The publications whose own page names the project or its funding code."""
+    texts = in_parallel(lambda item: whole_paper(address(item.url) or ""), items, web.PARALLEL_READS)
+    kept = [item for item, text in zip(items, texts) if credits(text, marks)]
+    for item in items:
+        if item not in kept:
+            log.info("introduction: left out %r of a team member, its page does not credit the project", item.name)
+    return kept
+
+
+def whole_paper(url: str) -> str:
+    """The text of a paper's page; from arXiv the paper itself, its page shows only the abstract."""
+    if host(url) == "arxiv.org":
+        return web.read_pdf(url.replace("/abs/", "/pdf/"))
+    return web.html_page(url) if url else ""
+
+
+def credits(text: str, marks: list[str]) -> bool:
+    """Whether the text writes the project's name or one of its funding codes."""
+    return any(re.search(rf"(?<!\w){re.escape(mark)}(?!\w)", text) for mark in marks if mark)
 
 
 def involved(page: str, overview: Overview) -> bool:

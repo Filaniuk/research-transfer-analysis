@@ -1,5 +1,6 @@
 import logging
 import re
+from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 
 from report_generator.context.schemas import Context
@@ -23,10 +24,12 @@ from report_generator.sections.phase_02_introduction.schemas import (
 from report_generator.sections.phase_02_introduction.utils import (
     candidate,
     completed,
+    credited,
     evidenced,
     excerpt,
     first,
     fits,
+    funding_codes,
     grouped,
     linked,
     named_once,
@@ -60,8 +63,9 @@ TOPIC = (
 )
 INTRODUCTION_SEARCHES, OUTPUTS_SEARCHES, OUTPUTS_ROUNDS, RESULTS_PER_SEARCH = 10, 20, 4, 8
 CHECK_BATCH, CHECK_ROUNDS, MAX_READ = 15, 2, 20
-MAX_BENEFITS, MAX_LISTS, LIST_CHARS, OWNED_READINGS = 4, 4, 8000, 2
-LISTS = re.compile(r"/publi(?:cations?|kationen)", re.IGNORECASE)
+MAX_BENEFITS, MAX_LISTS, MAX_HOMES, LIST_CHARS, OWNED_READINGS = 4, 4, 8, 8000, 2
+# '/publication/4151_Title' is one paper, no list
+LISTS = re.compile(r"/publi(?:cations?|kationen)(?!/\d)", re.IGNORECASE)
 
 
 def build(context: Context, report: Report) -> Introduction:
@@ -105,9 +109,10 @@ def build(context: Context, report: Report) -> Introduction:
     about = (
         f"{overview.title}: {overview.subtitle}, duration {overview.period or 'unknown'}\n{described(profile.concept)}"
     )
-    found, lists = listed_publications(everything, overview.title)
-    everything |= {url: {**everything[url], "content": text} for url, text in lists.items()}
-    searched = tied([item for results, _ in found_outputs for item in results.items], budgeted, overview)
+    homes = [person.page for person in [*overview.leads, *overview.researchers] if person.page]
+    found, others, lists = listed_publications(everything, overview.title, about, homes, funding_codes(profile.facts))
+    everything |= {url: {"title": "", **everything.get(url, {}), "content": text} for url, text in lists.items()}
+    searched = tied([item for results, _ in found_outputs for item in results.items], budgeted, overview, others)
     items = [*owned.result(), *searched, *found]
     introduction.outputs = verified(items, "\n".join([material, *lists.values()]), overview, everything, about)
     return tidy(introduction, material, overview.title)
@@ -152,21 +157,28 @@ def verified(
     return grouped(evidenced(items, material, period[3:7] if period else None, overview.title))
 
 
-def listed_publications(seen: dict[str, dict], title: str) -> tuple[list[Item], dict[str, str]]:
-    """The project's publications from the publication lists that name it."""
+def listed_publications(
+    seen: dict[str, dict], title: str, about: str = "", homes: Sequence[str] = (), codes: Sequence[str] = ()
+) -> tuple[list[Item], list[Item], dict[str, str]]:
+    """The project's publications from the lists that name it and its team's pages, and the team's other papers."""
     found = [url for url in seen if LISTS.search(url)]
     urls = [url for url in found if title.casefold() in f"{url} {seen[url].get('content', '')}".casefold()][:MAX_LISTS]
-    lists = web.read_results(urls, seen)
+    lists = web.read_results(list(dict.fromkeys([*urls, *homes[:MAX_HOMES]])), seen)
     parts = [(url, part) for url, text in lists.items() for part in pieces(text, LIST_CHARS)]
-    with ThreadPoolExecutor(len(parts) or 1) as pool:
-        found = [paper for papers in pool.map(lambda part: papers_on(*part, title), parts) for paper in papers]
-    log.info("introduction: %d publications on the lists %s", len(found), list(lists))
-    return [Item(kind="publications", name=it.title, url=it.url, year=it.year) for it in found], lists
+    papers = in_parallel(lambda part: papers_on(*part, title, about), parts)
+    marked, personal = [], []
+    for (url, _), listed in zip(parts, papers):
+        (marked if url in urls else personal).extend(
+            Item(kind="publications", name=it.title, url=it.url, year=it.year) for it in listed
+        )
+    log.info("introduction: %d publications on the lists %s", len(marked) + len(personal), list(lists))
+    ours = credited(personal, [title, *codes])
+    return marked + ours, [item for item in personal if item not in ours], lists
 
 
-def papers_on(url: str, text: str, title: str) -> list[Paper]:
+def papers_on(url: str, text: str, title: str, about: str) -> list[Paper]:
     """The project's publications on one part of a list; none if the call fails."""
-    task = prompts.LISTS_TASK.format(title=title, pages=f"# {url}\n{text}")
+    task = prompts.LISTS_TASK.format(title=title, project=about or title, pages=f"[{url}]\n{text}")
     listing = llm.attempt(task, Listing, f"introduction: part of the publication list {url} not read")
     return listing.papers if listing else []
 

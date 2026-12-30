@@ -131,10 +131,15 @@ LISTS_TASK = """A part of a publication list that may hold publications of the p
 
 - papers: every publication of this project in it, one entry each, in the order of the list; there may be many, list
   all of them. On a list of the project itself every entry; on a list of an institution only the entries it marks as
-  belonging to this project. Never the publications of another project or field that only shares its name, e.g. a
-  transport study on the list of a namesake project. title: the full title exactly as written; url: the link given with it to the paper
+  belonging to this project; on a person's page every entry published during the project's duration, as a later check
+  of each paper decides whether it belongs to the project. Never the publications of another project or field that
+  only shares its name, e.g. a transport study on the list of a namesake project. title: the full title exactly as written; url: the link given with it to the paper
   itself (publisher, DOI, arXiv or PDF), exactly as written, or none; year: the year given with it.
 
+# The project
+{project}
+
+# The list
 {pages}"""
 
 CHECK_TASK = """Results of the project "{title}", collected from its documents and the web: for each, the passage of the
