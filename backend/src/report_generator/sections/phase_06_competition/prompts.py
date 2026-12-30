@@ -149,7 +149,9 @@ CHECKS = """- checks: one answer per question below, in its order, each judged o
   offer does by itself, to a goal, plan or future work not done yet, to the capability for a wholly different kind of
   object, e.g. machines instead of buildings, to another product or service of {name}, to what a customer or partner
   did instead of the offer, to another company's product, e.g. in a comparison or list of tools, and to a general
-  statement about a technology, standard or market. No quote, no yes; never guess."""
+  statement about a technology, standard or market. Read on its own, the quote must say that the offer does what the
+  question asks: say no where it only names the same subject or says the opposite, e.g. that smoke stays where it is
+  does not show that its movement is computed, or speaks of synthetic data where real data is asked. No quote, no yes; never guess."""
 
 PROFILE_TASK = """Research the company "{name}" ({url}) for a German transfer report read by a general audience. Every
 search names "{name}", never only 'site:' and an address: its company facts and what it offers, e.g. its about and
@@ -272,6 +274,11 @@ For a German transfer report.
 
 # Texts from the website of {name}
 {texts}"""
+
+QUOTES_AGAIN = """You said yes to the questions {numbers}, but gave no quote, one that is not in the material above or the
+quote of another question. Answer these questions again, by their numbers: quote the one sentence or phrase that shows
+this capability, a different one for each, copied character by character from the material above, no word added,
+changed, joined or left out. If nothing there shows it, offered is false."""
 
 PLAN_TASK = """Plan the reading of the website of "{name}", to find out whether it offers each feature below.
 Think about which of its pages would name each feature: product, solution, feature, service, use-case, pricing,

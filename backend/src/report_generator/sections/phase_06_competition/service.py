@@ -19,7 +19,6 @@ from report_generator.sections.phase_06_competition.schemas import (
     Competitor,
     Description,
     Feature,
-    Finding,
     Findings,
     Lead,
     Market,
@@ -284,8 +283,7 @@ def evidence(
     """Reads the competitor's pages and checks every feature against them."""
     urls = planned(competitor, features, listed)
     read = [Source(text[:PAGE_CHARS], url) for url, text in web.extract_pages(urls).items()]
-    findings = assessed(competitor.name, offer, features, read) if read else []
-    checks = settled(located(findings, read, len(features)))
+    checks = assessed(competitor.name, offer, features, read) if read else []
     counts = (len(checks), len(features), len(read))
     log.info("competition: %r: %d of %d features clear after %d pages", competitor.name, *counts)
     return checks, read
@@ -306,7 +304,7 @@ def planned(competitor: Competitor, features: list[Feature], listed: list[str]) 
     return list(dict.fromkeys([competitor.url, *urls]))[:MAX_PAGES]
 
 
-def assessed(name: str, offer: str, features: list[Feature], batch: list[Source]) -> list[Finding]:
+def assessed(name: str, offer: str, features: list[Feature], batch: list[Source]) -> list[Check]:
     """What the texts show about the features of the offer."""
     task = prompts.EVIDENCE_TASK.format(
         name=name,
@@ -314,7 +312,30 @@ def assessed(name: str, offer: str, features: list[Feature], batch: list[Source]
         features=questions(features, name),
         texts=joined(batch),
     )
-    return llm.complete([{"role": "user", "content": task}], Findings, temperature=TEMPERATURE).checks
+    return proved(task, batch, features)
+
+
+def proved(task: str, sources: list[Source], features: list[Feature]) -> list[Check]:
+    """The features the sources show; asks once more where a yes has no quote of its own."""
+    messages = [{"role": "user", "content": task}]
+    failure = f"competition: {len(sources)} texts not checked"
+    reply = llm.attempt(messages, Findings, failure, temperature=CHECK_TEMPERATURE)
+    if reply is None:
+        return []
+    checks = settled(located(reply.checks, sources, features))
+    claimed = {it.feature for it in reply.checks if it.offered and 1 <= it.feature <= len(features)}
+    missing = sorted(claimed - {check.feature for check in checks})
+    if not missing:
+        return checks
+    again = prompts.QUOTES_AGAIN.format(numbers=", ".join(map(str, missing)))
+    messages += [{"role": "assistant", "content": reply.model_dump_json()}, {"role": "user", "content": again}]
+    failure = f"competition: {len(missing)} missing quotes not asked again"
+    reply = llm.attempt(messages, Findings, failure, temperature=CHECK_TEMPERATURE)
+    if reply is None:
+        return checks
+    found = located([it for it in reply.checks if it.feature in missing], sources, features)
+    log.info("competition: asked again for %d missing quotes, %d found", len(missing), len(found))
+    return settled([*checks, *found])
 
 
 def standing(context: Context, report: Report, features: list[Feature], asset: str) -> list[Check]:
@@ -334,11 +355,8 @@ def standing(context: Context, report: Report, features: list[Feature], asset: s
     ]
     with ThreadPoolExecutor(1) as pool:
         online = pool.submit(project_pages, report, features, asset) if features else None
-        replies = in_parallel(
-            lambda task: llm.complete([{"role": "user", "content": task}], Findings, temperature=TEMPERATURE).checks,
-            tasks,
-        )
-    found = [check for batch, findings in zip(parts, replies) for check in located(findings, batch, len(features))]
+        replies = in_parallel(lambda pair: proved(pair[0], pair[1], features), list(zip(tasks, parts)))
+    found = [check for checks in replies for check in checks]
     return settled([*found, *(online.result() if online else [])])
 
 
@@ -351,12 +369,14 @@ def project_pages(report: Report, features: list[Feature], asset: str) -> list[C
         features=questions(features, "the project"),
     )
     try:
-        findings, seen = web.research(task, Findings, PROJECT_SEARCHES, RESULTS_PER_SEARCH)
+        findings, seen = web.research(
+            task, Findings, PROJECT_SEARCHES, RESULTS_PER_SEARCH, temperature=CHECK_TEMPERATURE
+        )
     except (*llm.FAILED, ValidationError) as error:
         log.warning("competition: the project's web pages not read (%r)", error)
         return []
     sources = [Source(f"{hit.get('title', '')}\n{hit['content']}", url) for url, hit in seen.items()]
-    return located(findings.checks, sources, len(features))
+    return located(findings.checks, sources, features)
 
 
 def tidy(section: Competition, title: str) -> Competition:

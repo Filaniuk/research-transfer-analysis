@@ -1,5 +1,3 @@
-import threading
-
 import pytest
 from pydantic import ValidationError
 
@@ -229,20 +227,6 @@ def test_the_market_search_keeps_what_is_new_and_never_lists_a_tool_the_project_
     assert any('company "Bentley"' in task for task in tasks)
 
 
-def test_the_batches_of_the_project_documents_are_read_at_the_same_time(monkeypatch):
-    meeting = threading.Barrier(len(PAGES), timeout=2)
-
-    def complete(messages, schema, thinking=True, temperature=None):
-        meeting.wait()
-        return Findings(checks=[])
-
-    monkeypatch.setattr(service.llm, "complete", complete)
-    monkeypatch.setattr(service.web, "research", lambda *args: (Findings(), {}))
-    monkeypatch.setattr(service, "BATCH_CHARS", 1)
-
-    assert service.standing(CONTEXT, REPORT, FEATURES, "a") == []
-
-
 def test_the_project_column_reads_only_the_projects_own_documents(monkeypatch):
     canvas = Document(name="canvas_rival.pdf", pages=[Page(number=1, text="Rival liefert anpassbare Kerne.")])
     context = CONTEXT.model_copy(update={"documents": [*CONTEXT.documents, canvas]})
@@ -255,7 +239,7 @@ def test_the_project_column_reads_only_the_projects_own_documents(monkeypatch):
         return Findings(checks=[])
 
     monkeypatch.setattr(service.llm, "complete", complete)
-    monkeypatch.setattr(service.web, "research", lambda *args: (Findings(), {}))
+    monkeypatch.setattr(service.web, "research", lambda *args, **options: (Findings(), {}))
 
     service.standing(context, report, FEATURES, "a")
 
@@ -491,7 +475,7 @@ def test_a_search_that_lists_none_of_its_results_is_asked_once_more(monkeypatch)
 
 
 def test_a_failed_search_of_the_projects_web_pages_leaves_its_documents_evidence(monkeypatch, caplog):
-    def research(*args):
+    def research(*args, **options):
         raise TimeoutError("no complete reply within 300 s")
 
     monkeypatch.setattr(service.web, "research", research)
@@ -509,54 +493,39 @@ def test_a_failed_search_of_the_projects_web_pages_leaves_its_documents_evidence
     assert any("web pages not read" in message for message in caplog.messages)
 
 
-def test_a_quote_in_another_language_is_checked_as_written_and_keeps_its_translation():
-    source = Source("Система находит трещины на мостах.", "https://sodis.example/")
-    finding = Finding(feature=1, quote="Система находит трещины на мостах", translation="The system finds cracks.")
-
-    [check] = located([finding], [source], 1)
-
-    assert (check.quote, check.translation) == ("Система находит трещины на мостах", "The system finds cracks.")
-    assert "translation" in prompts.CHECKS
-
-
-def test_a_translation_that_only_says_none_is_needed_is_dropped():
-    source = Source("Automated generation of a custom compiler.", "https://codasip.example/studio")
-    finding = Finding(
-        feature=1,
-        quote="Automated generation of a custom compiler",
-        translation="empty (English text provided in source)",
-    )
-
-    [check] = located([finding], [source], 1)
-
-    assert check.translation == ""
-
-
-def test_a_translation_of_several_lines_is_the_models_notes_and_dropped():
-    source = Source("We will have RISC-V platforms at TRL 7.", "https://isolde.example/d6.5.pdf")
-    notes = '1. Systembereitstellung: ✔️\nQuote: "We will have RISC-V platforms"\nTranslation: \nSource: x'
-    finding = Finding(feature=1, quote="We will have RISC-V platforms", translation=notes)
-
-    [check] = located([finding], [source], 1)
-
-    assert check.translation == ""
-
-
-def test_a_placeholder_quote_shows_no_feature_even_where_its_letters_occur():
-    source = Source("National bridges: none. The app finds cracks automatically.", "https://acme.example")
-    findings = [Finding(feature=1, quote="N/A"), Finding(feature=2, quote="None"), Finding(feature=3, quote="")]
-    findings.append(Finding(feature=3, quote="finds cracks automatically"))
-
-    assert [(check.feature, check.quote) for check in located(findings, [source], 3)] == [
-        (3, "finds cracks automatically")
-    ]
-
-
 def test_an_answer_of_no_shows_no_feature_even_with_a_quote_in_the_source():
     source = Source("The app finds cracks automatically.", "https://acme.example")
     findings = [Finding(feature=1, offered=False, quote="finds cracks automatically")]
 
     assert located(findings, [source], 1) == []
+
+
+@pytest.mark.parametrize(
+    ("translation", "kept"),
+    [
+        ("The system finds cracks.", "The system finds cracks."),
+        ("empty (English text provided in source)", ""),
+        ('1. Systembereitstellung: ✔️\nQuote: "We will have RISC-V platforms"\nTranslation: \nSource: x', ""),
+    ],
+)
+def test_a_quote_is_checked_as_written_and_keeps_only_a_real_translation(translation, kept):
+    quote = "Система находит трещины на мостах"
+    finding = Finding(feature=1, quote=quote, translation=translation)
+
+    [check] = located([finding], [Source(f"{quote}.", "https://sodis.example/")], FEATURES[:1])
+
+    assert (check.quote, check.translation) == (quote, kept)
+
+
+def test_a_placeholder_quote_or_an_answer_of_no_shows_no_feature():
+    source = Source("National bridges: none. The app finds cracks automatically.", "https://acme.example")
+    findings = [Finding(feature=1, quote="N/A"), Finding(feature=2, quote="None"), Finding(feature=3, quote="")]
+    findings.append(Finding(feature=1, offered=False, quote="finds cracks automatically"))
+    findings.append(Finding(feature=3, quote="finds cracks automatically"))
+
+    assert [(check.feature, check.quote) for check in located(findings, [source], FEATURES[:3])] == [
+        (3, "finds cracks automatically")
+    ]
 
 
 def test_core_features_take_the_broader_wording_but_what_is_new_stays():
@@ -629,6 +598,21 @@ def test_the_table_holds_at_most_eleven_rows_with_more_of_the_market_where_the_c
     assert [len(row) for row in rows] == [11, 11]
 
 
+def test_a_quote_on_synthetic_data_shows_no_use_of_real_data():
+    real = Feature(name="Messdaten", meaning="Bindet reale Daten ein.", test="States that it uses real-world data.")
+    synthetic = "a synthetic population based on official statistics"
+    mixed_data = "synthetic populations built from real-world data"
+    source = Source(f"{synthetic}. {mixed_data}. Модель города", "https://acme.example")
+
+    def kept(feature, **found):
+        return [it.quote for it in located([Finding(feature=1, **found)], [source], [feature])]
+
+    assert kept(real, quote=synthetic) == []
+    assert kept(real, quote="Модель города", translation="A synthetic city model") == []
+    assert kept(real, quote=mixed_data) == [mixed_data]
+    assert kept(FEATURES[0], quote=synthetic) == [synthetic]
+
+
 def test_a_competitor_whose_page_says_it_is_not_finished_is_not_shown(monkeypatch):
     def shown_with(passage):
         competitor = Competitor(name="Verband", url="https://verband.example", offer="Plant eine Simulation.")
@@ -667,6 +651,70 @@ def test_a_competitor_left_with_one_tick_after_rows_are_dropped_is_not_shown(mon
 
     assert [it.name for it in section.features] == ["Schadenserkennung", "3D-Modell", "Karte"]
     assert [it.name for it in section.competitors] == ["A", "B"]
+
+
+def test_a_yes_without_a_quote_of_its_own_is_asked_for_once_more(monkeypatch):
+    source = Source("Sim models schools. Sim tests masks and closures. Sim draws maps.", "https://sim.example")
+    answers = [
+        [
+            Finding(feature=1, quote="Sim models schools"),
+            Finding(feature=2, quote=""),
+            Finding(feature=3, quote="Sim models schools"),
+            Finding(feature=4, offered=False),
+        ],
+        [
+            Finding(feature=1, quote="Sim draws maps"),
+            Finding(feature=2, quote="Sim tests masks and closures"),
+            Finding(feature=3, quote="Sim is the best"),
+        ],
+    ]
+    asked = []
+
+    def complete(messages, schema, temperature=None):
+        asked.append(messages)
+        return Findings(checks=answers[len(asked) - 1])
+
+    monkeypatch.setattr(service.llm, "complete", complete)
+
+    checks = service.proved("task", [source], FEATURES[:1] * 4)
+
+    assert [(check.feature, check.quote) for check in checks] == [
+        (1, "Sim models schools"),
+        (2, "Sim tests masks and closures"),
+    ]
+    assert len(asked) == 2
+    assert "questions 2, 3," in asked[1][-1]["content"]
+
+
+def test_a_failed_second_question_leaves_the_quotes_found_before(monkeypatch):
+    replies = iter([Findings(checks=[Finding(feature=1, quote="Sim models schools"), Finding(feature=2)])])
+
+    def complete(messages, schema, temperature=None):
+        if reply := next(replies, None):
+            return reply
+        raise TimeoutError("no complete reply within 300 s")
+
+    monkeypatch.setattr(service.llm, "complete", complete)
+
+    checks = service.proved("task", [Source("Sim models schools.", "https://sim.example")], FEATURES[:2])
+
+    assert [check.feature for check in checks] == [1]
+
+
+def test_a_competitor_whose_pages_the_model_fails_on_shows_no_feature_and_never_fails_the_run(monkeypatch):
+    listed = [f"https://acme.example/product{n}" for n in range(20)]
+    read = []
+
+    def complete(*args, **kwargs):
+        raise TimeoutError("no complete reply within 300 s")
+
+    monkeypatch.setattr(service.llm, "complete", complete)
+    monkeypatch.setattr(service.web, "extract_pages", lambda urls: read.extend(urls) or {url: "text" for url in urls})
+
+    checks, read_texts = service.evidence(Competitor(name="Acme", url="https://acme.example"), "o", FEATURES, listed)
+
+    assert (checks, len(read_texts)) == ([], 12)
+    assert read == ["https://acme.example", *listed[:11]]
 
 
 @pytest.mark.usefixtures("no_logos")

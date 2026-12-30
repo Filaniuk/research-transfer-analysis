@@ -65,6 +65,8 @@ SHARED_SITES = (
     "nature.com",
     "mdpi.com",
 )
+REAL = re.compile(r"\b(?:real|reale[nmrs]?|echte[nmrs]?|measured|gemessene[nmrs]?)\b", re.IGNORECASE)
+SYNTHETIC = re.compile(r"\b(?:synthetic|synthetisch|fictitious|fiktiv)", re.IGNORECASE)
 KINDS = ("asset", "market")
 FLAGS = Path(__file__).parents[2] / "rendering" / "flags"
 
@@ -264,6 +266,7 @@ def confirmed(competitor: Competitor, results: dict[str, dict]) -> bool:
 
 
 def joined(batch: list[Source]) -> str:
+    """The sources as one text, each under its address."""
     return "\n\n".join(f"[{source.url}]\n{source.text}" for source in batch)
 
 
@@ -322,7 +325,14 @@ def own_pages(competitor: Competitor, seen: dict[str, dict]) -> list[str]:
     return list(dict.fromkeys([competitor.url, *found]))[:MAX_PAGES]
 
 
-def located(findings: list[Finding], sources: list[Source], features: int) -> list[Check]:
+def invented(finding: Finding, feature: Feature) -> bool:
+    """Whether the quote speaks of synthetic data only where the feature asks for real data."""
+    quote = f"{finding.quote} {finding.translation}"
+    asked = REAL.search(f"{feature.meaning} {feature.test}")
+    return bool(asked and SYNTHETIC.search(quote) and not REAL.search(quote))
+
+
+def located(findings: list[Finding], sources: list[Source], features: list[Feature]) -> list[Check]:
     """Each finding with the first source that quotes it; the others are dropped."""
     texts = [plain(source.text) for source in sources]
     bodies = [plain(source.body) for source in sources]
@@ -332,8 +342,11 @@ def located(findings: list[Finding], sources: list[Source], features: int) -> li
             log.info("competition: dropped finding on feature %d, %r is too short", finding.feature, finding.quote)
             continue
         source = holder(plain(finding.quote), sources, texts, bodies)
-        if source is None or not 1 <= finding.feature <= features:
+        if source is None or not 1 <= finding.feature <= len(features):
             log.info("competition: dropped finding on feature %d, %r is in no source", finding.feature, finding.quote)
+            continue
+        if invented(finding, features[finding.feature - 1]):
+            log.info("competition: dropped finding on feature %d, %r is no real data", finding.feature, finding.quote)
             continue
         kept.append(
             Check(
