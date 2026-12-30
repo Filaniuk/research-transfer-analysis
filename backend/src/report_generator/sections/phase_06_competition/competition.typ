@@ -66,8 +66,10 @@
   }
   v(0.35em)
   it.offer
-  v(0.35em)
-  [#label(text-labels.customers) #h(0.3em) #it.customers]
+  if it.customers != "" {
+    v(0.35em)
+    [#label(text-labels.customers) #h(0.3em) #it.customers]
+  }
 })
 
 // Region title with its flag; never alone at the foot of a page

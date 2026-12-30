@@ -158,8 +158,8 @@ search names "{name}", never only 'site:' and an address: its company facts and 
 product pages.
 
 Report only facts the search results state about the company behind {url}, never about another company with a
-similar name, and never your own knowledge; never judge or rate it. Leave a field empty, or 0, if no result states
-it.
+similar name, and never your own knowledge; never judge or rate it. If no result states a field, leave a text field
+empty and set a number to 0; never write '0', 'unbekannt' or 'keine Angabe' into a text field.
 
 - site: the home page of its own website, exactly as found; never a news site, shop, directory or reseller, also when
   {url} is one.

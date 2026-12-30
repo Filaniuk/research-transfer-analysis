@@ -26,8 +26,10 @@ from report_generator.sections.phase_06_competition.schemas import (
     Finding,
     Findings,
     Market,
+    MarketFeatures,
     Offered,
     Overlaps,
+    Plan,
     Profile,
     Rivals,
     Scouted,
@@ -77,6 +79,9 @@ BENTLEY_SITE += [f"https://www.bentley.com/page{n}" for n in range(12)]
 FRAUNHOFER = "https://www.iis.fraunhofer.de/bruecken"
 
 
+NIPPON = "https://www.nippon-inspect.jp/"
+
+
 RECONSTRUCT = "https://reconstructinc.com/"
 
 
@@ -86,8 +91,11 @@ NEWS = "https://news.example/inspection"
 HM = "https://www.hm.edu/ainspect2twin"
 
 
+INVENTED = "https://invented.example"
+
+
 SEEN = {
-    BENTLEY: {"title": "iTwin", "content": "Software for bridges. Founded in 1984."},
+    BENTLEY: {"title": "iTwin", "content": "Software for bridges. Founded in 1984. Based in Exton, Pennsylvania."},
     FRAUNHOFER: {"title": "Fraunhofer IIS", "content": "Research on bridges."},
     RECONSTRUCT: {"title": "Reconstruct", "content": "Reality mapping."},
     NEWS: {"title": "Inspection news", "content": "Bentley offers automatic damage reports."},
@@ -99,6 +107,8 @@ PROFILES = {
     "Bentley": Profile(
         headquarters="Exton, USA",
         founded=1984,
+        founded_quote="Founded in 1984.",
+        country_quote="Based in Exton, Pennsylvania",
         business_model="Abo",
         offer="Entwickelt Software für Bauwerke.",
         customers="Betreiber",
@@ -113,6 +123,44 @@ PROFILES = {
 }
 
 
+PROFILE_RESULTS = {"Nippon Inspect": {NIPPON: {"title": "Nippon Inspect", "content": "Bridge inspection in Japan."}}}
+
+
+OFFERS = {name: profile.offer for name, profile in PROFILES.items()} | {"the project": "Bauwerkszwilling: p s"}
+
+
+OWN_PAGES = {
+    BENTLEY: "iTwin plans drone flights automatically.",
+    BENTLEY_FEATURES: "iTwin builds a 3D model of every bridge.\niTwin finds cracks in photos automatically.",
+    FRAUNHOFER: "Automatic crack detection for bridges. Our scanner builds 3D models of bridges. An app shows them.",
+    NIPPON: "Nippon Inspect app.",
+}
+
+
+PROJECT_SITE = "https://ainspect2twin.example/technology"
+
+
+PAGE_FINDINGS = {
+    "Bentley": [
+        Finding(feature=4, quote="plans drone flights automatically"),
+        Finding(feature=3, quote="Plans drone flights automatically."),
+        Finding(feature=2, quote="builds a 3D model\nof every bridge"),
+        Finding(feature=1, quote="detects cracks with AI"),
+        Finding(feature=1, quote="finds cracks in photos automatically"),
+        Finding(feature=9, quote="iTwin"),
+    ],
+    "Fraunhofer": [
+        Finding(feature=1, quote="automatic crack detection"),
+        Finding(feature=2, quote="builds 3D models"),
+        Finding(feature=4, quote="An app shows them"),
+    ],
+    "Nippon Inspect": [Finding(feature=4, quote="Nippon Inspect app")],
+}
+
+
+PLAN = Plan(urls=[BENTLEY_FEATURES, "https://www.bentley.com/invented"])
+
+
 FEATURES = [
     Feature(name="Schadenserkennung", meaning="Findet Schäden selbst."),
     Feature(name="3D-Modell", meaning="Zeigt das Bauwerk in 3D."),
@@ -124,6 +172,19 @@ CAPABILITIES = {"Fraunhofer": ["Risserkennung"], "Bentley": ["Drohnenflug", "3D-
 
 
 CAPABILITIES["Nippon Inspect"] = ["Prüf-App"]
+
+
+LISTS = "1. Bentley: Drohnenflug; 3D-Modell\n2. Fraunhofer: Risserkennung\n3. Nippon Inspect: Prüf-App\n4. Reconstruct: none"
+
+
+MARKET_FEATURES = MarketFeatures(
+    features=[
+        Offered(name="Mobile App", meaning="App fürs Handy.", offered_by=[1]),
+        Offered(name="Prüfbericht", meaning="Erstellt den Bericht.", offered_by=[1, 3]),
+        Offered(name="Drohnenflug", meaning="Plant Flüge.", offered_by=[9]),
+        Offered(name="schadenserkennung", meaning="Doppelt.", offered_by=[1, 2, 3]),
+    ]
+)
 
 
 PAPER = "Cracks are found automatically in every photo within seconds."
@@ -231,6 +292,154 @@ def test_the_market_search_keeps_what_is_new_and_never_lists_a_tool_the_project_
     assert "never competitors AInspect2Twin, Hochschule München, Reconstruct, Pix4D, Drohnen" in market
     assert not any('company "Reconstruct"' in task for task in tasks)
     assert any('company "Bentley"' in task for task in tasks)
+
+
+@pytest.mark.usefixtures("no_logos")
+def test_competition_reads_product_pages_once_and_keeps_only_verbatim_evidence_grouped_by_the_project(monkeypatch):
+    profiled, read, mapped, plans, project_reads, project_searches = [], [], [], [], [], []
+
+    def research(task, schema, max_searches, results, temperature=None):
+        assert results == service.RESULTS_PER_SEARCH > 5
+        finding = {Market: service.TEMPERATURE, Scouted: service.TEMPERATURE, Findings: service.CHECK_TEMPERATURE}
+        assert temperature == finding.get(schema)
+        if schema is Scouted:
+            return Scouted(), {}
+        if schema is Findings:
+            assert max_searches == service.PROJECT_SEARCHES == 12
+            assert "its own\nweb pages" in task
+            assert (
+                "the pages show that the project itself has that capability\n  with this offer: Bauwerkszwilling: p s"
+                in task
+            )
+            project_searches.append(task)
+            seen = {PROJECT_SITE: {"title": "AInspect2Twin", "content": "AInspect2Twin builds 3D twins of bridges."}}
+            return Findings(checks=[Finding(feature=2, quote="builds 3D twins of bridges")]), seen
+        if schema is Market:
+            assert "- Abo" not in task
+            assert "AInspect2Twin, Hochschule München, Pix4D, Drohnen" in task
+            assert f"exactly {service.CORE_FEATURES} capabilities" in task
+            assert "The first one is its main job" in task
+            assert "nor when or for whom it is done" in task
+            assert "never narrowed to the project's own focus" in task
+            assert "broadly as the competitors' offers do it" in task
+            assert "the 8 to 12 competitors" in task
+            assert "split by a hyphen" not in task
+            assert "# Project steps\n- Scannen: t\n" in task
+            candidates = [
+                Candidate(name="Bentley", url=BENTLEY, country="us"),
+                Candidate(name="Erfunden", url=INVENTED, country="DE"),
+                Candidate(name="Hochschule München Labor", url=HM, country="DE"),
+                Candidate(name="Pix4D", url=NEWS, country="CH"),
+                Candidate(name="bentley", url=BENTLEY, country="US"),
+                Candidate(name="Fraunhofer", url=FRAUNHOFER, country="DE"),
+                Candidate(name="Nippon Inspect", url=NIPPON, country="JP"),
+                Candidate(name="Reconstruct", url=RECONSTRUCT, country="US"),
+            ]
+            return Market(features=FEATURES, competitors=candidates), SEEN
+        assert schema is Profile
+        assert max_searches == service.PROFILE_SEARCHES
+        assert "Bauwerkszwilling: p s" in task
+        profiled.append(task.split('"')[1])
+        if profiled[-1] == "Reconstruct":
+            Profile(offer=" ", customers="")
+        return PROFILES[profiled[-1]], PROFILE_RESULTS.get(profiled[-1], {})
+
+    def extract_pages(urls):
+        read.append(urls)
+        return {url: OWN_PAGES[url] for url in urls if url in OWN_PAGES}
+
+    def complete(messages, schema, thinking=True, temperature=None):
+        content = messages[0]["content"]
+        assert thinking == (schema not in (Plan, Capabilities, MarketFeatures))
+        low = schema in (Findings, Overlaps, Description, MarketFeatures)
+        assert temperature == (service.CHECK_TEMPERATURE if low else service.TEMPERATURE)
+        if schema is Overlaps:
+            return Overlaps()
+        name = content.split('"')[1]
+        if schema is Capabilities:
+            assert f"The offer: {OFFERS[name]}\n" in content
+            return Capabilities(capabilities=CAPABILITIES.get(name, []))
+        if schema is MarketFeatures:
+            assert f"{service.MARKET_CANDIDATES} capabilities beyond the core" in content
+            assert "a detail of one sensor, effect or signal" in content
+            assert "check it against each core feature" in content
+            assert "split by a hyphen" not in content
+            assert "# Core features\n1. Schadenserkennung: Findet Schäden selbst.\n2. 3D-Modell" in content
+            assert content.endswith(f"their websites state\n{LISTS}")
+            return MARKET_FEATURES
+        if schema is Description:
+            assert "Zwilling" not in content
+            return Description(business_model="0")
+        if schema is Plan:
+            if name != "Bentley":
+                return Plan()
+            plans.append(content)
+            assert "logo.png" not in content
+            assert "other.example" not in content
+            assert "/blog/" not in content
+            return PLAN
+        assert schema is Findings
+        offered = "the project" if "# Documents" in content else name
+        assert f"{offered} itself has that capability\n  with this offer: {OFFERS[offered]}; quote" in content
+        assert "No quote, no yes" in content
+        assert (
+            f"# Questions\n1. Does {offered} offer 'Schadenserkennung': Findet Schäden selbst?\n"
+            f"2. Does {offered} offer '3D-Modell': Zeigt das Bauwerk in 3D?"
+        ) in content
+        if "# Documents" in content:
+            project_reads.append(content)
+            checks = [
+                Finding(feature=1, quote="cracks are found automatically"),
+                Finding(feature=2, quote="a 3D model"),
+                Finding(feature=3, quote="Reports are written"),
+            ]
+            return Findings(checks=checks)
+        return Findings(checks=PAGE_FINDINGS.get(name, []))
+
+    monkeypatch.setattr(service.web, "research", research)
+    monkeypatch.setattr(service.web, "sitemap_pages", lambda url: BENTLEY_SITE if url == BENTLEY else [])
+    monkeypatch.setattr(service.web, "crawled_pages", lambda url: mapped.append(url) or [])
+    monkeypatch.setattr(service.web, "extract_pages", extract_pages)
+    monkeypatch.setattr(service.web, "searched", lambda *args: pytest.fail("no site searches"))
+    monkeypatch.setattr(service.llm, "complete", complete)
+
+    section = service.build(CONTEXT, REPORT)
+
+    assert [(feature.name, feature.kind) for feature in section.features] == [
+        ("Schadenserkennung", "asset"),
+        ("3D-Modell", "asset"),
+        ("Mobile App", "market"),
+    ]
+    facts = [(it.name, it.region, it.flag, it.founded, it.business_model) for it in section.competitors]
+    assert facts == [("Bentley", "us", "us", 1984, "Abo"), ("Fraunhofer", "europe", "de", 0, "")]
+    bentley, fraunhofer = section.competitors
+    assert [(check.feature, check.quote, check.url) for check in bentley.checks] == [
+        (1, "finds cracks in photos automatically", BENTLEY_FEATURES),
+        (2, "builds a 3D model of every bridge", BENTLEY_FEATURES),
+        (3, "plans drone flights automatically", BENTLEY),
+    ]
+    assert [(check.feature, check.url) for check in fraunhofer.checks] == [(n, FRAUNHOFER) for n in (1, 2, 3)]
+    assert [it.pages for it in section.competitors] == [2, 1]
+    assert [BENTLEY, BENTLEY_FEATURES] in read
+    assert len(plans) == 2
+    assert "3. Prüfbericht" not in plans[0]
+    assert "3. Prüfbericht" in plans[1]
+    assert len(project_reads) == 2
+    assert BENTLEY not in mapped
+    assert mapped.count(FRAUNHOFER) == 1
+    assert (bentley.headquarters, bentley.offer, bentley.logo) == (
+        "Exton, USA",
+        "Entwickelt Software für Bauwerke.",
+        f"logo of {BENTLEY}",
+    )
+    assert sorted(profiled) == ["Bentley", "Erfunden", "Fraunhofer", "Nippon Inspect", "Reconstruct"]
+    assert INVENTED not in mapped
+    assert not any(url.startswith(INVENTED) for urls in read for url in urls)
+    assert len(project_searches) == 1
+    assert [(check.feature, check.quote, check.document, check.page, check.url) for check in section.project] == [
+        (1, "cracks are found automatically", "a.pdf", 2, ""),
+        (2, "builds 3D twins of bridges", "", 0, PROJECT_SITE),
+    ]
 
 
 @pytest.mark.usefixtures("no_logos")
@@ -534,6 +743,36 @@ def test_market_features_that_repeat_another_row_are_dropped_while_enough_are_le
     assert f"{first + 3}. Export: m" in asked[0]
 
 
+def test_a_competitor_is_described_from_its_own_pages_and_quotes_alone(monkeypatch):
+    competitor = Competitor(
+        name="VIRIS", url="https://viris.example", offer="Koppelt Mikrodaten.", customers="Ämter", business_model="Abo"
+    )
+    competitor.checks = [Check(feature=1, quote="computes the airborne risk", url=competitor.url)]
+    replies = [
+        Description(
+            offer="Berechnet das Risiko in Räumen.", customers="keine Angabe", business_model="kostenlos, quelloffen"
+        ),
+        TimeoutError("gateway"),
+    ]
+    asked = []
+
+    def complete(messages, schema, thinking=True, temperature=None):
+        asked.append(messages[0]["content"])
+        if isinstance(reply := replies.pop(0), Exception):
+            raise reply
+        return reply
+
+    monkeypatch.setattr(service.llm, "complete", complete)
+
+    for _ in range(2):
+        service.presented(competitor, [Source("MIT licence", competitor.url)])
+        assert (competitor.offer, competitor.customers) == ("Berechnet das Risiko in Räumen.", "Ämter")
+        assert competitor.business_model == "kostenlos, quelloffen"
+    assert "- computes the airborne risk" in asked[0]
+    assert "MIT licence" in asked[0]
+    assert "Koppelt Mikrodaten" not in asked[0]
+
+
 def test_a_search_that_lists_none_of_its_results_is_asked_once_more(monkeypatch):
     base = {"title": "t", "subtitle": "s", "asset": "a", "concept": "c", "own": "o"}
     asked = []
@@ -775,6 +1014,24 @@ def test_a_competitor_whose_page_says_it_is_not_finished_is_not_shown(monkeypatc
     assert not shown_with("Simulation (under construction)")
     assert shown_with("Simulation is planned for 2030")
     assert shown_with("")
+
+
+def test_a_placeholder_in_a_profile_is_no_fact_and_closes_no_competitor():
+    empty = {"headquarters": "keine Angabe", "business_model": "0", "customers": "n/a", "closed": "0"}
+    profile = Profile(offer="Simuliert Epidemien.", **empty)
+    competitor = Competitor(name="GradABM", url="https://github.com/lab/gradabm")
+
+    profiled(competitor, profile, plain("GradABM since 2020, none closed"))
+
+    assert (competitor.headquarters, competitor.business_model, competitor.customers) == ("", "", "")
+    assert comparable(competitor)
+    free = Profile(offer="o", customers="Forschende", business_model="kostenlos, quelloffen")
+    assert (free.business_model, free.customers) == ("kostenlos, quelloffen", "Forschende")
+    assert Description(business_model="Geschäftsmodell nicht ersichtlich.").business_model == ""
+    told = "Findet Schäden, die bisher nicht bekannt waren."
+    assert Description(offer=told).offer == told
+    with pytest.raises(ValidationError):
+        Profile(offer="0", customers="c")
 
 
 def test_a_tool_stays_on_its_repository_unless_a_site_of_its_own_name_is_found(monkeypatch):

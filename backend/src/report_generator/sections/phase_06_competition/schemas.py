@@ -3,7 +3,12 @@ from typing import NamedTuple
 from pydantic import BaseModel, Field, field_validator
 
 from report_generator.sections.schemas import Term
-from report_generator.sections.utils import absolute
+from report_generator.sections.utils import NOTHING, absolute
+
+
+def emptied(text: str) -> str:
+    """Empties a placeholder such as '0' or 'unbekannt'."""
+    return "" if NOTHING.fullmatch(text) else text
 
 
 class Capability(BaseModel):
@@ -108,6 +113,10 @@ class Profile(BaseModel):
     maker: int = Field(0, description="The number of the project's institute or person that develops it, 0 if none")
     maker_quote: str = Field("", description="A passage of a result that says who develops it, copied exactly")
 
+    _stated = field_validator(
+        "headquarters", "founded_quote", "business_model", "offer", "customers", "closed", "maker_quote"
+    )(emptied)
+
     @field_validator("offer")
     @classmethod
     def described(cls, offer: str) -> str:
@@ -122,6 +131,8 @@ class Description(BaseModel):
     customers: str = Field("", description="Who uses or buys it, plain German, at most 8 words")
     business_model: str = Field("", description="How it earns money with it, 1 to 3 plain German words")
     unfinished: str = Field("", description="A passage that says it is not finished or only planned, copied exactly")
+
+    _stated = field_validator("offer", "customers", "business_model", "unfinished")(emptied)
 
 
 class Competitor(BaseModel):
