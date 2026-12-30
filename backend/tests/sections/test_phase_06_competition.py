@@ -1,3 +1,5 @@
+import threading
+
 import pytest
 from pydantic import ValidationError
 
@@ -7,7 +9,7 @@ from report_generator.retrieval.schemas import Document, Page
 from report_generator.sections.phase_00_profile.schemas import Concept
 from report_generator.sections.phase_00_profile.schemas import Profile as FactSheet
 from report_generator.sections.phase_00_profile.schemas import Source as DocumentSource
-from report_generator.sections.phase_01_overview.schemas import Institution, Overview
+from report_generator.sections.phase_01_overview.schemas import Institution, Overview, Person
 from report_generator.sections.phase_02_introduction.schemas import Introduction, Logic, Step
 from report_generator.sections.phase_04_problems.schemas import Problem, Problems
 from report_generator.sections.phase_05_business_models.schemas import Asset, BusinessModels, Category
@@ -42,6 +44,7 @@ from report_generator.sections.phase_06_competition.utils import (
     displayed,
     distinct_logos,
     located,
+    makers,
     numbered,
     own_sites,
     picked,
@@ -49,6 +52,7 @@ from report_generator.sections.phase_06_competition.utils import (
     profiled,
     ranked,
     regrouped,
+    related,
     ticked,
     widened,
 )
@@ -226,6 +230,36 @@ def test_the_market_search_keeps_what_is_new_and_never_lists_a_tool_the_project_
     assert "never competitors AInspect2Twin, Hochschule München, Reconstruct, Pix4D, Drohnen" in market
     assert not any('company "Reconstruct"' in task for task in tasks)
     assert any('company "Bentley"' in task for task in tasks)
+
+
+@pytest.mark.usefixtures("no_logos")
+def test_the_projects_documents_are_read_while_the_competitors_are_studied(monkeypatch):
+    meeting = threading.Barrier(2, timeout=2)
+    market = Market(features=FEATURES, competitors=[Candidate(name="Bentley", url=BENTLEY)])
+
+    def study(competitor, lead, features):
+        meeting.wait()
+        competitor.offer = "Entwickelt Software für Bauwerke."
+        competitor.checks = [Check(feature=n, quote=f"quote {n}", url=BENTLEY) for n in (1, 2)]
+
+    def standing(context, report, features, asset):
+        meeting.wait()
+        return [Check(feature=1, quote="cracks are found automatically", document="a.pdf", page=2)]
+
+    monkeypatch.setattr(
+        service.web, "research", lambda task, schema, searches, results, temperature=None: (market, SEEN)
+    )
+    monkeypatch.setattr(service, "scouted", lambda *args: ([], {}))
+    monkeypatch.setattr(service, "discovered", lambda competitor, seen, core, asset, institutes: None)
+    monkeypatch.setattr(service, "compared", lambda *args: FEATURES)
+    monkeypatch.setattr(service, "study", study)
+    monkeypatch.setattr(service, "standing", standing)
+    monkeypatch.setattr(service, "tidy", lambda section, title: section)
+
+    section = service.build(CONTEXT, REPORT)
+
+    assert [it.name for it in section.competitors] == ["Bentley"]
+    assert [check.quote for check in section.project] == ["cracks are found automatically"]
 
 
 def test_the_project_column_reads_only_the_projects_own_documents(monkeypatch):
@@ -436,9 +470,9 @@ def test_a_competitor_found_on_a_news_page_is_read_on_its_own_site_once_its_prof
 
     def found(url, site):
         profile = Profile(site=site, offer="o", customers="c")
-        monkeypatch.setattr(service.web, "research", lambda *args: (profile, results))
+        monkeypatch.setattr(service.web, "research", lambda *args, **options: (profile, results))
         competitor = Competitor(name="E4", url=url)
-        service.discovered(competitor, {}, FEATURES, "a")
+        service.discovered(competitor, {}, FEATURES, "a", [])
         return competitor.url
 
     product = "https://www.e4company.example/rsv10"
@@ -451,6 +485,30 @@ def test_a_competitor_found_on_a_news_page_is_read_on_its_own_site_once_its_prof
 
 def test_a_general_statement_about_a_standard_shows_no_feature():
     assert "a general statement about a technology, standard or market" in " ".join(prompts.CHECKS.split())
+
+
+def test_a_site_no_result_shows_counts_only_if_its_address_and_home_page_name_the_competitor(monkeypatch):
+    pages = {
+        "https://www.gama-platform.example": "<html><p>The GAMA Platform simulates cities.</p></html>",
+        "https://gama.example": "<html><p>A radio station</p></html>",
+        "https://platform.example": None,
+    }
+    monkeypatch.setattr(service.web, "opened", lambda url: pages[url])
+    monkeypatch.setattr(service.web, "research", lambda *args, **options: (profile, {}))
+
+    def found(site):
+        nonlocal profile
+        profile = Profile(site=site, offer="o", customers="c")
+        competitor = Competitor(name="GAMA Platform", url="https://ieeexplore.ieee.org/9247632", unverified=True)
+        service.discovered(competitor, {}, [], "a", [])
+        return competitor.url, competitor.unverified
+
+    profile = None
+
+    assert found("www.gama-platform.example") == ("https://www.gama-platform.example", False)
+    assert found("https://gama.example") == ("https://ieeexplore.ieee.org/9247632", True)
+    assert found("https://platform.example") == ("https://ieeexplore.ieee.org/9247632", True)
+    assert found("https://other.example") == ("https://ieeexplore.ieee.org/9247632", True)
 
 
 def test_market_features_that_repeat_another_row_are_dropped_while_enough_are_left(monkeypatch):
@@ -493,6 +551,12 @@ def test_a_search_that_lists_none_of_its_results_is_asked_once_more(monkeypatch)
     seen = {}
     assert service.scouted("tools", base) == ([], {})
     assert len(asked) == 1
+
+
+def test_publishers_and_code_hosts_count_as_sites_many_projects_share():
+    urls = ["https://link.springer.com/article/1", "https://github.com/acme/sim", "https://www.acme.example/"]
+
+    assert [service.shared(url) for url in urls] == [True, True, False]
 
 
 def test_a_failed_search_of_the_projects_web_pages_leaves_its_documents_evidence(monkeypatch, caplog):
@@ -619,6 +683,34 @@ def test_the_table_holds_at_most_eleven_rows_with_more_of_the_market_where_the_c
     assert [len(row) for row in rows] == [11, 11]
 
 
+def test_a_link_to_a_file_or_to_the_projects_own_tool_becomes_the_home_page():
+    links = {
+        "A": "https://www.acme.example/pdfs/simulation.pdf",
+        "B": "https://sim.example/approaches/crowdtool.html",
+        "C": "https://tool.example/product",
+        "D": "https://github.com/lab/crowdtool-viewer",
+    }
+
+    kept = picked([Candidate(name=name, url=url) for name, url in links.items()], {}, ["Projekt", "CrowdTool"])
+
+    assert [it.url for it in kept] == ["https://www.acme.example/", "https://sim.example/", links["C"], links["D"]]
+
+
+def test_a_competitor_described_like_the_project_itself_gets_no_such_description(monkeypatch):
+    asset = "Ein System, das Simulationsmodelle verbindet, um Ausbreitung vorherzusagen. Vermeidet Fehlentscheidungen."
+
+    def offer_of(offer):
+        monkeypatch.setattr(service.web, "research", lambda *args, **options: (Profile(offer=offer, customers="c"), {}))
+        competitor = Competitor(name="Sim", url="https://sim.example/")
+        return service.discovered(competitor, {}, [], asset, []).profile.offer
+
+    assert (
+        offer_of("Verbindet Simulationsmodelle zur Vorhersage der Ausbreitung und vermeidet Fehlentscheidungen.") == ""
+    )
+    other = "Bietet Simulationssoftware zur Vorhersage der globalen Ausbreitung für Behörden."
+    assert offer_of(other) == other
+
+
 def test_a_quote_on_synthetic_data_shows_no_use_of_real_data():
     real = Feature(name="Messdaten", meaning="Bindet reale Daten ein.", test="States that it uses real-world data.")
     synthetic = "a synthetic population based on official statistics"
@@ -647,6 +739,24 @@ def test_a_competitor_whose_page_says_it_is_not_finished_is_not_shown(monkeypatc
     assert shown_with("")
 
 
+def test_a_tool_stays_on_its_repository_unless_a_site_of_its_own_name_is_found(monkeypatch):
+    maker, own = "https://www.maker.example/", "https://www.epirust.example/"
+    seen = {url: {"title": "t", "content": "EpiRust"} for url in (maker, own)}
+    monkeypatch.setattr(
+        service.web, "research", lambda *args, **options: (Profile(site=site, offer="o", customers="c"), seen)
+    )
+
+    def linked():
+        competitor = Competitor(name="EpiRust", url="https://github.com/maker/epirust")
+        service.discovered(competitor, {}, [], "a", [])
+        return competitor.url
+
+    site = maker
+    assert linked() == "https://github.com/maker/epirust"
+    site = own
+    assert linked() == own
+
+
 def test_a_competitor_left_with_one_tick_after_rows_are_dropped_is_not_shown(monkeypatch):
     ticks = {"A": (1, 2, 3), "B": (1, 2, 3), "C": (2, 4)}
     market = Market(
@@ -672,6 +782,22 @@ def test_a_competitor_left_with_one_tick_after_rows_are_dropped_is_not_shown(mon
 
     assert [it.name for it in section.features] == ["Schadenserkennung", "3D-Modell", "Karte"]
     assert [it.name for it in section.competitors] == ["A", "B"]
+
+
+def test_a_competitor_on_github_is_read_from_its_own_repository_only(monkeypatch):
+    url = "https://github.com/Lab/Sim"
+    pages = [f"{url}/blob/main/docs/usage.md", "https://github.com/features/actions", "https://github.com/Lab/Other"]
+    read = []
+    competitor = Competitor(name="Sim", url=url)
+    results = {it: {"title": "t", "content": "Sim"} for it in [url, *pages, f"{url}/issues/4"]}
+    monkeypatch.setattr(service.web, "research", lambda *args, **options: (Profile(offer="o", customers="c"), results))
+    monkeypatch.setattr(service.web, "sitemap_pages", lambda url: pytest.fail("the sitemap lists GitHub's own pages"))
+    monkeypatch.setattr(service.web, "crawled_pages", lambda url: pytest.fail("the crawl lists GitHub's own pages"))
+    monkeypatch.setattr(service.web, "extract_pages", lambda urls: read.extend(urls) or {})
+
+    service.discovered(competitor, {}, FEATURES, "a", [])
+
+    assert read == [url, pages[0]]
 
 
 def test_a_yes_without_a_quote_of_its_own_is_asked_for_once_more(monkeypatch):
@@ -773,6 +899,62 @@ def test_the_lists_are_mixed_so_every_kind_of_offer_is_among_the_first():
     one, two = ([Candidate(name=f"{kind}{n}", url="") for n in range(count)] for kind, count in (("a", 3), ("b", 1)))
 
     assert [it.name for it in mixed([one, two])] == ["a0", "b0", "a1", "a2"]
+
+
+def test_a_competitor_found_twice_under_another_name_or_page_counts_once():
+    candidates = [
+        Candidate(name="Covasim", url="https://covasim.org"),
+        Candidate(name="covasim", url="https://pypi.example/covasim"),
+        Candidate(name="Covasim Modell", url="https://docs.covasim.org/tutorials"),
+        Candidate(name="Sim", url="https://github.com/lab/sim"),
+        Candidate(name="Sim Code", url="https://github.com/Lab/Sim/tree/main"),
+        Candidate(name="Other", url="https://github.com/lab/other"),
+    ]
+
+    assert [it.name for it in picked(candidates, {}, [])] == ["Covasim", "Sim", "Other"]
+
+
+def test_a_tool_named_with_its_maker_or_a_blog_counts_once_and_links_its_own_page():
+    blog = Candidate(name="SimTool / FRED", url="https://www.simtool.example/blog/fred")
+    tool = Candidate(name="FRED", url="https://github.com/lab/FRED")
+    maker = Candidate(name="dwh GmbH / GEPOC", url="https://www.dwh.example/gepoc")
+
+    for candidates in ([blog, maker, tool], [tool, maker, blog]):
+        assert {(it.name, it.url) for it in picked(candidates, {}, [])} == {
+            ("FRED", tool.url),
+            ("dwh GmbH / GEPOC", maker.url),
+        }
+
+
+def test_an_offer_of_the_projects_own_institute_is_no_competitor_but_one_of_another_institute_is():
+    overview = Overview(
+        title="T",
+        subtitle="s",
+        institutions=[
+            Institution(name="Universität Münster", units=["Institut für Epidemiologie"]),
+            Institution(name="Gesundheitsamt Köln"),
+            Institution(name="Ministerium", role="funder"),
+        ],
+        leads=[Person(name="Ada Lovelace", institution="Universität Münster"), Person(name="Bob Stone")],
+    )
+    names = makers(overview)
+    results = {"https://gems.example": {"title": "GEMS", "content": "GEMS is built at the Institute of Epidemiology."}}
+    quote = "GEMS is built at the Institute of Epidemiology"
+    gems = Competitor(name="GEMS", url="https://gems.example")
+
+    def shown_by(maker, passage):
+        return related(gems, Profile(offer="o", customers="c", maker=maker, maker_quote=passage), names, results)
+
+    assert names == [
+        "Institut für Epidemiologie, Universität Münster",
+        "Gesundheitsamt Köln",
+        "Ada Lovelace, Universität Münster",
+        "Bob Stone",
+    ]
+    assert shown_by(1, quote)
+    assert not shown_by(0, quote)
+    assert not shown_by(9, quote)
+    assert not shown_by(1, "GEMS belongs to the project team")
 
 
 def test_a_competitor_its_results_show_closed_is_dropped_but_not_on_an_unfounded_claim(caplog):

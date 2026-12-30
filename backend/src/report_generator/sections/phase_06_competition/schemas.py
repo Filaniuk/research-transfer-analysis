@@ -103,6 +103,8 @@ class Profile(BaseModel):
     offer: str = Field(description="Its offer closest to the core asset, one plain German sentence, at most 22 words")
     customers: str = Field(description="Who buys it, plain German, at most 8 words")
     closed: str = Field("", description="A passage of a result that says it closed or is insolvent, copied exactly")
+    maker: int = Field(0, description="The number of the project's institute or person that develops it, 0 if none")
+    maker_quote: str = Field("", description="A passage of a result that says who develops it, copied exactly")
 
     @field_validator("offer")
     @classmethod

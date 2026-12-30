@@ -172,10 +172,16 @@ it.
   or 'Vertreibt', and say each thing once. customers: always fill it: who buys that offer, at most 8 words.
 - closed: if a result says it is insolvent, closed, liquidated or no longer sells that offer, the passage that says
   so, copied character by character from the result, also from its title; else empty. Search for this too.
+- maker: the number of the institute or person below that develops or runs that offer, 0 if none of them does;
+  another institute of the same university or a mere user, partner or funder does not count. maker_quote: the
+  passage of a result that says so, copied character by character; else empty.
 - Plain German a 15-year-old understands, no abbreviations, no English terms except names.
 
 # Core asset
-{asset}"""
+{asset}
+
+# Institutes and people of the research project
+{makers}"""
 
 CAPABILITIES_TASK = """What can the offer of "{name}" do, as the texts below from its own website state it? For a
 German transfer report that compares the offers in this field. The offer: {offer}

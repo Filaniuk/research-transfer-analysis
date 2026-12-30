@@ -7,7 +7,7 @@ from report_generator import config
 from report_generator.context.schemas import Context
 from report_generator.llm import service as llm
 from report_generator.llm import web
-from report_generator.llm.utils import format_result, host, results_text, shown
+from report_generator.llm.utils import format_result
 from report_generator.report.schemas import Report
 from report_generator.sections import logos
 from report_generator.sections.phase_06_competition import prompts
@@ -42,8 +42,11 @@ from report_generator.sections.phase_06_competition.utils import (
     confirmed,
     displayed,
     distinct_logos,
+    echoes,
     joined,
+    known,
     located,
+    makers,
     numbered,
     own_pages,
     own_sites,
@@ -54,7 +57,10 @@ from report_generator.sections.phase_06_competition.utils import (
     ranked,
     readable,
     regrouped,
+    rehomed,
+    related,
     settled,
+    shared,
     ticked,
     unsolved,
     widened,
@@ -131,12 +137,15 @@ def build(context: Context, report: Report) -> Competition:
     if not competitors:
         log.warning("competition: none of %d competitors kept, the section is left out", len(candidates))
         return Competition()
-    with ThreadPoolExecutor(config.LLM_WORKERS) as pool:
-        leads = list(pool.map(lambda it: discovered(it, seen, core, asset), competitors))
-        icons = list(pool.map(logos.logo, (it.url for it in competitors)))
+    institutes = makers(overview)
+    leads = in_parallel(lambda it: discovered(it, seen, core, asset, institutes), competitors)
+    icons = in_parallel(lambda it: "" if shared(it.url) else logos.logo(it.url), competitors)
     for competitor, icon in zip(competitors, icons):
         competitor.logo = icon
-    pairs = [(it, lead) for it, lead in zip(competitors, leads) if not it.unverified]
+    pairs: list[tuple[Competitor, Lead]] = []
+    for it, lead in zip(competitors, leads):
+        if not it.unverified and not known(it, [kept for kept, _ in pairs]):
+            pairs.append((it, lead))
     competitors, leads = [it for it, _ in pairs], [lead for _, lead in pairs]
     features = compared(competitors, leads, core, asset, overview.title) if core and competitors else core
     features = arranged(features)
@@ -182,22 +191,28 @@ def scouted(focus: str, base: dict[str, str], found: str = "none") -> tuple[list
     return answer.competitors, seen
 
 
-def discovered(competitor: Competitor, seen: dict[str, dict], core: list[Feature], asset: str) -> Lead:
+def discovered(
+    competitor: Competitor, seen: dict[str, dict], core: list[Feature], asset: str, institutes: list[str]
+) -> Lead:
     """Researches a competitor's profile, then what its offer pages state."""
-    task = prompts.PROFILE_TASK.format(name=competitor.name, url=competitor.url, asset=asset)
+    listed_makers = "\n".join(f"{n}. {name}" for n, name in enumerate(institutes, 1)) or "none"
+    task = prompts.PROFILE_TASK.format(name=competitor.name, url=competitor.url, asset=asset, makers=listed_makers)
     try:
         profile, more = web.research(task, Profile, PROFILE_SEARCHES, RESULTS_PER_SEARCH)
     except (*llm.FAILED, ValidationError) as error:
         log.warning("competition: no profile of %r (%r)", competitor.name, error)
         profile, more = Profile.model_construct(offer="", customers=""), {}
+    if echoes(profile.offer, asset):
+        log.info("competition: %r described like the project itself, left out: %r", competitor.name, profile.offer)
+        profile.offer = ""
     seen = seen | more
-    if host(profile.site) != host(competitor.url) and shown(profile.site, results_text(more).casefold()):
-        log.info("competition: %r is read on its own site %s, not on %s", competitor.name, profile.site, competitor.url)
-        competitor.url = profile.site
-    competitor.unverified = not confirmed(competitor, more)
+    rehomed(competitor, profile.site, more)
+    competitor.unverified = not confirmed(competitor, more) or related(competitor, profile, institutes, seen)
     if competitor.unverified or not core:
         return Lead(profile, seen, [], [])
-    listed = readable(web.sitemap_pages(competitor.url) or web.crawled_pages(competitor.url), competitor)
+    listed = []
+    if not shared(competitor.url):
+        listed = readable(web.sitemap_pages(competitor.url) or web.crawled_pages(competitor.url), competitor)
     listed = listed or own_pages(competitor, seen)
     urls = planned(competitor, core, listed)
     texts = [Source(text[:PAGE_CHARS], url) for url, text in web.extract_pages(urls).items()]

@@ -4,8 +4,10 @@ from collections import Counter
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from report_generator.llm.utils import host, results_text, shown
+from report_generator.llm import web
+from report_generator.llm.utils import host, html_text, results_text, shown
 from report_generator.retrieval.schemas import Document, Page
+from report_generator.sections.phase_01_overview.schemas import Overview
 from report_generator.sections.phase_04_problems.schemas import Problems
 from report_generator.sections.phase_06_competition.schemas import (
     Candidate,
@@ -19,11 +21,16 @@ from report_generator.sections.phase_06_competition.schemas import (
 )
 from report_generator.sections.utils import (
     EUROPE,
+    MIN_PART,
     MIN_QUOTE_WORDS,
     Source,
+    absolute,
+    addressed,
     holder,
     plain,
     separate_pages,
+    stems,
+    whole,
 )
 
 log = logging.getLogger(__name__)
@@ -43,15 +50,15 @@ ASIDE = re.compile(
     r"/(?:blogs?|posts?|news|press|media|insights?|resources?|articles?|stories|customers?|webinars?|events?|podcasts?"
     r"|whitepapers?|glossary|glossar|lexikon|wiki|faqs?|faq-items?|careers?|jobs?|privacy|imprint|impressum|legal"
     r"|wissen[^/]*|ratgeber[^/]*|knowledge[^/]*|academy"
-    r"|terms|cookies?|tags?|category|author"
+    r"|terms|cookies?|tags?|category|author|issues?|pulls?|commits?|discussions"
     r"|[^/]*case-stud[^/]*|[^/]*(?:\d+-(?:best|top)|(?:best|top)-\d+)[^/]*)(?:/|$)",
     re.IGNORECASE,
 )
 NO_TRANSLATION = re.compile(r"\W*(?:empty|none|null|n/?a|leer|keine)\b", re.IGNORECASE)
 PAGE_WORDS = ("product", "produkt", "feature", "funktion", "solution", "loesung", "lösung", "platform", "plattform")
+REPOSITORIES = ("github.com", "gitlab.com")
 SHARED_SITES = (
-    "github.com",
-    "gitlab.com",
+    *REPOSITORIES,
     "zenodo.org",
     "figshare.com",
     "arxiv.org",
@@ -65,6 +72,10 @@ SHARED_SITES = (
     "sciencedirect.com",
     "nature.com",
     "mdpi.com",
+    "ieee.org",
+    "wiley.com",
+    "medrxiv.org",
+    "biorxiv.org",
 )
 REAL = re.compile(r"\b(?:real|reale[nmrs]?|echte[nmrs]?|measured|gemessene[nmrs]?)\b", re.IGNORECASE)
 SYNTHETIC = re.compile(r"\b(?:synthetic|synthetisch|fictitious|fiktiv)", re.IGNORECASE)
@@ -163,21 +174,81 @@ def regrouped(features: list[Feature], rows: list[list[Check]]) -> None:
         row.sort(key=lambda check: check.feature)
 
 
+def makers(overview: Overview) -> list[str]:
+    """The institutes and people of the project; whole universities only where no institute is named."""
+    partners = [it for it in overview.institutions if it.role != "funder"]
+    institutes = [name for it in partners for name in ([f"{unit}, {it.name}" for unit in it.units] or [it.name])]
+    people = [*overview.leads, *overview.researchers]
+    return [*institutes, *(", ".join(filter(None, (it.name, it.institution))) for it in people)]
+
+
+def related(competitor: Competitor, profile: Profile, makers: list[str], results: dict[str, dict]) -> bool:
+    """Whether a result says that one of the project's own institutes or people makes the offer."""
+    quote = profile.maker_quote
+    if not 1 <= profile.maker <= len(makers) or len(quote.split()) < MIN_QUOTE_WORDS:
+        return False
+    if plain(quote) not in plain(results_text(results)):
+        log.info("competition: %r stays, the passage on its maker is in no result: %r", competitor.name, quote)
+        return False
+    log.info("competition: dropped competitor %r, made by %s: %r", competitor.name, makers[profile.maker - 1], quote)
+    return True
+
+
+def parts(name: str) -> set[str]:
+    """The maker and the tool of a name such as 'SimTool / FRED'."""
+    return {part for it in name.split("/") if (part := plain(it))}
+
+
+def known(competitor: Competitor, kept: list[Competitor]) -> Competitor | None:
+    """The competitor's entry in the list, also under another name or page."""
+    twin = next(
+        (it for it in kept if parts(it.name) & parts(competitor.name) or same_site(root(it.url), root(competitor.url))),
+        None,
+    )
+    if twin:
+        log.debug("competition: %r is the same as %r", competitor.name, twin.name)
+    return twin
+
+
+def closer(competitor: Competitor, twin: Competitor) -> bool:
+    """Whether only the competitor, not its twin, links a page named after the tool both name."""
+    shared_parts = parts(competitor.name) & parts(twin.name)
+    here, there = (plain(root(it.url)) for it in (competitor, twin))
+    return any(part in here and part not in there for part in shared_parts)
+
+
+def front(url: str, own: list[str]) -> str:
+    """The home page instead of a file or a page about one of the project's own tools."""
+    path = urlsplit(url).path
+    aside = FILE.search(path) or any(len(plain(it)) >= MIN_PART and plain(it) in plain(path) for it in own)
+    return web.home(url) if aside and not shared(url) else url
+
+
+def echoes(offer: str, asset: str) -> bool:
+    """Whether the offer is the project's own core asset in other words."""
+    said = stems(offer)
+    return bool(said) and 4 * len(said & stems(asset)) >= 3 * len(said)
+
+
 def picked(candidates: list[Candidate], seen: dict[str, dict], own: list[str]) -> list[Competitor]:
     """Each competitor once, those not found by the search marked unverified."""
     found = results_text(seen).casefold()
-    kept: dict[str, Competitor] = {}
+    kept: list[Competitor] = []
     for it in candidates:
-        if not it.name.strip() or any(name and name.casefold() in it.name.casefold() for name in own):
+        if not it.name.strip() or any(whole(name, it.name) for name in own):
             log.info("competition: dropped competitor %r, one of the project's own", it.name)
             continue
-        competitor = placed(Competitor(**it.model_dump(), unverified=not shown(it.url, found)))
+        linked = it.model_dump() | {"url": front(it.url, own)}
+        competitor = placed(Competitor(**linked, unverified=not shown(it.url, found)))
         if competitor.unverified:
             log.debug("competition: competitor %r is not in the search, its profile research checks it", it.name)
-        kept.setdefault(it.name.casefold(), competitor)
-    for it in list(kept.values())[MAX_COMPETITORS:]:
+        if (twin := known(competitor, kept)) is None:
+            kept.append(competitor)
+        elif closer(competitor, twin):
+            kept[kept.index(twin)] = competitor
+    for it in kept[MAX_COMPETITORS:]:
         log.debug("competition: dropped competitor %r, more than %d", it.name, MAX_COMPETITORS)
-    return list(kept.values())[:MAX_COMPETITORS]
+    return kept[:MAX_COMPETITORS]
 
 
 def comparable(competitor: Competitor) -> bool:
@@ -205,7 +276,41 @@ def displayed(competitors: list[Competitor], limit: int) -> list[Competitor]:
 def own_sites(project: list[Check], url: str | None) -> set[str]:
     """The project's own sites, without shared ones."""
     sites = {host(it) for it in [url or "", *(check.url for check in project)] if it}
-    return {site for site in sites if not any(same_site(site, other) for other in SHARED_SITES)}
+    return {site for site in sites if not shared(site)}
+
+
+def shared(url: str) -> bool:
+    """Whether the page is on a site many projects share."""
+    return any(same_site(host(url), other) for other in SHARED_SITES)
+
+
+def root(url: str) -> str:
+    """The competitor's own part of the web: its site, or its repository or page on a shared one."""
+    if not shared(url):
+        return host(url)
+    path = [part for part in urlsplit(url).path.casefold().split("/") if part]
+    return "/".join([host(url), *(path[:2] if host(url) in REPOSITORIES else path)])
+
+
+def own_repository(competitor: Competitor) -> bool:
+    """Whether its link is a repository named after it."""
+    return host(competitor.url) in REPOSITORIES and competitor.name.casefold() in competitor.url.casefold()
+
+
+def own_site(name: str, url: str) -> bool:
+    """Whether a site no result shows is surely the competitor's: its address and its home page name it."""
+    return addressed(name, url) and not shared(url) and whole(name, html_text(web.opened(url) or ""))
+
+
+def rehomed(competitor: Competitor, site: str, results: dict[str, dict]) -> None:
+    """Links the site its profile names instead, if a result or the site itself shows it is the competitor's."""
+    site, named = absolute(site), competitor.name
+    if host(site) == host(competitor.url) or own_repository(competitor) and not addressed(named, site):
+        return
+    found = shown(site, results_text(results).casefold())
+    if found or own_site(named, site):
+        log.info("competition: %r is read on its own site %s, not on %s", named, site, competitor.url)
+        competitor.url, competitor.unverified = site, competitor.unverified and found
 
 
 def same_site(one: str, other: str) -> bool:
@@ -305,14 +410,17 @@ def profiled(competitor: Competitor, profile: Profile, text: str) -> None:
 
 def about(competitor: Competitor, seen: dict[str, dict]) -> str:
     """The results that name the competitor or come from its site."""
-    site = host(competitor.url)
+    site = root(competitor.url)
     texts = [f"{url} {result.get('title', '')} {result['content']}" for url, result in seen.items()]
-    return plain(" ".join(text for text in texts if competitor.name.casefold() in text.casefold() or site in text))
+    marks = (competitor.name.casefold(), site)
+    return plain(" ".join(text for text in texts if any(mark in text.casefold() for mark in marks)))
 
 
 def product_page(url: str, competitor: Competitor) -> bool:
     """Whether the URL is a product page of the competitor's site."""
     site, path = host(competitor.url), urlsplit(url).path
+    if shared(competitor.url) and root(url) != root(competitor.url):
+        return False
     if host(url) != site and not host(url).endswith(f".{site}"):
         return False
     subdomain = host(url).removesuffix(site).rstrip(".")
