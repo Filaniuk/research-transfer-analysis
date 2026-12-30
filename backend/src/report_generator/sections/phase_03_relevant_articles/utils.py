@@ -1,10 +1,11 @@
 import logging
 import re
+from collections.abc import Sequence
 
 from report_generator.llm.utils import SCHEME, host
 from report_generator.report.schemas import Report
 from report_generator.sections.phase_03_relevant_articles.schemas import Article
-from report_generator.sections.utils import HOSTS, address, plain
+from report_generator.sections.utils import HOSTS, address, name_pattern, plain, surroundings
 
 log = logging.getLogger(__name__)
 
@@ -35,7 +36,11 @@ def topics(report: Report) -> list[str]:
 
 
 def checked(
-    articles: list[Article], seen: dict[str, dict], ours: tuple[str, ...], sites: frozenset[str]
+    articles: list[Article],
+    seen: dict[str, dict],
+    ours: tuple[str, ...],
+    sites: frozenset[str],
+    team: Sequence[str] = (),
 ) -> list[Article]:
     """The articles by others, each checked against its own results, most relevant first."""
     kept: dict[str, Article] = {}
@@ -47,6 +52,8 @@ def checked(
             log.info("relevant_articles: dropped %r, found on the project's own site", article.title)
         elif not urls:
             log.info("relevant_articles: dropped %r, no search result of its own", article.title)
+        elif member := author(article.title, seen, team):
+            log.info("relevant_articles: dropped %r, by %s of the project's team", article.title, member)
         else:
             text = excerpt(urls, seen)
             article.relevance = article.relevance if article.relevance in RELEVANCE else "medium"
@@ -59,6 +66,12 @@ def checked(
                 article.year = ""
             kept.setdefault(plain(article.title), article)
     return sorted(kept.values(), key=lambda article: RELEVANCE.index(article.relevance))[:MAX_ARTICLES]
+
+
+def author(title: str, seen: dict[str, dict], team: Sequence[str]) -> str | None:
+    """The team member a result names right beside the title."""
+    around = [surroundings(f"{hit.get('title', '')} {hit['content']}", title).casefold() for hit in seen.values()]
+    return next((name for name in team if any(name_pattern(name).search(text) for text in around)), None)
 
 
 def holds(title: str, name: str) -> bool:

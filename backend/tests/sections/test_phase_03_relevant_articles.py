@@ -112,6 +112,18 @@ def test_relevant_articles_drop_the_projects_own_results_and_work_on_its_own_sit
     assert [article.title for article in relevant_articles.articles] == ["Digital twins for bridges: a review"]
 
 
+def test_an_article_a_result_shows_beside_a_team_members_name_is_the_teams_own():
+    urls = [f"https://doi.org/10.1/{number}" for number in range(3)]
+    titles = ["Cracks seen from drones", "Digital twins for bridges", "Masonry under load"]
+    seen = {url: {"title": title, "content": "Ada Fremd"} for url, title in zip(urls, titles)}
+    seen["https://orcid.example/1"] = {"title": "Ludwig Hoegner", "content": f"Works: {titles[0]}, 2024"}
+    seen["https://doi.org/10.1/9"] = {"title": "A survey", "content": f"Högner, L.: {titles[1]}"}
+
+    kept = checked(list(map(article, titles, urls)), seen, (), frozenset(), ["Prof. Dr. Ludwig Högner", "Bo Probe"])
+
+    assert [it.title for it in kept] == [titles[1], titles[2]]
+
+
 def test_an_article_is_the_projects_own_only_when_its_title_holds_the_whole_name_of_a_result():
     titles = [
         "RISC-V for HPC: Where we are and where we need to go",

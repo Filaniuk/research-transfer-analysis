@@ -28,6 +28,7 @@ def build(context: Context, report: Report) -> RelevantArticles:
     picks = [it for it in dict(relevant_articles.picks or {}).values() if it]
     if missing := [it.title for it in picks if not results(it, seen)]:
         seen = web.gather(missing) | seen
-    relevant_articles.articles, relevant_articles.picks = checked(picks, seen, ours, sites), None
+    team = [person.name for person in [*report.overview.leads, *report.overview.researchers]]
+    relevant_articles.articles, relevant_articles.picks = checked(picks, seen, ours, sites, team), None
     fit([(article, "why", 20) for article in relevant_articles.articles])
     return relevant_articles
