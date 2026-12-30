@@ -4,7 +4,7 @@ from collections.abc import Sequence
 
 from report_generator.llm.utils import SCHEME, host
 from report_generator.report.schemas import Report
-from report_generator.sections.phase_03_relevant_articles.schemas import Article
+from report_generator.sections.phase_03_relevant_articles.schemas import Article, RelevantArticles
 from report_generator.sections.utils import HOSTS, address, name_pattern, plain, surroundings
 
 log = logging.getLogger(__name__)
@@ -33,6 +33,11 @@ def topics(report: Report) -> list[str]:
         f"{step.title} ({', '.join(step.technologies)})" if step.technologies else step.title
         for step in report.introduction.steps
     ]
+
+
+def picked(answer: RelevantArticles) -> list[Article]:
+    """The articles in the answer's places."""
+    return [it for it in dict(answer.picks or {}).values() if it]
 
 
 def checked(

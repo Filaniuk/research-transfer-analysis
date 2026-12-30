@@ -65,6 +65,9 @@ def build(context: Context, report: Report) -> Problems:
         documents=within_budget(own_documents(context, report.profile), TOPIC),
     )
     found, seen = web.research(task, Findings, PROBLEM_SEARCHES)
+    if not found.problems:
+        log.warning("problems: no problems in the answer, asking once more")
+        found, seen = web.research(task, Findings, PROBLEM_SEARCHES)
     raw = sources(context.documents, pages, seen)
     steps = [step.title for step in introduction.steps]
     originals(found.problems, raw)

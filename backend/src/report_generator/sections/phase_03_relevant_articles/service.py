@@ -1,11 +1,15 @@
+import logging
+
 from report_generator.context.schemas import Context
 from report_generator.llm import web
 from report_generator.report.schemas import Report
 from report_generator.sections.phase_03_relevant_articles import prompts
 from report_generator.sections.phase_03_relevant_articles.schemas import RelevantArticles
-from report_generator.sections.phase_03_relevant_articles.utils import checked, own, results, topics
+from report_generator.sections.phase_03_relevant_articles.utils import checked, own, picked, results, topics
 from report_generator.sections.service import fit
 from report_generator.sections.utils import sheet, within_budget
+
+log = logging.getLogger(__name__)
 
 SEARCHES = 20
 TOPIC = "related work state literature study method approach Stand Technik Literatur Studie Methode Ansatz"
@@ -25,7 +29,11 @@ def build(context: Context, report: Report) -> RelevantArticles:
         documents=within_budget(context.documents, f"{TOPIC} {subjects}"),
     )
     relevant_articles, seen = web.research(task, RelevantArticles, SEARCHES)
-    picks = [it for it in dict(relevant_articles.picks or {}).values() if it]
+    picks = picked(relevant_articles)
+    if not picks:
+        log.warning("relevant_articles: no articles in the answer, asking once more")
+        relevant_articles, seen = web.research(task, RelevantArticles, SEARCHES)
+        picks = picked(relevant_articles)
     if missing := [it.title for it in picks if not results(it, seen)]:
         seen = web.gather(missing) | seen
     team = [person.name for person in [*report.overview.leads, *report.overview.researchers]]

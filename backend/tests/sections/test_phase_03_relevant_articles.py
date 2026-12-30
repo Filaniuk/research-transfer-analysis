@@ -159,11 +159,14 @@ def test_relevant_articles_search_for_an_article_without_a_result_of_its_own(mon
     assert [it.url for it in relevant_articles.articles] == [paper]
 
 
-def test_relevant_articles_ask_the_model_for_ten_fields_not_a_list():
-    schema = RelevantArticles.model_json_schema()
+def test_an_answer_without_articles_is_asked_for_once_more(monkeypatch):
+    seen = {REVIEW: {"title": "Digital twins for bridges: a review", "content": ""}}
+    answers = iter([RelevantArticles(), picked(article("Digital twins for bridges: a review", REVIEW))])
+    monkeypatch.setattr(service.web, "research", lambda task, schema, max_searches: (next(answers), seen))
 
-    assert "articles" not in schema["properties"]
-    assert [f"article_{number}" for number in range(1, 11)] == list(schema["$defs"]["Picks"]["properties"])
+    relevant_articles = service.build(Context(id="c1", title="AInspect2Twin", files=[], documents=[]), REPORT)
+
+    assert [it.url for it in relevant_articles.articles] == [REVIEW]
 
 
 def test_relevant_articles_take_link_and_year_from_their_own_result():

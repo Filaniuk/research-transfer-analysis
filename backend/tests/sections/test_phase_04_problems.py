@@ -360,8 +360,11 @@ def test_at_most_thirteen_problems_and_four_risks_are_kept():
 
 
 def test_problems_skip_the_review_and_advice_when_the_sources_show_nothing(monkeypatch):
+    asked = []
+
     def research(task, schema, max_searches):
         assert schema in (Findings, Difficulties), "nothing to search a solution for"
+        asked.append(schema)
         return schema(), {}
 
     monkeypatch.setattr(service.llm, "complete", lambda *args, **kwargs: pytest.fail("no model call without research"))
@@ -369,6 +372,7 @@ def test_problems_skip_the_review_and_advice_when_the_sources_show_nothing(monke
     monkeypatch.setattr(service.web, "extract", lambda url: "")
 
     assert service.build(CONTEXT, REPORT) == Problems()
+    assert asked == [Findings, Findings, Difficulties]
 
 
 @pytest.mark.parametrize(
